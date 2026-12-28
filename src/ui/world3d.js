@@ -610,6 +610,17 @@ function topCache() {
     cheeseLight: new THREE.MeshStandardMaterial({ color: 0xffe98a, roughness: 0.42, emissive: 0x6a5400, emissiveIntensity: 0.6 }),
     sweetP: new THREE.MeshStandardMaterial({ color: 0x8a44c4, roughness: 0.5, emissive: 0x2f1150, emissiveIntensity: 0.75 }),
     sweetO: new THREE.MeshStandardMaterial({ color: 0xf08b32, roughness: 0.5, emissive: 0x5a2a08, emissiveIntensity: 0.6 }),
+    // v29: 초코 바나나 — 진한 다크 초코 덩어리·글레이즈 · 노란 바나나 슬라이스
+    chocoDark: new THREE.MeshStandardMaterial({ color: 0x43230f, roughness: 0.42, emissive: 0x1a0b03, emissiveIntensity: 0.5 }),
+    chocoGloss: new THREE.MeshStandardMaterial({ color: 0x5a3016, roughness: 0.12, metalness: 0.08, emissive: 0x2a1204, emissiveIntensity: 0.55 }),
+    banana: new THREE.MeshStandardMaterial({ color: 0xffe04a, roughness: 0.5, emissive: 0x6a5000, emissiveIntensity: 0.55 }),
+    bananaCore: new THREE.MeshStandardMaterial({ color: 0xfff3c0, roughness: 0.6, emissive: 0x554a20, emissiveIntensity: 0.35 }),
+    // v29: 아이스크림 — 하얀 스쿱 + 알록달록 스프링클 + 체리
+    scoop: new THREE.MeshStandardMaterial({ color: 0xfff7e8, roughness: 0.46, emissive: 0x555044, emissiveIntensity: 0.35 }),
+    sprinkleA: new THREE.MeshStandardMaterial({ color: 0xff7fa8, roughness: 0.5, emissive: 0x501a28, emissiveIntensity: 0.4 }),
+    sprinkleB: new THREE.MeshStandardMaterial({ color: 0x7fd8ff, roughness: 0.5, emissive: 0x103040, emissiveIntensity: 0.4 }),
+    sprinkleC: new THREE.MeshStandardMaterial({ color: 0xffe066, roughness: 0.5, emissive: 0x504010, emissiveIntensity: 0.4 }),
+    cherry: new THREE.MeshStandardMaterial({ color: 0xd93636, roughness: 0.22, emissive: 0x4a0808, emissiveIntensity: 0.5 }),
   };
   TOP_CACHE = { sphere, box, disc, mat };
   return TOP_CACHE;
@@ -665,7 +676,7 @@ export function makeItemToppings(ing) {
       const p = _onDome(r, a, 0.05); return [p[0], p[1], p[2], 0.2 * i, a, 0.3, 0.095, 0.07, 0.095];
     });
     g.add(_inst(T.box, T.mat.cheeseLight, cubes, 'cheeseCubes'));
-  } else {
+  } else if (ing === 'sweet') {
     // 고구마 — 보라(자색고구마) · 주황(고구마) 큐브 토핑
     const purple = [[0.30, 0.4], [0.52, 1.8], [0.44, 3.2], [0.26, 4.4], [0.55, 5.5]].map(([r, a], i) => {
       const p = _onDome(r, a, 0.045); return [p[0], p[1], p[2], 0.3 * i, a, 0.2, 0.13, 0.085, 0.13];
@@ -675,6 +686,44 @@ export function makeItemToppings(ing) {
     });
     g.add(_inst(T.box, T.mat.sweetP, purple, 'sweetPurple'));
     g.add(_inst(T.box, T.mat.sweetO, orange, 'sweetOrange'));
+  } else if (ing === 'choco') {
+    // v29: 초코 바나나 — 진한 다크 초코 글레이즈 풀 + 초코 덩어리 + 노란 바나나 슬라이스
+    const pool = new THREE.Mesh(T.disc, T.mat.chocoGloss);
+    pool.position.set(0, 1.0, 0); pool.scale.set(0.56, 0.09, 0.56); g.add(pool);
+    const chunks = [[0.34, 0.6], [0.52, 1.9], [0.30, 3.1], [0.50, 4.3], [0.22, 5.3]].map(([r, a], i) => {
+      const p = _onDome(r, a, 0.06); return [p[0], p[1] + 0.01, p[2], 0.3 * i, a, 0.2, 0.115, 0.085, 0.105];
+    });
+    g.add(_inst(T.box, T.mat.chocoDark, chunks, 'chocoChunks'));
+    const slices = [[0.42, 0.2], [0.38, 2.4], [0.44, 4.6]].map(([r, a], i) => {
+      const p = _onDome(r, a, 0.085); return [p[0], p[1], p[2], 0.04 + 0.16 * i, a, 0.05, 0.17, 0.035, 0.17];
+    });
+    g.add(_inst(T.disc, T.mat.banana, slices, 'bananaSlices'));
+    const cores = [[0.42, 0.2], [0.38, 2.4], [0.44, 4.6]].map(([r, a]) => {
+      const p = _onDome(r, a, 0.105); return [p[0], p[1], p[2], 0, 0, 0, 0.07, 0.022, 0.07];
+    });
+    g.add(_inst(T.disc, T.mat.bananaCore, cores, 'bananaCores'));
+  } else if (ing === 'icecream') {
+    // v29: 아이스크림 — 하얀 스쿱(구운 호떡 위에 올라간다) + 알록달록 스프링클 + 체리
+    const scoop = new THREE.Mesh(T.sphere, T.mat.scoop);
+    scoop.position.set(0, 1.30, 0); scoop.scale.set(0.58, 0.46, 0.58); g.add(scoop);
+    const scoopRim = new THREE.Mesh(T.sphere, T.mat.scoop);
+    scoopRim.position.set(0.30, 1.12, 0.12); scoopRim.scale.set(0.30, 0.24, 0.30); g.add(scoopRim);
+    const spA = [[0.10, 0.3, 1.58], [0.36, 1.7, 1.40], [0.18, 3.6, 1.52], [0.44, 4.9, 1.28]].map(([r, a, y], i) => {
+      const p = _onDome(r, a, 0); return [p[0] * 0.86, y + Math.sin(i) * 0.01, p[2] * 0.86, 0.4 * i, a, 0.5, 0.075, 0.028, 0.028];
+    });
+    const spB = [[0.22, 1.0, 1.52], [0.40, 2.7, 1.34], [0.12, 4.2, 1.56], [0.46, 0.1, 1.26]].map(([r, a, y], i) => {
+      const p = _onDome(r, a, 0); return [p[0] * 0.86, y, p[2] * 0.86, 0.5 * i, a, 0.3, 0.075, 0.028, 0.028];
+    });
+    const spC = [[0.30, 2.1, 1.46], [0.16, 5.2, 1.55], [0.38, 3.3, 1.36]].map(([r, a, y], i) => {
+      const p = _onDome(r, a, 0); return [p[0] * 0.86, y, p[2] * 0.86, 0.3 * i, a, 0.2, 0.075, 0.028, 0.028];
+    });
+    g.add(_inst(T.box, T.mat.sprinkleA, spA, 'sprinkleA'));
+    g.add(_inst(T.box, T.mat.sprinkleB, spB, 'sprinkleB'));
+    g.add(_inst(T.box, T.mat.sprinkleC, spC, 'sprinkleC'));
+    const cherry = new THREE.Mesh(T.sphere, T.mat.cherry);
+    cherry.position.set(0, 1.74, 0); cherry.scale.set(0.15, 0.15, 0.15); g.add(cherry);
+    const stem = new THREE.Mesh(T.box, T.mat.chocoDark);
+    stem.position.set(0.03, 1.88, 0); stem.scale.set(0.03, 0.14, 0.03); stem.rotation.z = -0.4; g.add(stem);
   }
   return g;
 }
@@ -1401,6 +1450,13 @@ function makeStaffGLB() {
   lv2Hat.position.y = 0.012 * S; lv2Hat.visible = false;
   parts.hat.add(lv2Hat);
   parts.lv2Hat = lv2Hat;
+  // v29: 3단계 매니저 — 금장 위에 넥타이 + 골드 매니저 배지 (평소 숨김)
+  const lv3 = new THREE.Group(); lv3.visible = false;
+  const tieM = std(0x1f2a44, { rough: 0.6 });
+  const tie = new THREE.Mesh(new THREE.BoxGeometry(0.055 * S, 0.22 * S, 0.018 * S), tieM); tie.position.set(0, 0.10 * S, 0.012); lv3.add(tie);
+  const badge = new THREE.Mesh(new THREE.CylinderGeometry(0.040 * S, 0.040 * S, 0.014 * S, 12), goldM); badge.rotation.x = Math.PI / 2; badge.position.set(0.10 * S, -0.03 * S, 0.02); lv3.add(badge);
+  attachToBone(root, B.torso, lv3, 0, 1.12 * S, 0.20 * S);
+  parts.lv3 = lv3;
   // 종이컵 — 오른손(FistR) 본에 부착, 서빙할 때만 보인다
   parts.cup = accPaperCup(S);
   attachToBone(root, B.fistR, parts.cup, CHAR_FIST_REST[0] * S, CHAR_FIST_REST[1] * S, CHAR_FIST_REST[2] * S);
@@ -1507,6 +1563,11 @@ function makeStaffProc() {
   const lv2Emblem = mesh(new THREE.OctahedronGeometry(0.036, 0), goldM, 0, 0.545, 0.163); lv2Emblem.scale.set(0.8, 1.15, 0.5); lv2.add(lv2Emblem);
   const pocket = mesh(new THREE.BoxGeometry(0.115, 0.02, 0.014), goldM, 0, 0.338, 0.171); lv2.add(pocket);
   g.add(lv2);
+  // v29: 3단계 매니저 전용 — 넥타이 + 골드 매니저 배지
+  const lv3 = new THREE.Group(); lv3.visible = false;
+  const tieP = mesh(new THREE.BoxGeometry(0.045, 0.16, 0.016), std(0x1f2a44, { rough: 0.6 }), 0, 0.45, 0.168); lv3.add(tieP);
+  const badgeP = mesh(new THREE.CylinderGeometry(0.030, 0.030, 0.012, 10), goldM, 0.085, 0.50, 0.166); badgeP.rotation.x = Math.PI / 2; lv3.add(badgeP);
+  g.add(lv3);
   // 손에 든 종이컵 (서빙 중에만 보인다 — 왼손 = 화면 왼쪽, 쟁반·손님 쪽으로 건네는 손)
   const cup = new THREE.Group();
   cup.add(mesh(new THREE.CylinderGeometry(0.040, 0.032, 0.088, 10), std(0xf6ecd8, { rough: 0.8 }), 0, 0, 0));
@@ -1515,7 +1576,7 @@ function makeStaffProc() {
   cup.position.set(-0.015, -0.345, 0.055); cup.visible = false;
   arms[0].pivot.add(cup);
 
-  g.userData = { kind: 'proc', staff: true, parts: { head, torso, apron, scarf, hat, hair, smile, arms, cup, lv2, lv2Emblem } };
+  g.userData = { kind: 'proc', staff: true, parts: { head, torso, apron, scarf, hat, hair, smile, arms, cup, lv2, lv2Emblem, lv3 } };
   return g;
 }
 
@@ -1801,49 +1862,64 @@ export function buildWorld(scene, renderer, soft) {
 
     // ---- 3) 벽걸이 메뉴판(왼쪽 벽) + v20 세로용 컴팩트 메뉴판 — CanvasTexture 한글 메뉴·가격 ----
     const MENU = [['꿀 호떡', '1,500', '#f6b13c'], ['씨앗 호떡', '2,000', '#d9a85c'], ['치즈 호떡', '2,500', '#ffd24a'], ['고구마 호떡', '3,000', '#e8895a']];
-    const menuTex = canvasTex(512, 448, (x, w, h) => {
+    // v29: 6종 메뉴(초코 바나나·아이스크림 해금)까지 한 판에 깔끔히 확장되도록 items 를 받아 다시 그리는 draw 함수
+    const JFONT = 'Jua, "Noto Sans KR", sans-serif';
+    const fitMenuFont = (x, text, weight, size, maxW, minSize) => { let sz = size; x.font = weight + ' ' + sz + 'px ' + JFONT; while (sz > (minSize || 12) && x.measureText(text).width > maxW) { sz -= 1; x.font = weight + ' ' + sz + 'px ' + JFONT; } return sz; };
+    const drawMenuW = (x, w, h, items) => {
+      const list = (items && items.length) ? items : MENU; const n = Math.max(1, list.length);
       const g = x.createLinearGradient(0, 0, 0, h); g.addColorStop(0, '#18332a'); g.addColorStop(1, '#0c1c16');
       x.fillStyle = g; x.fillRect(0, 0, w, h);
       x.strokeStyle = '#c9a35c'; x.lineWidth = 16; x.strokeRect(8, 8, w - 16, h - 16);
       x.strokeStyle = 'rgba(255,255,255,0.08)'; x.lineWidth = 2; x.strokeRect(20, 20, w - 40, h - 40);
       x.textAlign = 'center'; x.textBaseline = 'alphabetic';
-      x.fillStyle = '#ffe28a'; x.font = '900 58px Jua, "Noto Sans KR", sans-serif';
-      x.fillText('달콤 호떡 메뉴', w / 2, 88);
-      x.strokeStyle = 'rgba(255,226,138,0.7)'; x.lineWidth = 4; x.beginPath(); x.moveTo(64, 110); x.lineTo(w - 64, 110); x.stroke();
-      for (let i = 0; i < MENU.length; i++) {
-        const [name, price, col] = MENU[i]; const y = 184 + i * 68;
-        x.beginPath(); x.arc(62, y - 16, 14, 0, Math.PI * 2); x.fillStyle = col; x.fill();
-        x.textAlign = 'left'; x.fillStyle = '#fff6df'; x.font = '800 48px Jua, "Noto Sans KR", sans-serif'; x.fillText(name, 92, y);
-        x.textAlign = 'right'; x.fillStyle = '#ffe28a'; x.font = '900 48px Jua, "Noto Sans KR", sans-serif'; x.fillText(price + '원', w - 40, y);
+      x.fillStyle = '#ffe28a'; x.font = '900 ' + (n > 4 ? 50 : 58) + 'px ' + JFONT;
+      x.fillText('달콤 호떡 메뉴', w / 2, n > 4 ? 78 : 88);
+      x.strokeStyle = 'rgba(255,226,138,0.7)'; x.lineWidth = 4; x.beginPath(); x.moveTo(64, n > 4 ? 98 : 110); x.lineTo(w - 64, n > 4 ? 98 : 110); x.stroke();
+      const top = n > 4 ? 106 : 122, bottom = h - 34, sp = (bottom - top) / n;
+      const fs = Math.min(48, Math.round(sp * (n > 4 ? 0.76 : 0.70)));
+      for (let i = 0; i < n; i++) {
+        const [name, price, col] = list[i]; const y = top + sp * (i + 0.5) + fs * 0.32;
+        x.beginPath(); x.arc(62, y - fs * 0.33, Math.max(9, fs * 0.29), 0, Math.PI * 2); x.fillStyle = col; x.fill();
+        x.textAlign = 'left'; x.fillStyle = '#fff6df'; fitMenuFont(x, name, 800, fs, w - 92 - 150, 18); x.fillText(name, 92, y);
+        x.textAlign = 'right'; x.fillStyle = '#ffe28a'; x.font = '900 ' + fs + 'px ' + JFONT; x.fillText(price + '원', w - 40, y);
       }
-      x.textAlign = 'center'; x.fillStyle = 'rgba(255,240,210,0.8)'; x.font = '700 26px Jua, "Noto Sans KR", sans-serif';
-      x.fillText('따끈따끈 · 주문 즉시 굽는 겨울 간식', w / 2, h - 30);
-    });
-    // v20: 세로 모드용 컴팩트 메뉴판 텍스처(256×448 · aspect 0.571) — 좁은 세로 띠에서도 읽히도록 이름/가격을 두 줄로 쌓는다
-    const menuTexP = canvasTex(256, 448, (x, w, h) => {
+      x.textAlign = 'center'; x.fillStyle = 'rgba(255,240,210,0.8)'; x.font = '700 ' + (n > 4 ? 21 : 26) + 'px ' + JFONT;
+      x.fillText('따끈따끈 · 주문 즉시 굽는 겨울 간식', w / 2, h - 14);
+    };
+    // v20: 세로 모드용 컴팩트 메뉴판 (256×448 · aspect 0.571) — 좁은 세로 띠에서도 읽히도록 이름/가격을 두 줄로 쌓는다 · v29: 6종 자동 축소
+    const drawMenuP = (x, w, h, items) => {
+      const list = (items && items.length) ? items : MENU; const n = Math.max(1, list.length);
       const g = x.createLinearGradient(0, 0, 0, h); g.addColorStop(0, '#18332a'); g.addColorStop(1, '#0c1c16');
       x.fillStyle = g; x.fillRect(0, 0, w, h);
       x.strokeStyle = '#c9a35c'; x.lineWidth = 10; x.strokeRect(5, 5, w - 10, h - 10);
       x.strokeStyle = 'rgba(255,255,255,0.08)'; x.lineWidth = 2; x.strokeRect(13, 13, w - 26, h - 26);
       x.textAlign = 'center'; x.textBaseline = 'alphabetic';
-      // 글꼴(Jua 로드 전·후 모두) 폭에 맞춰 자동 축소배 — 좌우로 잘리지 않는다
-      const JF = 'Jua, "Noto Sans KR", sans-serif';
-      const fit = (text, weight, size, maxW) => { let s = size; x.font = weight + ' ' + s + 'px ' + JF; while (s > 14 && x.measureText(text).width > maxW) { s -= 2; x.font = weight + ' ' + s + 'px ' + JF; } return s; };
-      x.fillStyle = '#ffe28a'; fit('달콤 호떡 메뉴', 900, 38, w - 40);
+      x.fillStyle = '#ffe28a'; fitMenuFont(x, '달콤 호떡 메뉴', 900, n > 4 ? 34 : 38, w - 40, 16);
       x.fillText('달콤 호떡 메뉴', w / 2, 52);
       x.strokeStyle = 'rgba(255,226,138,0.7)'; x.lineWidth = 3; x.beginPath(); x.moveTo(22, 65); x.lineTo(w - 22, 65); x.stroke();
-      for (let i = 0; i < MENU.length; i++) {
-        const [name, price, col] = MENU[i]; const y0 = 70 + i * 90;
-        if (i > 0) { x.strokeStyle = 'rgba(255,226,138,0.22)'; x.lineWidth = 2; x.beginPath(); x.moveTo(22, y0 - 8); x.lineTo(w - 22, y0 - 8); x.stroke(); }
-        x.beginPath(); x.arc(26, y0 + 22, 10, 0, Math.PI * 2); x.fillStyle = col; x.fill();
-        x.textAlign = 'left'; x.fillStyle = '#fff6df'; fit(name, 800, 42, w - 44 - 12);
-        x.fillText(name, 44, y0 + 34);
-        x.fillStyle = '#ffe28a'; fit(price + '원', 900, 36, w - 44 - 12);
-        x.fillText(price + '원', 44, y0 + 76);
+      const top = 68, bottom = h - 6, sp = (bottom - top) / n;
+      const fs = Math.min(42, Math.round(sp * (n > 4 ? 0.46 : 0.47))), pf = Math.min(36, Math.round(sp * (n > 4 ? 0.40 : 0.40)));
+      for (let i = 0; i < n; i++) {
+        const [name, price, col] = list[i]; const y0 = top + sp * i;
+        if (i > 0) { x.strokeStyle = 'rgba(255,226,138,0.22)'; x.lineWidth = 2; x.beginPath(); x.moveTo(22, y0 - 1); x.lineTo(w - 22, y0 - 1); x.stroke(); }
+        x.beginPath(); x.arc(26, y0 + sp * 0.30, Math.max(7, sp * 0.13), 0, Math.PI * 2); x.fillStyle = col; x.fill();
+        x.textAlign = 'left'; x.fillStyle = '#fff6df'; fitMenuFont(x, name, 800, fs, w - 44 - 10, 12);
+        x.fillText(name, 44, y0 + sp * 0.46);
+        x.fillStyle = '#ffe28a'; fitMenuFont(x, price + '원', 900, pf, w - 44 - 10, 11);
+        x.fillText(price + '원', 44, y0 + sp * 0.46 + pf * 1.12);
       }
-    });
+    };
+    const menuTex = canvasTex(512, 448, (x, w, h) => drawMenuW(x, w, h, MENU));
+    const menuTexP = canvasTex(256, 448, (x, w, h) => drawMenuP(x, w, h, MENU));
     const menuMat = new THREE.MeshStandardMaterial({ map: menuTex, emissiveMap: menuTex, emissive: 0xffffff, emissiveIntensity: 0.55, roughness: 0.7, metalness: 0.05 });
     inter.menus.L = { items: MENU, texture: menuTex, texturePortrait: menuTexP };
+    // v29: 해금 메뉴에 맞춰 4종 → 6종까지 3D 메뉴판 텍스처를 다시 그린다
+    inter.setMenus = (items) => {
+      const list = (items && items.length) ? items : MENU;
+      const redraw = (tex, fn, w, h) => { const c = tex.image; const cx = c.getContext('2d'); cx.clearRect(0, 0, w, h); fn(cx, w, h, list); tex.needsUpdate = true; };
+      redraw(menuTex, drawMenuW, 512, 448); redraw(menuTexP, drawMenuP, 256, 448);
+      inter.menus.L.items = list;
+    };
     inter.menuTexW = menuTex; inter.menuTexP = menuTexP; inter.signMode = 'wall';
     const mw = I.menuL.x1 - I.menuL.x0, mh = I.menuL.y1 - I.menuL.y0, mcx = (I.menuL.x0 + I.menuL.x1) / 2, mcy = (I.menuL.y0 + I.menuL.y1) / 2;
     const menuG = new THREE.Group(); menuG.position.set(mcx, mcy, I.menuL.z);
@@ -2031,8 +2107,11 @@ export function buildWorld(scene, renderer, soft) {
     const dough = new THREE.Group(); dough.position.set(B.board.x, B.board.y + 0.032, B.board.z);
     const ball = mesh(new THREE.SphereGeometry(0.085, 16, 12), std(0xf3e3c2, { rough: 0.92, map: dTex.map, bumpMap: dTex.bumpMap, bumpScale: 0.45 }), 0, 0.052, 0);
     ball.scale.y = 0.62; dough.add(ball);
-    dough.add(mesh(new THREE.SphereGeometry(0.056, 10, 8), std(0xfbf4e2, { rough: 0.9, map: dTex.map }), -0.02, 0.085, 0.015));
+    const ball2 = mesh(new THREE.SphereGeometry(0.056, 10, 8), std(0xfbf4e2, { rough: 0.9, map: dTex.map }), -0.02, 0.085, 0.015);
+    dough.add(ball2);
     bench.add(dough); W.doughBall = dough;
+    W.doughBallMat = ball.material; W.doughBallMat2 = ball2.material;
+    W.doughBallMatBase = ball.material.color.getHex(); W.doughBallMat2Base = ball2.material.color.getHex();
     // ===== v25: 도마 위 직접 빚기 3단계 소품 — 속(소) · 밀대 · 숟가루 · 오므린 꼭지 =====
     const boardFillMat = new THREE.MeshStandardMaterial({ color: 0xd98a1c, roughness: 0.42, metalness: 0.02, emissive: 0x3a2200, emissiveIntensity: 0.55 });
     const boardFill = new THREE.Group();
@@ -2041,6 +2120,13 @@ export function buildWorld(scene, renderer, soft) {
     boardFill.position.set(B.board.x, B.board.y + 0.032, B.board.z);
     boardFill.visible = false; bench.add(boardFill);
     W.boardFill = boardFill; W.boardFillMat = boardFillMat; W.boardFillParts = [bf1, bf2];
+    // v29: 도마 위 속 재료별 3D 입자/토핑 메쉬 (꿀 시럽 광택 · 씨앗 알갱이 · 치즈 덩어리 · 고구마 앙금 · 초코+바나나 · 아이스크림 스쿱)
+    W.boardFillBits = {};
+    for (const fid of ['honey', 'seed', 'cheese', 'sweet', 'choco', 'icecream']) {
+      const fb = makeItemToppings(fid);
+      fb.visible = false; fb.scale.setScalar(0.060);
+      bench.add(fb); W.boardFillBits[fid] = fb;
+    }
     // 밀대(반죽 펴기)
     const roller = new THREE.Group();
     const rMat = std(0xd2a56a, { rough: 0.72 });
@@ -2143,14 +2229,14 @@ export function buildWorld(scene, renderer, soft) {
     for (const sx of [-0.30, 0.30]) trayG.add(mesh(new THREE.BoxGeometry(0.05, 0.045, T.d * 0.8), makeSteelMaterial(0x6c747f, { rough: 0.5, metal: 0.75, env: 0.7 }), sx, -0.020, -0.02));
     // 은은한 보온 불빛 (따뜻한 주황)
     W.trayGlow = addGlowSprite(trayG, glow, 0xffb050, 0.55, 0, 0.06, 0, 0.20);
-    // 미니 호떡 10칸 (2줄 × 5) — 실제 S.tray 개수·재료만큼 보인다
+    // v11: 미니 호떡 10칸 → v29: 최대 12칸 (2줄 × 6) — 실제 S.tray 개수·재료만큼 보인다
     W.trayMini = [];
-    for (let i = 0; i < 10; i++) {
-      const col = i % 5, row = Math.floor(i / 5);
+    for (let i = 0; i < 12; i++) {
+      const col = i % 6, row = Math.floor(i / 6);
       const g = new THREE.Group();
       const mat = std(0xf3c465, { rough: 0.60, map: dTex.map, bumpMap: dTex.bumpMap, bumpScale: 0.5 });
-      g.add(mesh(new THREE.CylinderGeometry(0.042, 0.045, 0.022, 14), mat, 0, 0, 0));
-      // 토핑 4종 — 재료마다 하나만 보인다
+      g.add(mesh(new THREE.CylinderGeometry(0.040, 0.043, 0.022, 14), mat, 0, 0, 0));
+      // 토핑 6종 — 재료마다 하나만 보인다
       const honeyT = mesh(new THREE.CylinderGeometry(0.022, 0.024, 0.008, 12), std(0xd98a1c, { rough: 0.22, emissive: 0x5a2c00, emissiveIntensity: 0.8 }), 0, 0.014, 0);
       const seedT = new THREE.Group();
       for (let k = 0; k < 6; k++) { const a = k * Math.PI / 3 + 0.35; seedT.add(mesh(new THREE.SphereGeometry(0.007, 6, 4), std(0x3d2410, { rough: 0.85 }), Math.cos(a) * 0.021, 0.014, Math.sin(a) * 0.021)); }
@@ -2161,14 +2247,23 @@ export function buildWorld(scene, renderer, soft) {
       const sweetT = new THREE.Group();
       sweetT.add(mesh(new THREE.CylinderGeometry(0.021, 0.023, 0.008, 12), std(0x9a4fd0, { rough: 0.3, emissive: 0x3a1560, emissiveIntensity: 0.8 }), 0, 0.014, 0));
       const swirl = mesh(new THREE.TorusGeometry(0.013, 0.004, 6, 12), std(0xf0a24a, { rough: 0.4, emissive: 0x5a2c00, emissiveIntensity: 0.5 }), 0, 0.019, 0); swirl.rotation.x = Math.PI / 2; sweetT.add(swirl);
-      // 바삭(🔥) 호떡 — 작은 주황 불꽃 콘
+      // v29: 초코 바나나 — 진한 초코 + 노란 바나나 조각
+      const chocoT = new THREE.Group();
+      chocoT.add(mesh(new THREE.CylinderGeometry(0.023, 0.025, 0.009, 12), std(0x4a2812, { rough: 0.2, emissive: 0x2a1204, emissiveIntensity: 0.7 }), 0, 0.015, 0));
+      chocoT.add(mesh(new THREE.BoxGeometry(0.016, 0.010, 0.016), std(0xffe04a, { rough: 0.5, emissive: 0x6a5000, emissiveIntensity: 0.6 }), 0.012, 0.024, 0.004));
+      chocoT.add(mesh(new THREE.SphereGeometry(0.008, 6, 4), std(0xffe04a, { rough: 0.5, emissive: 0x6a5000, emissiveIntensity: 0.6 }), -0.012, 0.023, -0.005));
+      // v29: 아이스크림 — 하얀 수프 + 체리
+      const icecreamT = new THREE.Group();
+      icecreamT.add(mesh(new THREE.SphereGeometry(0.026, 10, 8), std(0xfff7e8, { rough: 0.46, emissive: 0x555044, emissiveIntensity: 0.4 }), 0, 0.022, 0)).scale.set(1, 0.8, 1);
+      icecreamT.add(mesh(new THREE.SphereGeometry(0.007, 6, 4), std(0xd93636, { rough: 0.25, emissive: 0x4a0808, emissiveIntensity: 0.5 }), 0, 0.041, 0));
+      // 바삭(🔥) 호떡 — 작은 주황 불꼴 콘
       const flame = mesh(new THREE.ConeGeometry(0.013, 0.034, 6), basic(0xff9a2e), 0.030, 0.026, -0.020);
       // v18: 명품 황금 호떡(올 퍼펙트) — 미니 주위로 은은하게 도는 황금빛 광채(perfect 일 때만 표시)
       const halo = addGlowSprite(g, glow, 0xffe066, 0.285, 0, 0.022, 0, 0.0); halo.visible = false;
-      g.add(honeyT, seedT, cheeseT, sweetT, flame, halo);
-      g.position.set(-0.34 + col * 0.17, 0.037 + row * 0.020, row === 0 ? -0.070 : 0.062);
+      g.add(honeyT, seedT, cheeseT, sweetT, chocoT, icecreamT, flame, halo);
+      g.position.set(-0.35 + col * 0.14, 0.037 + row * 0.020, row === 0 ? -0.070 : 0.062);
       g.visible = false;
-      g.userData = { mat, tops: { honey: honeyT, seed: seedT, cheese: cheeseT, sweet: sweetT }, honeyT, seedT, cheeseT, sweetT, flame, halo, col, row };
+      g.userData = { mat, tops: { honey: honeyT, seed: seedT, cheese: cheeseT, sweet: sweetT, choco: chocoT, icecream: icecreamT }, honeyT, seedT, cheeseT, sweetT, chocoT, icecreamT, flame, halo, col, row };
       trayG.add(g); W.trayMini.push(g);
     }
     scene.add(trayG); W.trayProp = trayG;
@@ -2205,6 +2300,77 @@ export function buildWorld(scene, renderer, soft) {
     tongs.add(mesh(new THREE.CylinderGeometry(0.010, 0.010, 0.012, 8), tSt, 0, 0, -0.004));
     pg.add(tongs);
     W.pack = { group: pg, cup: cupG, cupMat, hotteok: fold, hotteokTop: halfTop, hotteokMat: hotMat, tongs, bladeA, bladeB };
+  }
+
+  // ---------- v29: 트럭 3D 업그레이드 3종 (🔥 손님 난로 · ✨ 황금 네온 간판 · 🍢 어묵·음료 매대) ----------
+  //  · 시뮬레이터에서 해당 업그레이드를 보유하면 render.updateEnv 가 visible 을 켠다(세로에서도 화면에 걸리도록 위치 보정).
+  {
+    const upg = {};
+    const iron = std(0x2b2f36, { rough: 0.55, metal: 0.45 });
+    const ironL = std(0x9aa2ac, { rough: 0.4, metal: 0.8 });
+    // 🔥 손님 난로 — 창밖 왼쪽 앞, 숯불 화로 + 굴뚝 (손님이 손 녹이며 기다리는 난로)
+    const stove = new THREE.Group(); stove.position.set(-1.02, 0.05, -1.74); stove.visible = false;
+    stove.add(mesh(new THREE.CylinderGeometry(0.20, 0.24, 0.74, 16), iron, 0, 0.37, 0));
+    stove.add(mesh(new THREE.CylinderGeometry(0.235, 0.235, 0.05, 16), std(0x3a3028, { rough: 0.7 }), 0, 0.76, 0));
+    const ember = mesh(new THREE.CylinderGeometry(0.165, 0.165, 0.05, 14), new THREE.MeshStandardMaterial({ color: 0xff7a1e, roughness: 0.5, emissive: 0xff5a10, emissiveIntensity: 1.4 }), 0, 0.79, 0);
+    stove.add(ember);
+    for (let i = 0; i < 6; i++) { const a = i * Math.PI / 3; const bar = mesh(new THREE.BoxGeometry(0.34, 0.016, 0.016), ironL, 0, 0.815, 0); bar.rotation.y = a; stove.add(bar); }
+    stove.add(mesh(new THREE.CylinderGeometry(0.055, 0.068, 0.78, 12), iron, 0.06, 1.16, -0.04));
+    stove.add(mesh(new THREE.CylinderGeometry(0.085, 0.085, 0.05, 12), iron, 0.06, 1.56, -0.04));
+    const stoveGlow = addGlowSprite(stove, glow, 0xff8a3a, 1.15, 0, 0.80, 0, 0.85);
+    const stoveSteam = addGlowSprite(stove, glow, 0xffd9a0, 0.55, 0.06, 1.66, -0.04, 0.32);
+    scene.add(stove); upg.stove = stove; upg.stoveGlow = stoveGlow; upg.stoveSteam = stoveSteam;
+    upg.stoveBox = new THREE.Box3().setFromObject(stove);
+
+    // 🍢 어묵·음료 매대 — 창밖 오른쪽 옆, 김 나는 어묵 국물 냄비 + 음료 병이 놓인 매대
+    const stand = new THREE.Group(); stand.position.set(1.16, 0.05, -1.66); stand.visible = false;
+    const woodM = std(0x8a5a2c, { rough: 0.8 });
+    const steelM = makeSteelMaterial(0xc6ccd4, { rough: 0.32, metal: 0.86, env: 0.8 });
+    stand.add(mesh(new THREE.BoxGeometry(0.62, 0.70, 0.36), std(0x3a2a1a, { rough: 0.85 }), 0, 0.35, 0));
+    stand.add(mesh(new THREE.BoxGeometry(0.68, 0.05, 0.42), woodM, 0, 0.725, 0));
+    // 어묵 냄비 + 국물 + 어묵 꼬치들
+    stand.add(mesh(new THREE.CylinderGeometry(0.14, 0.13, 0.15, 16), steelM, -0.14, 0.82, 0.02));
+    stand.add(mesh(new THREE.CylinderGeometry(0.125, 0.125, 0.02, 16), std(0xd9a33a, { rough: 0.25, emissive: 0x5a3a00, emissiveIntensity: 0.5 }), -0.14, 0.895, 0.02));
+    for (let i = 0; i < 4; i++) {
+      const a = i * 1.6, rx = -0.14 + Math.cos(a) * 0.055, rz = 0.02 + Math.sin(a) * 0.055;
+      const skewer = mesh(new THREE.CylinderGeometry(0.005, 0.005, 0.36, 6), std(0xd8c08a, { rough: 0.8 }), rx, 1.02, rz); skewer.rotation.z = Math.cos(a) * 0.18; skewer.rotation.x = Math.sin(a) * 0.18; stand.add(skewer);
+      const fish = mesh(new THREE.BoxGeometry(0.07, 0.045, 0.02), std(0xe0b060, { rough: 0.7, emissive: 0x4a2e08, emissiveIntensity: 0.35 }), rx * 1.35 - (-0.14) * 0.35 - 0.14, 1.06, rz); fish.rotation.z = skewer.rotation.z + 0.5; stand.add(fish);
+    }
+    const standSteam = addGlowSprite(stand, glow, 0xfff0d0, 0.72, -0.14, 1.20, 0.02, 0.42);
+    // 음료 병 2개 + 컵
+    stand.add(mesh(new THREE.CylinderGeometry(0.035, 0.040, 0.19, 10), std(0x2a7a4a, { rough: 0.25, emissive: 0x0c2a14, emissiveIntensity: 0.4 }), 0.14, 0.845, -0.03));
+    stand.add(mesh(new THREE.CylinderGeometry(0.035, 0.040, 0.19, 10), std(0xc84a2a, { rough: 0.25, emissive: 0x3a1208, emissiveIntensity: 0.4 }), 0.22, 0.845, 0.05));
+    stand.add(mesh(new THREE.CylinderGeometry(0.04, 0.032, 0.10, 12), std(0xf6ecd8, { rough: 0.85 }), 0.05, 0.80, 0.08));
+    // 작은 메뉴 팻말 "어묵 · 음료"
+    const sTex = canvasTex(256, 128, (x, w, h) => {
+      x.fillStyle = '#2a1a0e'; x.fillRect(0, 0, w, h);
+      x.strokeStyle = '#ffcf7a'; x.lineWidth = 6; x.strokeRect(4, 4, w - 8, h - 8);
+      x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillStyle = '#ffe6b0'; x.font = '900 46px Jua, "Noto Sans KR", sans-serif';
+      x.fillText('🍢 어묵 · 음료', w / 2, h / 2 + 2);
+    });
+    const sSign = mesh(new THREE.PlaneGeometry(0.46, 0.23), new THREE.MeshBasicMaterial({ map: sTex, transparent: true }), 0.02, 1.20, 0.14);
+    stand.add(sSign); stand.add(addGlowSprite(stand, glow, 0xffb050, 0.8, 0.02, 1.2, 0.16, 0.22));
+    scene.add(stand); upg.stand = stand; upg.standSteam = standSteam;
+    upg.standBox = new THREE.Box3().setFromObject(stand);
+
+    // ✨ 황금 네온 간판 — 창문 상단 안쪽, 황금빛 "황금 호떡" 네온 사인 (손님 머리 위 · 세로/가로/데스크톱 모두 화면 안)
+    const neonG = new THREE.Group(); neonG.position.set(0, 1.77, -0.952); neonG.visible = false;
+    const goldTex = canvasTex(512, 128, (x, w, h) => {
+      x.fillStyle = 'rgba(30,18,6,0.92)'; x.fillRect(0, 0, w, h);
+      x.strokeStyle = '#ffe066'; x.lineWidth = 10; x.shadowColor = '#ffb020'; x.shadowBlur = 22; x.strokeRect(8, 8, w - 16, h - 16);
+      x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillStyle = '#fff3b0'; x.shadowColor = '#ff9b1c'; x.shadowBlur = 26;
+      x.font = '900 58px Jua, "Noto Sans KR", sans-serif'; x.fillText('✨ 황금 호떡 ✨', w / 2, h / 2 + 4);
+    });
+    const goldMat = new THREE.MeshBasicMaterial({ map: goldTex, transparent: true, opacity: 0.98 });
+    const goldPlane = mesh(new THREE.PlaneGeometry(0.56, 0.14), goldMat, 0, 0, 0);
+    neonG.add(goldPlane);
+    const goldFrame = mesh(new THREE.BoxGeometry(0.60, 0.16, 0.02), std(0xffcf4a, { rough: 0.25, metal: 0.7, emissive: 0x7a5200, emissiveIntensity: 0.9 }), 0, 0, -0.012);
+    neonG.add(goldFrame);
+    const goldGlow = addGlowSprite(neonG, glow, 0xffc83a, 1.25, 0, 0, 0.02, 0.55);
+    scene.add(neonG); upg.neon = neonG; upg.neonGlow = goldGlow; upg.neonMat = goldMat;
+    upg.neonBox = new THREE.Box3().setFromObject(neonG);
+
+    W.truckUpg = upg;
   }
 
   // ---------- v13: 3D 알바생 (고용 시에만 표시 · 손님 앞 쟁반 옆 카운터) — 리얼 휴머노이드 GLB ----------

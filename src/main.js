@@ -59,6 +59,12 @@ window.__ht = {
   get packLog() { return S.packLog || []; },
   get packFx() { return render.G.packFx || null; },
   get boardShape() { return render.G.boardShape || null; },
+  // v29: 후반 업그레이드 기록
+  get doubleLog() { return S.doubleLog || []; },
+  get standLog() { return S.standLog || []; },
+  get autoOilLog() { return S.autoOilLog || []; },
+  get managerLog() { return S.managerLog || []; },
+  get truckUpg() { return render.truckUpgInfo ? render.truckUpgInfo() : null; },
   get hearts() { return render.G.hearts || []; },
   haptics: () => Haptics.hapticStatus(),
   missions: () => engine.missionState(),
@@ -98,7 +104,31 @@ window.__ht = {
     tapTraySlot(slot) { return engine.debugTapTraySlot(slot); },
     toggleTopping(id) { return engine.debugToggleTopping(id); },
     setSimRep(v) { S.sim.rep = Math.max(0, Math.round(Number(v) || 0)); return S.sim.rep; },
-    setUpg(obj) { S.sim.upg = Object.assign({ plate: false, press: false, oil: false, tray: false, sweet: false }, obj || {}); if (S.mode === 'sim') S.upg = Object.assign({}, S.sim.upg); return S.upg; },
+    setUpg(obj) {
+      const o = obj || {};
+      const U = { plate: false, press: false, oil: false, tray: false, sweet: false, choco: false, icecream: false, stove: false, neon: false, stand: false, double: false, autooil: false };
+      for (let i = 0; i < CFG.UPGRADE_ORDER.length; i++) {
+        const k = CFG.UPGRADE_ORDER[i]; if (k === 'staff') continue;
+        if (k === 'plate' || k === 'press' || k === 'tray') { const lv = CFG.upgLv(o, k); U[k] = lv > 0 ? lv : false; }
+        else U[k] = !!o[k];
+      }
+      S.sim.upg = U;
+      if (S.mode === 'sim') {
+        S.upg = Object.assign({}, U);
+        engine.debugApplyUpgrades();
+        S.patienceMul = U.stove ? CFG.STOVE_PATIENCE_MUL : 1;
+        S.tipMul = U.neon ? CFG.NEON_TIP_MUL : 1;
+      }
+      return S.upg;
+    },
+    // v29: 후반 업그레이드 · 6종 메뉴 · 2호점
+    upgState() { return engine.debugUpgState(); },
+    setStaff(v) { return engine.debugSetStaff(v); },
+    setBank(n) { return engine.debugSetBank(n); },
+    standNext(ms) { return engine.debugStandNext(ms); },
+    franchise() { return engine.debugFranchise(); },
+    truckUpg() { return render.truckUpgInfo(); },
+    menuBoard() { return render.menuBoardInfo ? render.menuBoardInfo() : null; },
     feverFx() { return render.G.feverFx; },
     decorInfo() { return { g: render.G.decor, banner: render.G.decorBanner, hudSlots: render.G.hudSlots, hearts: render.G.hearts || [] }; },
     hudLayout() { return render.hudLayoutInfo(); },
@@ -206,7 +236,7 @@ window.__ht = {
         apron: !!parts.apron, apronBone: parts.apron && parts.apron.parent ? parts.apron.parent.name : '',
         hat: !!parts.hat, hatKids: parts.hat ? parts.hat.children.length : 0, hatBone: parts.hat && parts.hat.parent ? parts.hat.parent.name : '',
         cup: !!(parts.cup && parts.cup.visible), cupBone: parts.cup && parts.cup.parent ? parts.cup.parent.name : '',
-        lv2: !!(parts.lv2 && parts.lv2.visible), lv2Hat: !!(parts.lv2Hat && parts.lv2Hat.visible), shadow: !!parts.shadow,
+        lv2: !!(parts.lv2 && parts.lv2.visible), lv2Hat: !!(parts.lv2Hat && parts.lv2Hat.visible), lv3: !!(parts.lv3 && parts.lv3.visible), shadow: !!parts.shadow,
         position: [+st.position.x.toFixed(3), +st.position.y.toFixed(3), +st.position.z.toFixed(3)] };
     },
     // ===== v7: 1인칭 3D (Three.js) 훅 =====

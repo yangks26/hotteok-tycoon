@@ -1,18 +1,22 @@
 // 달콤 바삭 호떡 타이쿤 — 공통 설정/상수
-export const BUILD = '20261228-1637';
+export const BUILD = '20261228-1819';
 export const APP_NAME = '호떡 타이쿤';
 export const TARGET = 30000;           // 목표 매출 (선착순 승리)
 
 // 재료 3종 — 가격(원)
 export const ING = {
-  honey:  { id: 'honey',  name: '꿀',   emoji: '🍯', price: 1500, dough: '#f3c465', fill: '#d98a1c' },
-  seed:   { id: 'seed',   name: '씨앗', emoji: '🌻', price: 2000, dough: '#eecb7a', fill: '#7a5424' },
-  cheese: { id: 'cheese', name: '치즈', emoji: '🧀', price: 2500, dough: '#f5c15c', fill: '#f4a52a' },
+  honey:  { id: 'honey',  name: '꿀',   short: '꿀',   emoji: '🍯', price: 1500, dough: '#f3c465', fill: '#d98a1c', tint: 0xffb02e },
+  seed:   { id: 'seed',   name: '씨앗', short: '씨앗', emoji: '🌻', price: 2000, dough: '#eecb7a', fill: '#7a5424', tint: 0xd9a85c },
+  cheese: { id: 'cheese', name: '치즈', short: '치즈', emoji: '🧀', price: 2500, dough: '#f5c15c', fill: '#f4a52a', tint: 0xf7c948 },
   // v10: 시뮬레이터 신메뉴 업그레이드로 해금되는 4번째 재료 (기본 3종과 겹치지 않는 메뉴)
-  sweet:  { id: 'sweet',  name: '고구마', emoji: '🍠', price: 3000, dough: '#f0b95a', fill: '#e0782c' },
+  sweet:  { id: 'sweet',  name: '고구마', short: '고구마', emoji: '🍠', price: 3000, dough: '#f0b95a', fill: '#e0782c', tint: 0xe8895a },
+  // v29: 후반 프리미엄 신메뉴 2종 — 초코 바나나(3,800원 · 원가 1,200원) · 아이스크림(4,500원 · 원가 1,450원)
+  choco:  { id: 'choco',  name: '초코 바나나', short: '초코', emoji: '🍫', price: 3800, dough: '#e2b07a', fill: '#5a3214', tint: 0x8a5a2c },
+  icecream: { id: 'icecream', name: '아이스크림', short: '아이스크림', emoji: '🍨', price: 4500, dough: '#f6d69e', fill: '#fff1dc', tint: 0xf3e0bc },
 };
 export const ING_ORDER = ['honey', 'seed', 'cheese'];      // 기본 메뉴 3종 (어택·봇·키보드 1~3)
-export const NEW_MENU = ['sweet'];                        // v10: 업그레이드로 해금되는 신메뉴
+export const NEW_MENU = ['sweet', 'choco', 'icecream'];   // v10: sweet → v29: choco·icecream 추가 (업그레이드로 해금)
+export const ALL_MENU = ['honey', 'seed', 'cheese', 'sweet', 'choco', 'icecream'];   // v29: 6종 메뉴 순서
 
 // 익힘 게이지 구간 (0~100)
 export const GOLD_START = 66;    // 황금 구간 시작 — 여기서 뒤집기/건지기 신호음
@@ -193,6 +197,8 @@ export const CUST_REACT_BY_ING = {
   seed:   ['고소한 씨앗 향 가득!', '씨앗이 오도독 고소!', '고소함이 입안 가득~', '씨앗 호떡은 역시 고소!'],
   cheese: ['치즈가 쭉 늘어나네요!', '치즈가 쫀득하게 늘어~', '짭짤 고소 치즈 폭탄!', '치즈가 가득 쭉~ 맛있어요!'],
   sweet:  ['고구마가 달달~ 꽉!', '따끈한 고구마 달콤!', '고구마 앙금이 부드러워~', '달콤 쫀득 고구마 호떡!'],
+  choco:  ['진한 초코에 바나나까지!', '초코가 쫀득 달콤해요~', '바나나 초코 조합 최고!', '초코 향이 가득~'],
+  icecream: ['아이스크림이 살살 녹아요~', '뜨거운 호떡에 아이스크림 최고!', '차갑고 달콤한 반전!', '아이스크림 호떡 대박~'],
 };
 export const CUST_SLOTS = 3;
 export const CUST_SPAWN_MIN_MS = 1100;
@@ -224,7 +230,7 @@ export const MULTI_DURATIONS = [120, 180, 300, 420];   // 방 만들기 게임 �
 export const RACE_TARGET = 30000;          // 🏁 선착순 레이스 목표 순수익
 export const COOP_TARGET_PER = 20000;      // 🤝 협동전 팀 목표 = 참여 인원수 × 20,000원
 export const SURVIVAL_HEARTS = 3;          // ❤️ 서바이벌 목숨(하트) 개수
-export const COST = { honey: 500, seed: 650, cheese: 800, sweet: 950 };  // 재료 원가(장당)
+export const COST = { honey: 500, seed: 650, cheese: 800, sweet: 950, choco: 1200, icecream: 1450 };  // 재료 원가(장당) — v29: choco·icecream 추가
 export const OIL_COST = 300;              // 기름병 한 번 붓기 원가(원)
 export const OIL_COST_UPG = 300;          // (고급 식용유도 붓기 원가는 동일)
 
@@ -265,19 +271,99 @@ export const SAMPLE_REP = 4;              // 시식 성공 평판 +
 export const SAMPLE_LURE_PATIENCE = 1.12; // 끌어온 손님은 인내심 12% 더 길다
 
 // 6차: 트럭 업그레이드 상점
+// v29: 후반 업그레이드 5종(트럭 3D 3종 · 프리미엄 신메뉴 2종 · 더블 누르개/자동 기름 · 매니저 승급 · 장비 다단계 + 2호점)
+//  · plate·press·tray 는 Lv.1 → Lv.3 다단계(levels[]) · 나머지는 단일 단계(불리언 true 로 저장)
 export const UPGRADES = {
-  plate: { id: 'plate', name: '넓은 철판', emoji: '🍳', desc: '동시에 굽는 호떡 8개 → 10개', cost: 3000 },
-  press: { id: 'press', name: '코팅 누르개', emoji: '🪵', desc: '기름이 부족해도 누르개가 달라붙지 않아요', cost: 2500 },
+  plate: { id: 'plate', name: '넓은 철판', emoji: '🍳', desc: '동시에 굽는 호떡 8개 → 10개', cost: 3000, maxLevel: 3,
+    levels: [
+      { level: 1, name: '넓은 철판', cost: 3000, desc: '동시에 굽는 호떡 8개 → 10개' },
+      { level: 2, name: '와이드 철판', cost: 4000, desc: '동시에 굽는 호떡 10개 → 11개' },
+      { level: 3, name: '왕철판', cost: 5500, desc: '동시에 굽는 호떡 11개 → 최대 12개' },
+    ] },
+  press: { id: 'press', name: '코팅 누르개', emoji: '🪵', desc: '기름이 부족해도 누르개가 달라붙지 않아요', cost: 2500, maxLevel: 3,
+    levels: [
+      { level: 1, name: '코팅 누르개', cost: 2500, desc: '기름이 부족해도 누르개가 달라붙지 않아요' },
+      { level: 2, name: '황금 코팅 누르개', cost: 3500, desc: '과압 구간 +5%p 완화 — 완벽 압착이 쉬워져요' },
+      { level: 3, name: '골드 코팅 누르개', cost: 5000, desc: '완벽 압착 호떡에 황금 코팅 보너스 단가 +10%' },
+    ] },
   oil:   { id: 'oil',   name: '고급 식용유', emoji: '🛢️', desc: '기름 소모 −40% · 바삭 보너스 12초', cost: 2500 },
-  tray:  { id: 'tray',  name: '보온 쟁반', emoji: '🧺', desc: '보온 칸 8개 → 10칸', cost: 3000 },
+  tray:  { id: 'tray',  name: '보온 쟁반', emoji: '🧺', desc: '보온 칸 8개 → 10칸', cost: 3000, maxLevel: 3,
+    levels: [
+      { level: 1, name: '보온 쟁반', cost: 3000, desc: '보온 칸 8개 → 10칸' },
+      { level: 2, name: '2단 보온 쟁반', cost: 4000, desc: '보온 칸 10칸 → 11칸' },
+      { level: 3, name: '대용량 보온 쟁반', cost: 5500, desc: '보온 칸 11칸 → 최대 12칸' },
+    ] },
   // v10: 신메뉴 해금 — 기본 3종과 겹치지 않는 4번째 메뉴(고구마 호떡, 3,000원)
   sweet: { id: 'sweet', name: '고구마 호떡 메뉴', emoji: '🍠', desc: '신메뉴 🍠 고구마 호떡 해금 (3,000원 · 원가 950원)', cost: 4000 },
-  // v11: 알바생 고용 — 레벨제(0 → 1 고용 3,500원 → 2 승급 5,500원). 실제 비용·일당·주기는 STAFF.levels
+  // v29: 후반 프리미엄 신메뉴 2종
+  choco: { id: 'choco', name: '초코 바나나 호떡 메뉴', emoji: '🍫', desc: '신메뉴 🍫 초코 바나나 호떡 해금 (3,800원 · 원가 1,200원)', cost: 5500 },
+  icecream: { id: 'icecream', name: '아이스크림 호떡 메뉴', emoji: '🍨', desc: '신메뉴 🍨 아이스크림 호떡 해금 (4,500원 · 원가 1,450원)', cost: 8000 },
+  // v11: 알바생 고용 — 레벨제(0 → 1 고용 3,500원 → 2 승급 5,500원 → v29: 3 매니저 승급 9,000원). 실제 비용·일당·주기는 STAFF.levels
   staff: { id: 'staff', name: '서빙 알바 고용', emoji: '🧑‍🍳', desc: '보온 쟁반에서 자동 포장·서빙 (3.2초마다 · 일당 1,800원)', cost: 3500, level: true },
+  // v29 ① 트럭 3D 업그레이드 3종
+  stove: { id: 'stove', name: '손님 난로', emoji: '🔥', desc: '트럭 앞 손님 난로 — 손님 대기시간 +20%', cost: 4500 },
+  neon:  { id: 'neon',  name: '황금 네온 간판', emoji: '✨', desc: '3D 간판 황금빛 업그레이드 — 팁 +15%', cost: 6000 },
+  stand: { id: 'stand', name: '어묵·음료 매대', emoji: '🍢', desc: '트럭 옆 김 나는 매대 — 8초마다 자동 부수입 +200원', cost: 7500 },
+  // v29 ③ 더블 누르개 · 자동 기름 보충기
+  double: { id: 'double', name: '더블 누르개', emoji: '🔧', desc: '압착할 때 근처 호떡 2개를 동시에 눌러요', cost: 6500 },
+  autooil: { id: 'autooil', name: '자동 기름 공급기', emoji: '🤖', desc: '기름 25% 이하가 되면 자동으로 보충해요', cost: 7000 },
 };
-export const UPGRADE_ORDER = ['plate', 'press', 'oil', 'tray', 'sweet', 'staff'];
-export const MAX_ITEMS_UPG = 10;          // 넓은 철판 업그레이드 후 동시 조리 최대
-export const TRAY_CAP_UPG = 10;           // 보온 쟁반 업그레이드 후 칸 수
+export const UPGRADE_ORDER = ['plate', 'press', 'oil', 'tray', 'sweet', 'choco', 'icecream', 'staff', 'stove', 'neon', 'stand', 'double', 'autooil'];
+export const MAX_ITEMS_UPG = 12;          // v29: 넓은 철판 Lv.3 최대 동시 조리 수
+                             // (레거시: 10 → v29 12)
+export const TRAY_CAP_UPG = 12;           // v29: 보온 쟁반 Lv.3 최대 칸 수 (레거시: 10 → 12)
+// v29: 레벨별 최대 조리·쟁반 칸 수 (Lv.0 → 3)
+export const MAX_ITEMS_BY_LV = [8, 10, 11, 12];
+export const TRAY_CAP_BY_LV = [8, 10, 11, 12];
+// v29: 후반 업그레이드 효과 상수
+export const STOVE_PATIENCE_MUL = 1.2;     // 🔥 손님 난로 — 손님 대기시간 +20%
+export const NEON_TIP_MUL = 1.15;          // ✨ 황금 네온 간판 — 팁 +15%
+export const STAND_INTERVAL_MS = 8000;     // 🍢 어묵·음료 매대 — 자동 부수입 주기(ms)
+export const STAND_INCOME = 200;           // 🍢 자동 부수입 1회(원)
+export const DOUBLE_PRESS_RADIUS = 0.60;   // 🔧 더블 누르개 — 함께 압착되는 이웃 호떡 반경(높이 단위 · 세로 1.15~가로 2.14 비율 보정 후)
+export const AUTO_OIL_AT = 25;             // 🤖 자동 기름 공급기 — 이 수치 이하가 되면 자동 보충
+// v29 ⑤ 장비 다단계 누르개 코팅 효과
+export const GOLD_COAT_OVER_BONUS = 0.05;  // 황금 코팅 누르개(Lv.2) — 과압 구간 +5%p 완화
+export const GOLD_COAT_PERFECT_MUL = 1.10; // 골드 코팅 누르개(Lv.3) — 완벽 압착 호떡 단가 ×1.10
+// v29 ⑤ 🏢 2호점 오픈! — 누적 순수익 달성 또는 전체 업그레이드 완료 시
+//  · 업그레이드 레벨 도우미 (레거시 불리언 true = Lv.1 로 읽는다)
+export function upgMaxLevel(id) { const u = UPGRADES[id]; if (!u) return 0; if (id === 'staff') return STAFF.maxLevel; return u.maxLevel || 1; }
+export function upgLv(upg, id) {
+  const u = UPGRADES[id]; if (!u) return 0;
+  const max = id === 'staff' ? STAFF.maxLevel : (u.maxLevel || 1);
+  const v = upg ? upg[id] : 0;
+  if (v === true) return 1;
+  if (v === false || v == null) return 0;
+  return Math.max(0, Math.min(max, Math.round(Number(v) || 0)));
+}
+export function upgLevelInfo(id, lv) {
+  const u = UPGRADES[id]; if (!u) return null;
+  if (id === 'staff') return staffInfo(lv);
+  if (u.levels) return u.levels[Math.max(0, Math.round(Number(lv) || 0) - 1)] || null;
+  return (Math.round(Number(lv) || 0) >= 1) ? { level: 1, name: u.name, cost: u.cost, desc: u.desc } : null;
+}
+export function upgNext(id, lv) {
+  const u = UPGRADES[id]; if (!u) return null;
+  const cur = Math.max(0, Math.round(Number(lv) || 0));
+  if (id === 'staff') return staffNext(cur);
+  const max = u.maxLevel || 1;
+  if (cur >= max) return null;
+  if (u.levels) { const n = u.levels[cur]; return n ? Object.assign({ emoji: u.emoji }, n) : null; }
+  return { level: 1, name: u.name, cost: u.cost, desc: u.desc, emoji: u.emoji };
+}
+export function upgAllMaxed(upg, staffLv) {
+  for (const id of UPGRADE_ORDER) {
+    if (id === 'staff') { if ((Number(staffLv) || 0) < STAFF.maxLevel) return false; continue; }
+    if (upgLv(upg, id) < (UPGRADES[id].maxLevel || 1)) return false;
+  }
+  return true;
+}
+export const FRANCHISE_BANK = 50000;      // 🏢 2호점 오픈 — 누적 순수익 50,000원 이상 또는 전체 업그레이드 완료
+export const FRANCHISE_ID = 'franchise';
+export const FRANCHISE_TITLE = '🏢 2호점 오너';
+export const EXTRA_TITLES = { franchise: FRANCHISE_TITLE };
+// v29: 잠금 해제된 신메뉴 목록(업그레이드 불리언 기준)
+export function unlockedNewMenus(upg) { return NEW_MENU.filter((id) => !!(upg && upg[id])); }
 export const OIL_SAVE_UPG = 0.6;          // 고급 식용유 기름 소모 배율
 export const OIL_BONUS_MS_UPG = 12000;    // 고급 식용유 바삭 보너스 지속
 // 별(단골 평판) 환산: 평판 포인트 40점마다 ★1개 (기본 ★1.0 ~ 최대 ★5.0)
@@ -296,7 +382,7 @@ export function simDailyGoal(day) {
   return Math.min(SIM_GOAL_MAX, SIM_GOAL_BASE + (d - 1) * SIM_GOAL_STEP);
 }
 // 효자 메뉴 리포트 — 한 판 동안 맛별 판매 개수/매출 집계에서 가장 많이 팔린 맛(동률이면 매출 기준)
-export const MENU_ORDER = ['honey', 'seed', 'cheese', 'sweet'];
+export const MENU_ORDER = ['honey', 'seed', 'cheese', 'sweet', 'choco', 'icecream'];   // v29: 6종 메뉴
 export function bestMenuOf(byIng) {
   if (!byIng) return null;
   let best = null;
@@ -360,14 +446,17 @@ export const REGULAR_STREAK = 3;
 //  · 하루 마감 정산서에서 '알바 일당'을 차감한다(장부 ledger.wage → netProfit 에서 −)
 //  · 알바가 서빙해도 매출·팁·평판은 사장님(플레이어)에게 그대로 반영된다
 export const STAFF = {
-  maxLevel: 2,
+  maxLevel: 3,
   // levels[0] = 미고용
   levels: [
     null,
-    { level: 1, name: '서빙 알바', emoji: '🧑‍🍳', title: '🧑‍🍳 서빙 알바 고용', cost: 3500, wage: 1800, intervalMs: 3200, greet: false,
+    { level: 1, name: '서빙 알바', emoji: '🧑‍🍳', title: '🧑‍🍳 서빙 알바 고용', cost: 3500, wage: 1800, intervalMs: 3200, greet: false, prep: false,
       desc: '고용 3,500원 · 3.2초마다 자동 포장·서빙 · 하루 일당 1,800원', short: '3.2초마다 자동 포장·서빙 · 일당 1,800원' },
-    { level: 2, name: '숙련 알바', emoji: '⚡', title: '⚡ 숙련 알바 승급', cost: 5500, wage: 2600, intervalMs: 1600, greet: true,
+    { level: 2, name: '숙련 알바', emoji: '⚡', title: '⚡ 숙련 알바 승급', cost: 5500, wage: 2600, intervalMs: 1600, greet: true, prep: false,
       desc: '승급 5,500원 · 1.6초마다 빠른 포장·서빙 + 자동 인사 · 하루 일당 2,600원', short: '1.6초마다 빠른 서빙 + 인사 · 일당 2,600원' },
+    // v29 ④ 매니저 승급 — 도마가 비어 있으면 생반죽을 미리 올려 펴 두고, 서빙 속도 추가 향상
+    { level: 3, name: '매니저', emoji: '👔', title: '👔 매니저 승급', cost: 9000, wage: 3400, intervalMs: 1000, greet: true, prep: true,
+      desc: '승급 9,000원 · 1.0초마다 초고속 서빙 + 도마 생반죽 자동 준비 · 하루 일당 3,400원', short: '1.0초마다 서빙 + 도마 자동 준비 · 일당 3,400원' },
   ],
 };
 // 알바 대사(서빙·인사) — 토스트/말풍선에 짧게 띄운다

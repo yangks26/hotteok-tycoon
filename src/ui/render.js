@@ -13,6 +13,8 @@ import {
   starsOf, decorLevelOf, decorLightsOf, regularHeartsOf, SPECIAL, VIP_REACT,
   // v25: 도마 직접 빚기 3단계 · ✨ 속 듬뿍 · 압착 퍼짐/기름 지글 · 종이컵 포장
   BOARD_STEP_MS, EXTRA_FILL_PRICE, pressOverZoneOf, PACK_FX_MS, PRESS_SPREAD_R, PRESS_FLAT_T, PRESS_GLOSS_MS,
+  // v29: 6종 호떡 생김새 차별화 · 후반 업그레이드(트럭 3D · 골드 코팅 누르개)
+  ALL_MENU, unlockedNewMenus, upgLv, GOLD_COAT_OVER_BONUS, fmtWon,
 } from '../config.js';
 import { S } from '../state.js';
 import { FX } from './fx.js';
@@ -508,7 +510,8 @@ function pickOilBadgeSlot(rw, rbh, gx, gy, gw, gh) {
 function currentDecorState() {
   const rep = S.sim ? (S.sim.rep || 0) : 0;
   const upg = (S.mode === 'sim' ? S.upg : ((S.sim && S.sim.upg) || S.upg)) || {};
-  const upgCount = ['plate', 'press', 'oil', 'tray', 'sweet'].reduce((n, k) => n + (upg[k] ? 1 : 0), 0);
+  // v29: 장비 다단계(plate·press·tray Lv.1~3) + 신메뉴 6종까지 업그레이드 단계 합산
+  const upgCount = ['plate', 'press', 'oil', 'tray', 'sweet', 'choco', 'icecream', 'stove', 'neon', 'stand', 'double', 'autooil'].reduce((n, k) => n + upgLv(upg, k), 0);
   const stars = starsOf(rep);
   const level = decorLevelOf(rep, upgCount);
   return { rep, upgCount, stars: +stars.toFixed(2), level, lights: decorLightsOf(level), hearts: regularHeartsOf(rep) };
@@ -957,8 +960,9 @@ let doughScale = 1, doughGrowT0 = -1, doughWasDough = true;
 // v25: 도마 위 3단계 빚기 시각 상태(스무스 스케일) · 속 듬뿍 버튼 자리 갱신용 마지막 단계
 const boardVis = { sx: 1, sy: 1, sz: 1 };
 let lastBoardSlotKey = '';
+let lastMenuKey = null;   // v29: 3D 메뉴판 해금 메뉴 구성 키 (4종 → 6종 다시 그리기)
 let rivalPulse = 0;
-const _colA = new THREE.Color(), _colB = new THREE.Color();
+const _colA = new THREE.Color(), _colB = new THREE.Color(), _colT = new THREE.Color();   // _colT: toneColor 전용(v29 — out과 별도 색)
 
 // =============================================================
 // v19: 1인칭 도구 3D 모션 — 스테인리스 뒤집개 · 김·기름 스파크 파티클
@@ -1057,6 +1061,7 @@ function burstSparks(x, z, n, power) {
 
 function toneColor(it, out) {
   // v6 표면 색 공식 유지: 생반죽 → 연노릇 → 황금 갈색 → 숯
+  // v29: 6종 호떡 구운 표면 색감 차별화 — 반죽 색(ING.dough)으로 살짝 물들여 맛마다 빻는 색이 다르게 보인다
   if (it.stage === 'burnt') return out.setRGB(0.055, 0.047, 0.040);
   const back = it.stage === 'back';
   const base = back ? (it.backBase || 0) : (it.frontBase || 0);
@@ -1067,8 +1072,12 @@ function toneColor(it, out) {
   if (t < 0.45) out.copy(raw).lerp(light, t / 0.45);
   else if (t < 0.8) out.copy(light).lerp(gold, (t - 0.45) / 0.35);
   else out.copy(gold).lerp(dark, (t - 0.8) / 0.2);
+  // v29: 맛별 반죽·구운 표면 색감 — 익어 갈수록 각 맛의 대표 색(ING.tint)으로 물들어 6종이 한눈에 다르게 보인다
+  const ing = ING[it.ing] || ING.honey;
+  const tw = clamp(0.05 + 0.50 * t, 0, 0.55);
+  out.lerp(_colT.set(ing.tint || 0xf3c465), tw);
   // 승리의 🔥 바삭 구간이면 살짝 붉은 금빛
-  if (it.round >= FLIP_TOTAL && it.cook >= CRISPY_COOK_MIN) out.lerp(new THREE.Color(0xd98a1e), 0.25);
+  if (it.round >= FLIP_TOTAL && it.cook >= CRISPY_COOK_MIN) out.lerp(_colT.set(0xd98a1e), 0.25);
   return out;
 }
 
@@ -1110,9 +1119,10 @@ function makeItemObj(it) {
   const gloss = new THREE.Mesh(new THREE.SphereGeometry(1, 20, 12), glossMat);
   gloss.visible = false; gloss.renderOrder = 2; group.add(gloss);
   // v17: 맛별 3D 토핑 (꿀·씨앗·치즈·고구마) — unit 구체 표면 좌표 그룹, 프레임마다 메시와 같은( rx, ry, rx ) 로 스케일된다
+  // v29: 초코 바나나(다크 초코·바나나 슬라이스) · 아이스크림(하안 수프·스프링클·체리) 추가 → 6종
   const tops = new THREE.Group();
   const topSets = {};
-  for (const k of ['honey', 'seed', 'cheese', 'sweet']) {
+  for (const k of ['honey', 'seed', 'cheese', 'sweet', 'choco', 'icecream']) {
     const tg = makeItemToppings(k);
     tg.visible = false; topSets[k] = tg; tops.add(tg);
   }
@@ -1121,6 +1131,15 @@ function makeItemObj(it) {
   const oozeMat = new THREE.MeshStandardMaterial({ color: new THREE.Color((ING[it.ing] || ING.honey).fill), roughness: 0.5 });
   const ooze = new THREE.Mesh(new THREE.SphereGeometry(0.016, 8, 6), oozeMat);
   ooze.position.set(0.55, 0.2, 0.45); ooze.visible = false; group.add(ooze);
+  // v29: 바깥으로 살짝 배어 나오는 속·토핑 — 익어 갈수록 가장자리에서 속 색이 번진다 (맛별 색 = ING.fill)
+  const seepMat = new THREE.MeshStandardMaterial({ color: new THREE.Color((ING[it.ing] || ING.honey).fill), roughness: 0.34, metalness: 0.02, emissive: new THREE.Color((ING[it.ing] || ING.honey).fill), emissiveIntensity: 0.5 });
+  const seep = new THREE.Group();
+  const SEEPS = [[0.98, 0.55, 0.05], [0.94, 2.1, 0.04], [0.98, 3.6, 0.05], [0.94, 5.0, 0.04], [0.72, 1.3, -0.04], [0.78, 4.3, -0.02]];
+  for (const [r, a, y] of SEEPS) {
+    const sm = new THREE.Mesh(new THREE.SphereGeometry(1, 8, 6), seepMat);
+    sm.position.set(Math.cos(a) * r, y, Math.sin(a) * r); sm.scale.set(0.17, 0.085, 0.12); seep.add(sm);
+  }
+  seep.visible = false; group.add(seep);
   // 얼음 돔
   const ice = new THREE.Mesh(new THREE.SphereGeometry(1.16, 14, 10), new THREE.MeshStandardMaterial({ color: 0xbfe9ff, roughness: 0.1, metalness: 0.1, transparent: true, opacity: 0.5, emissive: 0x2c5a80, emissiveIntensity: 0.5 }));
   ice.visible = false; group.add(ice);
@@ -1136,7 +1155,7 @@ function makeItemObj(it) {
   }
   // 상대 탭 힌트용 큰 히트 판정은 투영 원으로 처리
   W.scene.add(group);
-  const o = { group, mesh, mat, gloss, glossMat, glossK: 0, oilRich: false, tops, topSets, ooze, ice, ghost, shadow, lastFlipT: 0, flip: null, tone: new THREE.Color(0xf2e2c0), prevTone: new THREE.Color(0xf2e2c0),
+  const o = { group, mesh, mat, gloss, glossMat, glossK: 0, oilRich: false, tops, topSets, ooze, seep, seepMat, ice, ghost, shadow, lastFlipT: 0, flip: null, tone: new THREE.Color(0xf2e2c0), prevTone: new THREE.Color(0xf2e2c0),
     px: wx(it.x), pz: wz(it.y), py: LAYOUT.plateY, foot: 1, thick: 0.4, stage: it.stage, spawnT: performance.now(), prevStage: null, sizzleN: 0 };
   itemObjs.set(it.id, o);
   return o;
@@ -1215,7 +1234,7 @@ function updateItems(now, dt) {
     }
 
     if (it.stage === 'reserved') {
-      o.mesh.visible = false; o.ghost.visible = true; o.ice.visible = false; o.ooze.visible = false;
+      o.mesh.visible = false; o.ghost.visible = true; o.ice.visible = false; o.ooze.visible = false; o.seep.visible = false;
       o.tops.visible = false; o.gloss.visible = false; o.glossK = 0;
       const sc = R0 * 0.95;
       o.ghost.scale.setScalar(sc); o.ghost.position.y = -ry * 0.86 + 0.004; o.ghost.rotation.z = now / 600;
@@ -1226,7 +1245,15 @@ function updateItems(now, dt) {
       // v17: 맛별 3D 토핑 — 메시와 같은 타원( rx, ry, rx )에 얹혀 눌리면 함께 납짝해진다. 생반죽(예약)·탄 숯덩이에는 안 보인다
       o.tops.visible = it.stage !== 'burnt';
       o.tops.scale.set(rx, ry, rx);
-      for (const k in o.topSets) o.topSets[k].visible = (k === it.ing);
+      // v29: 아이스크림 호떡은 마지막 라운드(다 구운 뒤 · 3번 뒤집은 뒤)에 하안 스쿱 토핑이 올라간다
+      const scoopReady = it.round >= FLIP_TOTAL;
+      for (const k in o.topSets) o.topSets[k].visible = (k === it.ing) && (it.ing !== 'icecream' || scoopReady);
+      // v29: 바깥으로 살짝 배어 나오는 속·토핑 — 압착 뒤 익어가며 가장자리에 속 색이 번지거나 터지면 보인다
+      const seepOn = it.stage !== 'burnt' && it.stage !== 'reserved' && ((it.round >= 1 && it.cook >= 35) || !!it.burst);
+      o.seep.visible = seepOn;
+      if (seepOn) o.seep.scale.set(rx, ry, rx);
+      // v29: 팡금 코팅 누르개(Lv.3) 완벽 압착 — 표면이 황금빛으로 반짝
+      if (it.goldCoat) o.mat.emissive.setRGB(0.22, 0.16, 0.02);
       // 표면 색 (뒤집기 회전 중에는 k=0.5에서 새 면 색으로 반전)
       const curTone = _colA; toneColor(it, curTone);
       if (o.flip) {
@@ -1267,7 +1294,8 @@ function updateItems(now, dt) {
       }
       // 바삭하면 살짝 반짝
       o.mat.emissive = o.mat.emissive || new THREE.Color(0);
-      if (it.stage !== 'burnt' && it.round >= FLIP_TOTAL && it.cook >= CRISPY_COOK_MIN) o.mat.emissive.setRGB(0.20, 0.10, 0.01);
+      if (it.stage !== 'burnt' && it.goldCoat) o.mat.emissive.setRGB(0.22, 0.16, 0.02);
+      else if (it.stage !== 'burnt' && it.round >= FLIP_TOTAL && it.cook >= CRISPY_COOK_MIN) o.mat.emissive.setRGB(0.20, 0.10, 0.01);
       else if (fever) o.mat.emissive.setRGB(0.10, 0.06, 0.01);
       else o.mat.emissive.setRGB(0, 0, 0);
       o.mat.needsUpdate = false;
@@ -1716,6 +1744,54 @@ function updateEnv(now, dt) {
       }
     }
   }
+  // ===== v29: 트럭 3D 업그레이드 3종 표시 + 3D 메뉴판 해금 메뉴 연동 =====
+  {
+    const u = (S.mode === 'sim' ? S.upg : null) || {};
+    const U = W.truckUpg;
+    const simOn = S.mode === 'sim';
+    const showStove = simOn && !!u.stove, showNeon = simOn && !!u.neon, showStand = simOn && !!u.stand;
+    if (U) {
+      if (U.stove) {
+        U.stove.visible = showStove;
+        if (showStove) {
+          U.stoveGlow.material.opacity = 0.62 + 0.28 * Math.sin(t * 5.2);
+          U.stoveGlow.material.color.setHex(0xff8a3a);
+          U.stoveSteam.material.opacity = 0.24 + 0.12 * Math.sin(t * 1.8 + 0.7);
+        }
+      }
+      if (U.stand) {
+        U.stand.visible = showStand;
+        if (showStand) {
+          U.standSteam.material.opacity = 0.30 + 0.16 * Math.sin(t * 2.1 + 1.3);
+          U.standSteam.position.y = 1.20 + 0.04 * Math.sin(t * 1.4);
+        }
+      }
+      if (U.neon) {
+        U.neon.visible = showNeon;
+        if (showNeon) {
+          const pulse = 0.86 + 0.14 * Math.sin(t * 4.6 + Math.sin(t * 1.7));
+          U.neonMat.opacity = pulse;
+          U.neonGlow.material.opacity = 0.42 + 0.20 * Math.sin(t * 3.9);
+          U.neonGlow.material.color.setHex(0xffc83a);
+          U.neon.scale.setScalar(1 + 0.012 * Math.sin(t * 2.4));
+        }
+      }
+      G.truckUpg = { stove: !!(U.stove && U.stove.visible), neon: !!(U.neon && U.neon.visible), stand: !!(U.stand && U.stand.visible),
+        stoveParts: U.stove ? U.stove.children.length : 0, standParts: U.stand ? U.stand.children.length : 0, neonParts: U.neon ? U.neon.children.length : 0 };
+    } else { G.truckUpg = { stove: false, neon: false, stand: false }; }
+    // 3D 메뉴판 — 기본 4종(꿀·씨앗·치즈·고구마)에서 시뮬에서 신메뉴가 해금되면 5~6종으로 다시 그린다 (솔로 게임은 기본 4종 그대로)
+    const um = simOn ? unlockedNewMenus(u) : ['sweet'];
+    const mkey = um.join(',');
+    if (mkey !== lastMenuKey) {
+      lastMenuKey = mkey;
+      const list = [...ING_ORDER, ...um].map((id) => {
+        const ing = ING[id]; const nm = (id === 'choco' || id === 'icecream') ? ing.name : ing.name + ' 호떡';
+        return [nm, fmtWon(ing.price), '#' + (ing.tint || 0xf3c465).toString(16).padStart(6, '0')];
+      });
+      if (W.interior && W.interior.setMenus) { W.interior.setMenus(list); G.menuBoard = { key: mkey, items: list }; }
+      if (W.interior) { W.interior.menuList = list; }
+    }
+  }
   // 화구 글로우 · v24 피버 타임(5콤보) 3D 황금 조명
   const fever = S.phase === 'play' && now < S.feverUntil;
   // 전구 반짝임 (피버 중에는 모든 전구가 따뜻한 황금빛으로 강조)
@@ -1754,7 +1830,8 @@ function updateEnv(now, dt) {
     }
     if (it.neonR && it.neonR.material) {
       it.neonR.material.opacity = 0.88 + 0.12 * Math.sin(t * 6.4 + Math.sin(t * 1.3));
-      it.neonR.material.color.setHex(fever ? 0xffe27a : 0xffffff);
+      // v29: ✨ 황금 네온 간판 업그레이드 → 오른쪽 OPEN 네온도 황금빛으로 물든다
+      it.neonR.material.color.setHex(fever ? 0xffe27a : ((S.mode === 'sim' && S.upg && S.upg.neon) ? 0xffd84a : 0xffffff));
     }
     if (it.menuMat) it.menuMat.emissiveIntensity = 0.52 + 0.06 * Math.sin(t * 1.9) + (fever ? 0.30 : 0);
     if (it.hoodLed && it.hoodLed.material) feverLed = '#' + it.hoodLed.material.color.getHexString();
@@ -1828,6 +1905,12 @@ function updateEnv(now, dt) {
   }
   W.doughBall.visible = true;
   W.doughBall.scale.set(boardVis.sx, boardVis.sy, boardVis.sz);
+  // v29: 도마 반죽 색감을 선택한 맛 반죽 색(ING.dough)으로 물들인다 — 6종이 도마에서부터 다르게 보인다
+  if (W.doughBallMat) {
+    const bt = (bstep > 0 ? bIng.dough : '#f3e3c2');
+    W.doughBallMat.color.set(bt); W.doughBallMat.color.lerp(_colA.set(0xffffff), 0.18);
+    if (W.doughBallMat2) { W.doughBallMat2.color.set(bt); W.doughBallMat2.color.lerp(_colA.set(0xffffff), 0.55); }
+  }
   const bounce = task ? 0.02 + 0.03 * Math.sin(clamp((now - task.t0) / (task.dur || 460), 0, 1) * Math.PI) : (doughPhase === 'grow' ? 0.01 * Math.sin(Math.PI * clamp((now - doughGrowT0) / 520, 0, 1)) : (bstep === 3 ? 0.006 * Math.sin(t * 4.2) : Math.sin(t * 2.2) * 0.004));
   W.doughBall.position.y = LAYOUT.bench.board.y + 0.032 + bounce;
   W.doughBall.rotation.y = task ? (now - task.t0) / 90 : (bstep === 1 ? 0 : 0);
@@ -1844,7 +1927,19 @@ function updateEnv(now, dt) {
       W.boardFillMat.emissive.set(bIng.fill);
       W.boardFillMat.emissiveIntensity = sh.extra ? (0.45 + 0.35 * Math.sin(t * 6.2)) : 0.30;
       if (W.boardFillParts && W.boardFillParts[1]) W.boardFillParts[1].visible = !!sh.extra;
-    }
+      // v29: 속 재료별 3D 입자/토핑 메쉬 — 선택 맛 것만 속 덩이 위에 보인다
+      if (W.boardFillBits) {
+        for (const k in W.boardFillBits) {
+          const fb = W.boardFillBits[k]; const on = (k === bIng.id);
+          fb.visible = on;
+          if (on) {
+            const bs = 0.060 * fs;
+            fb.scale.setScalar(bs);
+            fb.position.set(LAYOUT.bench.board.x, LAYOUT.bench.board.y + 0.032 + 0.050 + 0.046 * fs + 0.004 * Math.sin(t * 3.4), LAYOUT.bench.board.z);
+          }
+        }
+      }
+    } else if (W.boardFillBits) { for (const k in W.boardFillBits) W.boardFillBits[k].visible = false; }
   }
   // 밀대(펴기 연출) · 숟가락(속 넣기 연출) · 오므린 꼭지
   const rollerOn = bstep === 1 && bAge < BOARD_STEP_MS;
@@ -1885,7 +1980,8 @@ function updateEnv(now, dt) {
     if (slotKey !== lastBoardSlotKey) { lastBoardSlotKey = slotKey; try { refreshOverlayLayout(); } catch (e) {} }
   }
   // v11: 손님 앞 보온 쟁반 미니 호떡 — 실제 S.tray 개수·재료(맛)별 도우 색 + 토핑 + 바삭 불꽃
-  const TRAY_TONE = { honey: 0xf6b23c, seed: 0xd9a85c, cheese: 0xf7c948, sweet: 0xe8895a };
+  // v29: 6종 맛별 색감 — 초코(진한 코코아) · 아이스크림(하얀 스쿱 반죽)
+  const TRAY_TONE = { honey: 0xf6b23c, seed: 0xd9a85c, cheese: 0xf7c948, sweet: 0xe8895a, choco: 0x8a5a2c, icecream: 0xf3e6cc };
   const tn = Math.min(W.trayMini.length, (S.tray || []).length);
   for (let i = 0; i < W.trayMini.length; i++) {
     const mn = W.trayMini[i];
@@ -1914,7 +2010,7 @@ function updateEnv(now, dt) {
       }
       for (const k in ud.tops) ud.tops[k].visible = (k === ingId);
       ud.flame.visible = !!cup.crispy;
-      mn.position.y = 0.037 + ud.row * 0.020 + (i % 5) * 0.0008;
+      mn.position.y = 0.037 + ud.row * 0.020 + (i % 6) * 0.0008;
       let msc = 1;
       if (cup.fresh && now - cup.fresh < 260) msc = 1 + 0.34 * Math.sin(Math.PI * clamp((now - cup.fresh) / 260, 0, 1));
       if (isGold) msc *= 1.05 + 0.03 * Math.sin(t * 5.2 + i * 0.8);   // 황금 호떡은 살짝 더 빛나 보이게
@@ -2127,6 +2223,7 @@ function updateStaff3d(now, dt) {
   const parts = st.userData.parts;
   parts.lv2.visible = lv >= 2;
   if (parts.lv2Hat) parts.lv2Hat.visible = lv >= 2;
+  if (parts.lv3) parts.lv3.visible = lv >= 3;   // v29: 매니저 승급(3단계) 넥타이·골드 배지
   const busy = !!(info && now < (info.busyUntil || 0));
   const isServe = busy && info.lastType === 'serve';
   const isGreet = busy && info.lastType === 'greet';
@@ -3286,6 +3383,9 @@ export function item3D(id) {
     topsVisible: !!(o.tops && o.tops.visible), topMeshes: o.tops ? o.tops.children.reduce((n, g) => n + (g.visible ? g.children.length : 0), 0) : 0,
     topsScale: o.tops ? [+o.tops.scale.x.toFixed(4), +o.tops.scale.y.toFixed(4), +o.tops.scale.z.toFixed(4)] : null,
     topsKinds: o.topSets ? Object.keys(o.topSets).reduce((m, k) => { m[k] = o.topSets[k].children.length; return m; }, {}) : null,
+    // v29: 배어 나오는 속(seep) · 골드 코팅 · 맛별 토핑 메쉬 수
+    seep: !!(o.seep && o.seep.visible), seepColor: o.seepMat ? '#' + o.seepMat.color.getHexString() : '',
+    goldCoat: !!(o.obj && o.obj.goldCoat), ing: o.obj ? o.obj.ing : '',
   };
 }
 export function doughTexInfo() { return doughTexStatus(); }
@@ -3495,4 +3595,19 @@ export function sampleGL(pts) {
     out[s.k] = [Math.round(r / n), Math.round(g / n), Math.round(b / n)];
   }
   return out;
+}
+
+// ===== v29: 트럭 3D 업그레이드(난로·황금 네온·어묵 매대) · 3D 메뉴판 상태 훅 =====
+export function truckUpgInfo() {
+  const U = W && W.truckUpg;
+  const box = (g) => { if (!g) return null; const b = new THREE.Box3().setFromObject(g); return { min: [+b.min.x.toFixed(3), +b.min.y.toFixed(3), +b.min.z.toFixed(3)], max: [+b.max.x.toFixed(3), +b.max.y.toFixed(3), +b.max.z.toFixed(3)] }; };
+  return { ready: !!(G.three && G.three.ready), state: G.truckUpg || null,
+    stove: U && U.stove ? { visible: U.stove.visible, parts: U.stove.children.length, box: box(U.stove) } : null,
+    neon: U && U.neon ? { visible: U.neon.visible, parts: U.neon.children.length, box: box(U.neon) } : null,
+    stand: U && U.stand ? { visible: U.stand.visible, parts: U.stand.children.length, box: box(U.stand) } : null };
+}
+export function menuBoardInfo() {
+  const it = W && W.interior;
+  return { key: lastMenuKey, items: it && it.menuList ? it.menuList : null, count: it && it.menuList ? it.menuList.length : 0,
+    texturePortrait: !!(it && it.menuTexP), textureWide: !!(it && it.menuTexW), signMode: it ? it.signMode : '' };
 }

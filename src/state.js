@@ -1,5 +1,5 @@
 // 호떡 타이쿤 — 전역 상태
-import { LS_KEY, LS_CFG, LS_NAME, LS_SIM, LS_TITLES, lsGet, lsSet, ING, TARGET, MAX_ITEMS, TRAY_CAP, UPGRADE_ORDER } from './config.js';
+import { LS_KEY, LS_CFG, LS_NAME, LS_SIM, LS_TITLES, lsGet, lsSet, ING, TARGET, MAX_ITEMS, TRAY_CAP, UPGRADE_ORDER, upgLv, STAFF } from './config.js';
 
 export const S = {
   screen: 'lobby',              // lobby | room | game
@@ -13,11 +13,11 @@ export const S = {
   timeLimit: 0,                 // 6차: sim=하루 영업(90초), ai/multi=제한 시간(120초), solo=0
   netTarget: 0,                 // 6차: AI·멀티 목표 순수익
   maxItems: MAX_ITEMS,          // 6차: 넓은 철판 업그레이드(8→10)
-  upg: { plate: false, press: false, oil: false, tray: false, sweet: false },   // 6차: 이번 판에 적용된 업그레이드 (v10: sweet = 고구마 호떡 메뉴)
+  upg: { plate: false, press: false, oil: false, tray: false, sweet: false, choco: false, icecream: false, stove: false, neon: false, stand: false, double: false, autooil: false },   // 6차: 이번 판에 적용된 업그레이드 (v10: sweet = 고구마 호떡 메뉴 · v29: 후반 업그레이드 추가 · plate/press/tray 는 Lv.1~3 숫자 또는 false)
   ledger: { gross: 0, tips: 0, ingCost: 0, oilCost: 0, waste: 0, wage: 0 },  // 6차: 순수익 장부 (v11: wage = 알바 일당)
   net: 0,                       // 6차: 실시간 순수익(매출−원가−폐기+팁−알바 일당)
   rep: 0,                       // 6차: 평판 포인트
-  sim: { day: 1, bank: 0, rep: 0, upg: { plate: false, press: false, oil: false, tray: false, sweet: false }, staff: 0, bestDay: 0, lastSettle: null },
+  sim: { day: 1, bank: 0, rep: 0, upg: { plate: false, press: false, oil: false, tray: false, sweet: false, choco: false, icecream: false, stove: false, neon: false, stand: false, double: false, autooil: false }, staff: 0, bestDay: 0, lastSettle: null, franchise: false, franchiseAt: 0 },
   simDay: null,                 // 6차: 현재 영업일 { day, endsAt }
   simEvent: null,               // v10: 현재 영업일 이벤트 (SIM_EVENTS 항목 | null)
   trayTapLog: [],               // v10: 3D 보온 쟁반 탭 기록 [{type:'serve'|'miss', ci?, ing?, t}]
@@ -125,6 +125,16 @@ export const S = {
   extraFillLog: [],             // ✨ 속 듬뿍 기록 [{ing, bonus, overZone, t}]
   packLog: [],                  // 종이컵 포장·서빙 기록 [{ci, ing, amount, perfect, extra, shaped, fast, staff, t}]
   pressSizzle: 0,               // 압착 중 지글 기름 거품 파티클 누적 수
+  // ===== v29: 후반 업그레이드 5종 · 6종 호떡 · 2호점 =====
+  standNextAt: 0,               // 🍢 어묵·음료 매대 다음 자동 부수입 시각(ms)
+  standLog: [],                 // 🍢 자동 부수입 기록 [{amount, t}]
+  doubleLog: [],                // 🔧 더블 누르개 동시 압착 기록 [{a, b, t}]
+  autoOilLog: [],               // 🤖 자동 기름 보충 기록 [{before, after, cost, t}]
+  managerLog: [],               // 👔 매니저 도마 자동 준비 기록 [{ing, t}]
+  patienceMul: 1,               // 🔥 손님 난로 — 손님 인내심 배율(1 또는 1.2)
+  tipMul: 1,                    // ✨ 황금 네온 간판 — 팁 배율(1 또는 1.15)
+  goldCoat: 0,                  // 누르개 코팅 레벨(0~3) — Lv.2 과압 완화 · Lv.3 황금 코팅 단가 보너스
+  franchiseNew: false,          // 🏢 2호점 오픈! 이번 정산에서 새로 달성했는지
 };
 S.bench.dough = true;
 
@@ -165,9 +175,14 @@ export function loadSim() {
     sim.bank = Math.round(Number(s.bank) || 0);
     sim.rep = Math.max(0, Math.round(Number(s.rep) || 0));
     sim.bestDay = Math.round(Number(s.bestDay) || 0);
-    sim.upg = { plate: false, press: false, oil: false, tray: false, sweet: false };
-    if (s.upg && typeof s.upg === 'object') for (const k of UPGRADE_ORDER) if (k !== 'staff') sim.upg[k] = !!s.upg[k];
-    sim.staff = Math.max(0, Math.min(2, Math.round(Number(s.staff) || 0)));   // v11: 고용한 알바 레벨(0~2)
+    sim.upg = { plate: false, press: false, oil: false, tray: false, sweet: false, choco: false, icecream: false, stove: false, neon: false, stand: false, double: false, autooil: false };
+    if (s.upg && typeof s.upg === 'object') for (const k of UPGRADE_ORDER) {
+      if (k === 'staff') continue;
+      if (k === 'plate' || k === 'press' || k === 'tray') { const lv = upgLv(s.upg, k); sim.upg[k] = lv > 0 ? lv : false; }
+      else sim.upg[k] = !!s.upg[k];
+    }
+    sim.staff = Math.max(0, Math.min(STAFF.maxLevel, Math.round(Number(s.staff) || 0)));   // v11: 고용한 알바 레벨(0~2) → v29: 매니저 포함 0~3
+    sim.franchise = !!s.franchise; sim.franchiseAt = Math.round(Number(s.franchiseAt) || 0);
     sim.lastSettle = (s.lastSettle && typeof s.lastSettle === 'object') ? s.lastSettle : null;
   } catch (e) {}
 }

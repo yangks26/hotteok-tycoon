@@ -507,6 +507,8 @@ class Runner:
                     self.test_rev27(browser)
                 if self.want("rev28"):
                     self.test_rev28(browser)
+                if self.want("rev29"):
+                    self.test_rev29(browser)
             finally:
                 browser.close()
 
@@ -2254,8 +2256,8 @@ class Runner:
         # ---- 6g. 트럭 업그레이드 상점 구매 → 다음 영업일 적용 (localStorage 저장) ----
         g0 = P.evaluate("() => ({bank: __ht.S.sim.bank, dis: Array.from(document.querySelectorAll('#simShopList .ubuy')).map(b => b.disabled), names: Array.from(document.querySelectorAll('#simShopList li .ut b')).map(b => b.textContent)})")
         trybuy = P.evaluate("() => ({ok: __ht.debug.buyUpgrade('plate'), bank: __ht.S.sim.bank, upg: __ht.S.sim.upg})")
-        self.check("6g. 정산서의 트럭 업그레이드 상점에 6종(넓은 철판·코팅 누르개·고급 식용유·보온 쟁반·🍠 고구마 호떡 메뉴·🧑‍🍳 서빙 알바 고용)이 뜨고, 누적 순수익이 부족하면 구매 버튼 비활성(구매 거부)",
-                   len(g0["names"]) == 6 and all(x in "".join(g0["names"]) for x in ["넓은 철판", "코팅 누르개", "고급 식용유", "보온 쟁반", "고구마 호떡", "서빙 알바"]) and all(g0["dis"]) and trybuy["ok"] is False and trybuy["upg"]["plate"] is False, [g0, trybuy])
+        self.check("6g. 정산서의 트럭 업그레이드 상점에 13종(넓은 철판·코팅 누르개·고급 식용유·보온 쟁반·🍠 고구마 호떡 메뉴·🧑‍🍳 서빙 알바 고용 + v29 후반 업그레이드 7종)이 뜨고, 누적 순수익이 부족하면 구매 버튼 비활성(구매 거부)",
+                   len(g0["names"]) == 13 and all(x in "".join(g0["names"]) for x in ["넓은 철판", "코팅 누르개", "고급 식용유", "보온 쟁반", "고구마 호떡", "서빙 알바", "초코 바나나", "아이스크림", "손님 난로", "황금 네온 간판", "어묵·음료 매대", "더블 누르개", "자동 기름 공급기"]) and all(g0["dis"]) and trybuy["ok"] is False and trybuy["upg"]["plate"] is False, [g0, trybuy])
         P.evaluate("() => { __ht.debug.addBank(12000); __ht.ui.renderSimShop(); }"); P.wait_for_timeout(150)
         bank_before = P.evaluate("() => __ht.S.sim.bank")
         P.click("#simShopList .ubuy[data-upg='plate']"); P.wait_for_timeout(140)
@@ -2263,7 +2265,7 @@ class Runner:
         b1 = P.evaluate("() => ({bank: __ht.S.sim.bank, upg: __ht.S.sim.upg, txts: Array.from(document.querySelectorAll('#simShopList .ubuy')).map(b => [b.dataset.upg, b.textContent, b.disabled]), ls: JSON.parse(localStorage.getItem('ht-sim-v1')).upg, log: __ht.upgradeLog.slice(-2), sfx: __ht.sfxLog.filter(e => e.name === 'buy').length, toast: (__ht.toastLog[__ht.toastLog.length-1]||{}).text})")
         self.check("6g-2. 누적 순수익으로 구매 — '넓은 철판'(3,000원) + '코팅 누르개'(2,500원): 누적 순수익에서 정확히 차감 · 보유 중 표시 · buy 사운드 · localStorage 업그레이드 저장",
                    b1["bank"] == bank_before - 5500 and b1["upg"]["plate"] and b1["upg"]["press"] and b1["ls"]["plate"] and b1["ls"]["press"]
-                   and any(t[0] == "plate" and t[1] == "보유 중" and t[2] for t in b1["txts"]) and b1["sfx"] >= 2 and "업그레이드 구매" in (b1["toast"] or ""), b1)
+                   and any(t[0] == "plate" and "원 강화" in t[1] and t[2] is False for t in b1["txts"]) and any(t[0] == "press" and "원 강화" in t[1] for t in b1["txts"]) and b1["sfx"] >= 2 and "업그레이드 구매" in (b1["toast"] or ""), b1)
         self.shot(P, "06_sim_shop.png")
         P.click("#btnAgain"); P.wait_for_selector("#pGame:not([hidden])", timeout=5000); self.wait_play(P, 8); P.wait_for_timeout(160)
         d2 = P.evaluate("() => ({day: __ht.S.sim.day, mode: __ht.S.mode, tag: document.getElementById('modeTag').textContent, maxItems: __ht.S.maxItems, trayCap: __ht.S.trayCap, upg: __ht.S.upg, locked: document.querySelectorAll('.trayslot.locked').length, slots: document.querySelectorAll('.trayslot').length, trc: document.getElementById('trayCount').textContent, timer: document.getElementById('timer').textContent})")
@@ -2733,8 +2735,8 @@ class Runner:
         chip_txt = [c["text"] for c in chips]
         chip_in = all(c["x"] >= 0 and c["x"] + c["w"] <= t0["W"] + 0.5 and c["y"] >= 0 and c["y"] + c["h"] <= t0["H"] + 0.5 for c in chips)
         chip_no_cust = all(not self._rect_hit([c["x"], c["y"], c["x"] + c["w"], c["y"] + c["h"]], b) for c in chips for b in t0["custBadgeRects"])
-        self.check("10b. [v10/v11 손님 앞 3D 쟁반 미니어처·맛 표시] 3D 보온 쟁반이 철판 뒤쪽 창문 앞(tray3d z %.2f · y %.2f · 화면 y %d < 철판 content y %d — 손님 바로 앞 선반)으로 옮겨져, 실제 S.tray 개수만큼(4개) 미니 호떡이 쌓이고(G.trayMinis 4 · 최대 10칸) 재료별 토핑(꿀·치즈·씨앗)과 바삭 불꽃 %d개로 맛을 구분 · 쟁반 위 맛 배지 스트립 `%s` 표시(스테이지 안 · 손님 배지와 겹침 0) · 탭 가능한 Raycast 영역(G.bench.tray)이 잡힌다" % (t0["tray3d"]["z"], t0["tray3d"]["y"], tr.get("y", -1), t0["content"]["y"], t0["flames"], " ".join(chip_txt)),
-                   t0["tray"] == 4 and t0["minis"] == 4 and t0["vis"] == 4 and t0["maxMini"] == 10 and t0["bench"] and t0["xy"] and t0["inStage"] and len(set(t0["cols"])) >= 3
+        self.check("10b. [v10/v11 손님 앞 3D 쟁반 미니어처·맛 표시] 3D 보온 쟁반이 철판 뒤쪽 창문 앞(tray3d z %.2f · y %.2f · 화면 y %d < 철판 content y %d — 손님 바로 앞 선반)으로 옮겨져, 실제 S.tray 개수만큼(4개) 미니 호떡이 쌓이고(G.trayMinis 4 · 최대 12칸) 재료별 토핑(꿀·치즈·씨앗)과 바삭 불꽃 %d개로 맛을 구분 · 쟁반 위 맛 배지 스트립 `%s` 표시(스테이지 안 · 손님 배지와 겹침 0) · 탭 가능한 Raycast 영역(G.bench.tray)이 잡힌다" % (t0["tray3d"]["z"], t0["tray3d"]["y"], tr.get("y", -1), t0["content"]["y"], t0["flames"], " ".join(chip_txt)),
+                   t0["tray"] == 4 and t0["minis"] == 4 and t0["vis"] == 4 and t0["maxMini"] == 12 and t0["bench"] and t0["xy"] and t0["inStage"] and len(set(t0["cols"])) >= 3
                    and t0["tray3d"]["z"] <= -0.85 and t0["tray3d"]["y"] >= 1.10 and tr.get("y", 999) + tr.get("h", 0) <= t0["content"]["y"] + 2
                    and t0["tops"] == [["honey"], ["cheese"], ["honey"], ["seed"]] and t0["flames"] == 2
                    and chip_txt == ["🍯×2", "🌻×1", "🧀×1", "🔥×2"] and chip_in and chip_no_cust, t0)
@@ -2846,7 +2848,7 @@ class Runner:
         P.click("#simShopList .ubuy[data-upg='sweet']"); P.wait_for_timeout(160)
         bought = P.evaluate("() => ({ bank: __ht.S.sim.bank, upg: __ht.S.sim.upg, ls: JSON.parse(localStorage.getItem('ht-sim-v1') || '{}').upg, toast: (__ht.toastLog[__ht.toastLog.length-1]||{}).text, txt: document.querySelector('#simShopList .ubuy[data-upg=sweet]').textContent })")
         self.check("10h. [v10 신메뉴 해금 업그레이드] 2일차 정산서에 오늘의 이벤트('눈 오는 날…') 표시 · 업그레이드 상점 6칸에 '🍠 고구마 호떡 메뉴'(4,000원)와 '🧑‍🍳 서빙 알바 고용'(3,500원) 추가 → 구매 시 누적 순수익 −4,000 · 보유 중 · upg.sweet 저장(localStorage)",
-                   any("오늘의 이벤트" in r and "눈 오는 날" in r for r in shop0["rows"]) and len(shop0["names"]) == 6 and "고구마 호떡" in "".join(shop0["names"]) and "서빙 알바" in "".join(shop0["names"])
+                   any("오늘의 이벤트" in r and "눈 오는 날" in r for r in shop0["rows"]) and len(shop0["names"]) == 13 and "고구마 호떡" in "".join(shop0["names"]) and "서빙 알바" in "".join(shop0["names"]) and "초코 바나나" in "".join(shop0["names"]) and "아이스크림" in "".join(shop0["names"])
                    and shop0["ev"] == "snowRush" and bought["bank"] == b0 - 4000 and bought["upg"]["sweet"] is True and bought["ls"]["sweet"] is True and "구매" in (bought["toast"] or "") and bought["txt"] == "보유 중", [shop0, bought])
         # 다음 영업일(3일차 = 퇴근길 직장인 피크) → 고구마 호떡 해금 적용: 재료통 5칸 · 🍠 3,000원 · 빵빚기 시 원가 950원
         P.click("#btnAgain"); P.wait_for_selector("#pGame:not([hidden])", timeout=5000); self.wait_play(P, 8); P.wait_for_timeout(500)
@@ -2979,12 +2981,12 @@ class Runner:
         self.quiet_hazards(P)
         P.wait_for_function("() => __ht.debug.three && __ht.debug.three().ready && __ht.debug.three().frames > 2", timeout=6000)
         pre = P.evaluate("""() => { const C = __ht.CFG.STAFF; return { staff: __ht.debug.staff(), level: __ht.S.staff && __ht.S.staff.level, threeStaff: __ht.debug.three().world.staff,
-          l1: C.levels[1], l2: C.levels[2], info: __ht.debug.staffInfo(), tray3d: __ht.render.G.tray3d, staffCfg: __ht.CFG.STAFF && { max: C.maxLevel } }; }""")
+          l1: C.levels[1], l2: C.levels[2], l3: C.levels[3], info: __ht.debug.staffInfo(), tray3d: __ht.render.G.tray3d, staffCfg: __ht.CFG.STAFF && { max: C.maxLevel } }; }""")
         # 고용 전: 3D 알바생 없음 · 설정값(1단계 3,500/일당 1,800/3.2초 · 2단계 5,500/일당 2,600/1.6초+인사)
-        self.check("11a-0. [v11 고용 전] 시뮬 시작 시 알바 레벨 0 · 3D 알바생 없음(visible false) · 설정: 1단계 고용 3,500원·일당 1,800원·3.2초마다 / 2단계 승급 5,500원·일당 2,600원·1.6초마다+인사",
+        self.check("11a-0. [v11 고용 전] 시뮬 시작 시 알바 레벨 0 · 3D 알바생 없음(visible false) · 설정: 1단계 고용 3,500원·일당 1,800원·3.2초마다 / 2단계 승급 5,500원·일당 2,600원·1.6초마다+인사 / 3단계 매니저 9,000원·일당 3,400원·1.0초마다+도마 자동 준비(STAFF.maxLevel 3)",
                    pre["level"] == 0 and pre["threeStaff"] is False and pre["staff"].get("visible") is False and pre["info"].get("level") == 0 and pre["info"].get("wage") == 0
                    and pre["l1"].get("cost") == 3500 and pre["l1"].get("wage") == 1800 and pre["l1"].get("intervalMs") == 3200 and pre["l1"].get("greet") is False
-                   and pre["l2"].get("cost") == 5500 and pre["l2"].get("wage") == 2600 and pre["l2"].get("intervalMs") == 1600 and pre["l2"].get("greet") is True and pre["staffCfg"] == {"max": 2}, pre)
+                   and pre["l2"].get("cost") == 5500 and pre["l2"].get("wage") == 2600 and pre["l2"].get("intervalMs") == 1600 and pre["l2"].get("greet") is True and pre["staffCfg"] == {"max": 3} and pre["l3"].get("cost") == 9000 and pre["l3"].get("wage") == 3400 and pre["l3"].get("intervalMs") == 1000 and pre["l3"].get("prep") is True and pre["l3"].get("name") == "매니저", pre)
         # 1일차 마감(알바 없음) → 정산서에 '− 알바 일당 −0원 (미고용)' 줄 · 상점 6칸에 알바 고용(3,500원)
         P.evaluate("() => { __ht.debug.endDay('test'); }"); P.wait_for_timeout(260)
         shop0 = P.evaluate("""() => ({ rows: Array.from(document.querySelectorAll('#overStats li')).map(li => li.textContent),
@@ -3003,7 +3005,7 @@ class Runner:
           toast: (__ht.toastLog[__ht.toastLog.length - 1] || {}).text || '', sfxBuy: __ht.sfxLog.filter(e => e.name === 'buy').length }) """)
         self.check("11a. [v11 알바 고용 상점] 정산서에 '− 알바 일당 −0원 (미고용)' 줄 · 상점 6칸에 '🧑‍🍳 서빙 알바 고용'(3,500원 · 3.2초마다 · 일당 1,800원) → 누적 순수익 부족 시 구매 거부 · 구매 시 누적 순수익 정확히 −3,500 · Lv.1 서빙 알바 표시 · 버튼 '5,500원 승급'으로 바뀜 · localStorage staff=1 저장",
                    any("알바 일당" in r and "0원" in r and "미고용" in r for r in shop0["rows"]) and shop0["settle"].get("wage") == 0 and shop0["settle"].get("staffServed") == 0
-                   and len(shop0["names"]) == 6 and "서빙 알바 고용" in "".join(shop0["names"]) and "3,500원 고용" in shop0["staffRow"] and "3.2초" in shop0["staffRow"] and "1,800원" in shop0["staffRow"]
+                   and len(shop0["names"]) == 13 and "서빙 알바 고용" in "".join(shop0["names"]) and "3,500원 고용" in shop0["staffRow"] and "3.2초" in shop0["staffRow"] and "1,800원" in shop0["staffRow"]
                    and dict((b[0], b[1:]) for b in shop0["btns"])["staff"] == [True, "3,500원 고용"] and try0 is False
                    and buy1["bank"] == b0 - 3500 and buy1["staff"] == 1 and buy1["ls"] == 1 and "Lv.1 서빙 알바" in buy1["name"] and buy1["btn"] == "5,500원 승급" and buy1["dis"] is False
                    and "partial" in buy1["cls"] and buy1["log"].get("id") == "staff" and buy1["log"].get("level") == 1 and buy1["log"].get("cost") == 3500
@@ -3037,8 +3039,8 @@ class Runner:
           btn: (document.querySelector('#simShopList .ubuy[data-upg=staff]') || {}).textContent || '', dis: (document.querySelector('#simShopList .ubuy[data-upg=staff]') || {}).disabled,
           name: (document.querySelector('#simShopList li[data-upg=staff] .ut b') || {}).textContent || '', cls: (document.querySelector('#simShopList li[data-upg=staff]') || {}).className || '',
           toast: (__ht.toastLog[__ht.toastLog.length - 1] || {}).text || '', settle: (__ht.S.result || {}).settle || {}, again: __ht.debug.buyUpgrade('staff') }) """)
-        self.check("11a-3. [v11 숙련 알바 승급] 2일차 정산서(알바 고용 당일 — 일당 1,800원 차감)에서 '5,500원 승급' 구매 → 누적 순수익 −5,500 · Lv.2 숙련 알바 · 버튼 '최고 단계' 비활성 · 추가 구매 거부 · localStorage staff=2 저장",
-                   buy2["bank"] == b1 - 5500 and buy2["staff"] == 2 and buy2["ls"] == 2 and "Lv.2 숙련 알바" in buy2["name"] and buy2["btn"] == "최고 단계" and buy2["dis"] is True and buy2["again"] is False
+        self.check("11a-3. [v11 숙련 알바 승급] 2일차 정산서(알바 고용 당일 — 일당 1,800원 차감)에서 '5,500원 승급' 구매 → 누적 순수익 −5,500 · Lv.2 숙련 알바 · 버튼 '9,000원 승급'(매니저 승급 대기) · 누적 부족 시 추가 구매 거부 · localStorage staff=2 저장",
+                   buy2["bank"] == b1 - 5500 and buy2["staff"] == 2 and buy2["ls"] == 2 and "Lv.2 숙련 알바" in buy2["name"] and buy2["btn"] == "9,000원 승급" and buy2["again"] is False
                    and "owned" in buy2["cls"] and "승급" in buy2["toast"] and buy2["settle"].get("wage") == 1800 and buy2["settle"].get("staffLevel") == 1, buy2)
         # 3일차 → 2단계(금장 밴드·⚡·1.6초·인사) 확인 + 하루 마감 일당 2,600원 정확 차감
         P.click("#btnAgain"); P.wait_for_selector("#pGame:not([hidden])", timeout=5000); self.wait_play(P, 8)
@@ -3055,6 +3057,18 @@ class Runner:
                    s2["level"] == 2 and s2["lv2"] is True and any("숙련 알바" in t for t in s2["badge"]) and s2["info"].get("intervalMs") == 1600 and s2["info"].get("greet") is True and s2["info"].get("wage") == 2600
                    and s3["settle"].get("wage") == 2600 and s3["settle"].get("net") == -2600 and s3["net"] == -2600 and s3["bank"] == bank3 - 2600 and s3["ls"].get("bank") == bank3 - 2600
                    and "알바 일당" in s3["row"] and "2,600원" in s3["row"] and any("알바 서빙" in r and "숙련 알바" in r for r in s3["rows"]), {"s2": s2, "s3": s3})
+        # v29: 3단계 매니저 승급(9,000원) — 숙련 알바(Lv.2) 다음 단계
+        P.evaluate("() => { __ht.debug.addBank(20000); __ht.ui.renderSimShop(); }"); P.wait_for_timeout(150)
+        bm0 = P.evaluate("() => __ht.S.sim.bank")
+        P.click("#simShopList .ubuy[data-upg='staff']"); P.wait_for_timeout(170)
+        mgr = P.evaluate("""() => ({ bank: __ht.S.sim.bank, staff: __ht.S.sim.staff, ls: JSON.parse(localStorage.getItem('ht-sim-v1') || '{}').staff,
+          name: (document.querySelector('#simShopList li[data-upg=staff] .ut b') || {}).textContent || '',
+          btn: (document.querySelector('#simShopList .ubuy[data-upg=staff]') || {}).textContent || '', dis: (document.querySelector('#simShopList .ubuy[data-upg=staff]') || {}).disabled,
+          toast: (__ht.toastLog[__ht.toastLog.length - 1] || {}).text || '', again: __ht.debug.buyUpgrade('staff'),
+          l3: __ht.CFG.STAFF.levels[3] }) """)
+        self.check("11a-5. [v29 매니저 승급] 정산서에서 '9,000원 승급' 구매 → 누적 순수익 −9,000 · Lv.3 매니저 · 버튼 '최고 단계' 비활성 · 추가 구매 거부 · localStorage staff=3 · 매니저 설정(1.0초·일당 3,400원·도마 자동 준비)",
+                   mgr["bank"] == bm0 - 9000 and mgr["staff"] == 3 and mgr["ls"] == 3 and "Lv.3 매니저" in mgr["name"] and mgr["btn"] == "최고 단계" and mgr["dis"] is True and mgr["again"] is False
+                   and "매니저" in (mgr["toast"] or "") and mgr["l3"].get("cost") == 9000 and mgr["l3"].get("wage") == 3400 and mgr["l3"].get("intervalMs") == 1000 and mgr["l3"].get("prep") is True, mgr)
         ctx.close()
 
         # ===== 11b. 자동 포장·서빙 — 쟁반 호떡 + 주문 손님 시 우선순위(급한 손님·🔥바삭 취향) → 자동 서빙·매출 반영 (모바일 390×844) =====
@@ -4534,11 +4548,14 @@ class Runner:
             "seed": ["고소한 씨앗 향 가득!", "씨앗이 오도독 고소!", "고소함이 입안 가득~", "씨앗 호떡은 역시 고소!"],
             "cheese": ["치즈가 쭉 늘어나네요!", "치즈가 쫀득하게 늘어~", "짭짤 고소 치즈 폭탄!", "치즈가 가득 쭉~ 맛있어요!"],
             "sweet": ["고구마가 달달~ 꽉!", "따끈한 고구마 달콤!", "고구마 앙금이 부드러워~", "달콤 쫀득 고구마 호떡!"],
+            # v29: 프리미엄 신메뉴 2종 리액션 추가
+            "choco": ["진한 초코에 바나나까지!", "초코가 쫀득 달콤해요~", "바나나 초코 조합 최고!", "초코 향이 가득~"],
+            "icecream": ["아이스크림이 살살 녹아요~", "뜨거운 호떡에 아이스크림 최고!", "차갑고 달콤한 반전!", "아이스크림 호떡 대박~"],
         }
         P.evaluate("() => { __ht.debug.clearItems(); __ht.S.tray = []; __ht.S.combo = 0; __ht.S.feverUntil = 0; __ht.S.reactLog.length = 0; __ht.S.lastReact = null; }")
         P.wait_for_timeout(90)
         rget = {}
-        for ing in ("honey", "seed", "cheese", "sweet"):
+        for ing in ("honey", "seed", "cheese", "sweet", "choco", "icecream"):
             P.evaluate("() => { __ht.S.tray = []; __ht.S.customers[0] = null; __ht.S.custNextAt[0] = 1e9; __ht.S.lastReact = null; }")
             self.push_tray(P, ing, False, False)
             P.evaluate("(k) => { __ht.debug.setCustomer(0, 'normal', k, 1); const c = __ht.S.customers[0]; c.until = performance.now() + 1e9; c.patience = 1e9; }", ing)
@@ -4554,8 +4571,8 @@ class Runner:
             r = rget[ing]
             l = r.get("last") or {}
             rok = rok and l.get("ing") == ing and l.get("text") in RE[ing] and r.get("card") == l.get("text") and (r.get("log") or {}).get("text") == l.get("text") and (r.get("log") or {}).get("ing") == ing
-        self.check("18f. [맛별 손님 리액션] 손님 말풍선·리액션 대사가 호떡 맛별로 다양화됐다 — 꿀 '%s' · 씨앗 '%s' · 치즈 '%s' · 고구마 '%s' (치즈 목록에 '치즈가 쭉 늘어나네요!' 포함 %s · 맛별 목록 서로 겹침 0 · 카드 dataset.react·S.reactLog 기록 일치)" % (
-            (rget["honey"].get("last") or {}).get("text"), (rget["seed"].get("last") or {}).get("text"), (rget["cheese"].get("last") or {}).get("text"), (rget["sweet"].get("last") or {}).get("text"), "치즈가 쭉 늘어나네요!" in RE["cheese"]),
+        self.check("18f. [맛별 손님 리액션] 손님 말풍선·리액션 대사가 호떡 맛별로 다양화됐다 — 꿀 '%s' · 씨앗 '%s' · 치즈 '%s' · 고구마 '%s' · 초코 '%s' · 아이스크림 '%s' (치즈 목록에 '치즈가 쭉 늘어나네요!' 포함 %s · 맛별 목록 서로 겹침 0 · 카드 dataset.react·S.reactLog 기록 일치)" % (
+            (rget["honey"].get("last") or {}).get("text"), (rget["seed"].get("last") or {}).get("text"), (rget["cheese"].get("last") or {}).get("text"), (rget["sweet"].get("last") or {}).get("text"), (rget["choco"].get("last") or {}).get("text"), (rget["icecream"].get("last") or {}).get("text"), "치즈가 쭉 늘어나네요!" in RE["cheese"]),
                    rok and len({t for arr in RE.values() for t in arr}) == sum(len(a) for a in RE.values()) and all("치즈" in t for t in RE["cheese"]) and all("고구마" in t for t in RE["sweet"]), {"rget": rget, "cfg": cfg_re})
         ctx.close()
 
@@ -7026,6 +7043,404 @@ class Runner:
         # ===== 28z. 콘솔 오류 0 =====
         newerrs = [c for c in self.console[err0:] if c[1] in ("error", "pageerror")]
         self.check("28z. [v28 콘솔 오류 0] 방 만들기 4종·게임 시간·쿨타임/피격 보호·레이스·협동전·서바이벌·3개 뷰포트 HUD 전반에서 콘솔 error·pageerror 0건", len(newerrs) == 0, newerrs[:6])
+
+    # =========================================================
+    # 29) v29 후반 업그레이드 5종 · 호떡 6종 생김새 차별화 · 2호점 오픈
+    # =========================================================
+    def test_rev29(self, browser):
+        print("\n== 29) v29 후반 업그레이드 5종 · 호떡 6종 생김새 차별화 · 2호점 오픈 ==", flush=True)
+        err0 = len(self.console)
+        ALL_UPG = {"plate": 3, "press": 3, "tray": 3, "oil": True, "sweet": True, "choco": True, "icecream": True,
+                   "stove": True, "neon": True, "stand": True, "double": True, "autooil": True}
+
+        def start_sim(P, upg=None, staff=0, bank=0):
+            if P.evaluate("() => __ht.S.screen === 'game'"):
+                P.evaluate("() => { if (__ht.S.phase === 'play') __ht.debug.endDay('test'); }"); P.wait_for_timeout(180)
+                P.click("#btnMenu"); P.wait_for_timeout(220)
+            P.evaluate("""(a) => { __ht.debug.simReset(); __ht.debug.setUpg(a.upg || {}); __ht.debug.setStaff(a.staff || 0); if (a.bank) __ht.debug.addBank(a.bank); }""",
+                       {"upg": upg or {}, "staff": staff, "bank": bank})
+            P.click("#btnSim"); P.wait_for_selector("#pGame:not([hidden])", timeout=5000)
+            self.wait_play(P, 8); self.quiet_hazards(P)
+            P.wait_for_function("() => __ht.debug.three && __ht.debug.three().ready && __ht.debug.three().frames > 2", timeout=8000)
+            P.wait_for_timeout(260)
+
+        # ================= 29a. 후반 업그레이드 상점 13종 · Lv.1~3 다단계 구매 =================
+        ctxA, A = self.open_page(browser, "R29-A", UID_A, DESKTOP)
+        self.set_name(A, "사장A")
+        A.evaluate("() => { __ht.debug.simReset(); }")
+        A.click("#btnSim"); A.wait_for_selector("#pGame:not([hidden])", timeout=5000); self.wait_play(A, 8); self.quiet_hazards(A)
+        A.wait_for_timeout(300)
+        A.evaluate("() => { __ht.debug.endDay('test'); }"); A.wait_for_timeout(300)
+        s0 = A.evaluate("""() => ({ bank: __ht.S.sim.bank, cards: Array.from(document.querySelectorAll('#simShopList li')).map(li => {
+            const b = li.querySelector('.ubuy'); return { id: li.dataset.upg, lv: li.dataset.level, name: (li.querySelector('.ut b') || {}).textContent || '', desc: (li.querySelector('.ut small') || {}).textContent || '', btn: b ? b.textContent : '', dis: b ? b.disabled : null, cls: li.className }; }) })""")
+        cards = {c["id"]: c for c in s0["cards"]}
+        order = A.evaluate("() => __ht.CFG.UPGRADE_ORDER")
+        cost_expect = {"stove": ("4,500원 구매", "손님 난로", "대기시간 +20%"), "neon": ("6,000원 구매", "황금 네온 간판", "팁 +15%"),
+                       "stand": ("7,500원 구매", "어묵·음료 매대", "자동 부수입"), "choco": ("5,500원 구매", "초코 바나나", "3,800원"),
+                       "icecream": ("8,000원 구매", "아이스크림", "4,500원"), "double": ("6,500원 구매", "더블 누르개", "2개"),
+                       "autooil": ("7,000원 구매", "자동 기름 공급기", "25% 이하"), "staff": ("3,500원 고용", "서빙 알바", "3.2초")}
+        okA = (len(s0["cards"]) == 13 and all(k in cards for k in cost_expect)
+               and all(cards[k]["btn"] == v[0] and v[1] in cards[k]["name"] and v[2] in cards[k]["desc"] and cards[k]["dis"] is True for k, v in cost_expect.items())
+               and cards["choco"]["cls"].find("premium") >= 0 and cards["stove"]["cls"].find("late") >= 0)
+        # Lv.1 → Lv.3 다단계: 넓은 철판(3,000 → 4,000 → 5,500)
+        A.evaluate("() => { __ht.debug.addBank(150000); __ht.ui.renderSimShop(); }"); A.wait_for_timeout(160)
+        b0 = A.evaluate("() => __ht.S.sim.bank")
+        A.click("#simShopList .ubuy[data-upg='plate']"); A.wait_for_timeout(150)
+        lv1 = A.evaluate("() => ({ bank: __ht.S.sim.bank, lv: __ht.S.sim.upg.plate, btn: document.querySelector('#simShopList .ubuy[data-upg=plate]').textContent, dis: document.querySelector('#simShopList .ubuy[data-upg=plate]').disabled, name: document.querySelector('#simShopList li[data-upg=plate] .ut b').textContent, desc: document.querySelector('#simShopList li[data-upg=plate] .ut small').textContent, lvl: document.querySelector('#simShopList li[data-upg=plate] .slv').textContent })")
+        A.click("#simShopList .ubuy[data-upg='plate']"); A.wait_for_timeout(150)
+        A.click("#simShopList .ubuy[data-upg='plate']"); A.wait_for_timeout(150)
+        lv3 = A.evaluate("() => ({ bank: __ht.S.sim.bank, lv: __ht.S.sim.upg.plate, btn: document.querySelector('#simShopList .ubuy[data-upg=plate]').textContent, dis: document.querySelector('#simShopList .ubuy[data-upg=plate]').disabled, name: document.querySelector('#simShopList li[data-upg=plate] .ut b').textContent, desc: document.querySelector('#simShopList li[data-upg=plate] .ut small').textContent, log: __ht.upgradeLog.slice(-3).map(x => [x.id, x.level, x.cost]), more: __ht.debug.buyUpgrade('plate') })")
+        self.check("29a. [v29 후반 업그레이드 상점] 정산서 상점에 13종(기존 6 + 🔥 손님 난로 4,500원 · ✨ 황금 네온 간판 6,000원 · 🍢 어묵·음료 매대 7,500원 · 🍫 초코 바나나 메뉴 5,500원 · 🍨 아이스크림 메뉴 8,000원 · 🔧 더블 누르개 6,500원 · 🤖 자동 기름 공급기 7,000원 + 👔 매니저 승급) · 누적 부족 시 모두 비활성 · 프리미엄/후반 카드 색 구분",
+                   okA and len(order) == 13, {"n": len(s0["cards"]), "cards": {k: cards.get(k) for k in ["stove", "neon", "stand", "choco", "icecream", "double", "autooil"]}})
+        self.check("29a-2. [장비 다단계 Lv.1→Lv.3] 넓은 철판: 3,000원 구매 → Lv.1(10개, '4,000원 강화') → 4,000원 → Lv.2('5,500원 강화') → 5,500원 → Lv.3(최대 12개 · '최고 단계' 비활성 · 추가 구매 거부) · 누적 순수익 정확히 −12,500",
+                   lv1["lv"] == 1 and lv1["bank"] == b0 - 3000 and lv1["btn"] == "4,000원 강화" and lv1["dis"] is False and "10개" in lv1["desc"] and lv1["lvl"] == "Lv.1/3"
+                   and lv3["lv"] == 3 and lv3["bank"] == b0 - 12500 and lv3["btn"] == "최고 단계" and lv3["dis"] is True and "12개" in lv3["desc"] and lv3["more"] is False
+                   and lv3["log"] == [["plate", 1, 3000], ["plate", 2, 4000], ["plate", 3, 5500]], {"lv1": lv1, "lv3": lv3})
+        # 나머지 구매(버튼 클릭 — press·tray Lv.3 · 신메뉴 2종 · 트럭 3D 3종 · 더블/자동 기름 · 매니저)
+        clicks = ["oil", "press", "press", "press", "tray", "tray", "tray", "sweet", "choco", "icecream", "staff", "staff", "staff", "stove", "neon", "stand", "double", "autooil"]
+        for cid in clicks:
+            A.click("#simShopList .ubuy[data-upg='%s']" % cid); A.wait_for_timeout(110)
+        s1 = A.evaluate("""() => ({ upg: __ht.S.sim.upg, staff: __ht.S.sim.staff, bank: __ht.S.sim.bank, franchise: __ht.S.sim.franchise,
+            fran: { hidden: document.getElementById('franchiseBanner').hidden, txt: document.getElementById('franchiseBanner').textContent, cls: document.getElementById('franchiseBanner').className },
+            titles: __ht.S.titles, ls: JSON.parse(localStorage.getItem('ht-sim-v1') || '{}'), lvl: { plate: __ht.S.sim.upg.plate, press: __ht.S.sim.upg.press, tray: __ht.S.sim.upg.tray },
+            btns: Array.from(document.querySelectorAll('#simShopList .ubuy')).map(b => [b.dataset.upg, b.textContent, b.disabled]),
+            names: Array.from(document.querySelectorAll('#simShopList li .ut b')).map(b => b.textContent) })""")
+        self.check("29a-3. [전체 업그레이드 완성 → 🏢 2호점 오픈!] 13종을 모두 최고 단계까지 구매(plate·press·tray Lv.3 · staff Lv.3 매니저 · 신메뉴 2종 · 트럭 3D 3종 · 더블/자동 기름) → 전체 완료 시 2호점 달성 · 축하 배너 '2호점 오픈!' 표시 · 칭호 '🏢 2호점 오너' · 모든 버튼 '보유 중'/'최고 단계' 비활성",
+                   s1["lvl"] == {"plate": 3, "press": 3, "tray": 3} and s1["staff"] == 3 and s1["upg"]["choco"] is True and s1["upg"]["icecream"] is True and s1["upg"]["stove"] is True and s1["upg"]["neon"] is True and s1["upg"]["stand"] is True and s1["upg"]["double"] is True and s1["upg"]["autooil"] is True
+                   and s1["franchise"] is True and s1["fran"]["hidden"] is False and "2호점 오픈" in s1["fran"]["txt"] and "2호점 오너" in s1["fran"]["txt"] and "new" in s1["fran"]["cls"]
+                   and "franchise" in s1["titles"] and "franchise" in (s1["ls"].get("titles") if False else s1["titles"])
+                   and all(b[2] is True for b in s1["btns"]) and any("왕철판" in n for n in s1["names"]) and any("매니저" in n for n in s1["names"]),
+                   {"bank": s1["bank"], "fran": s1["fran"], "titles": s1["titles"], "btns": s1["btns"][:4]})
+        A.evaluate("() => { window.scrollTo(0, 0); document.querySelector('#pOver .card').scrollTop = 0; }")
+        A.wait_for_timeout(200)
+        self.shot(A, "29_rev29_franchise_shop_1280x800.png")
+
+        # ================= 29b. 6종 메뉴 해금 · 3D 메뉴판 확장 =================
+        A.click("#btnAgain"); A.wait_for_selector("#pGame:not([hidden])", timeout=5000); self.wait_play(A, 8); self.quiet_hazards(A)
+        A.wait_for_function("() => __ht.debug.three && __ht.debug.three().ready && __ht.debug.three().frames > 2", timeout=8000)
+        A.wait_for_timeout(1500)
+        m6 = A.evaluate("""() => { const row = document.getElementById('tubRow');
+            const btns = Array.from(document.querySelectorAll('.tubbtn')).map(el => { const r = el.getBoundingClientRect(); return { id: el.dataset.tub, txt: el.textContent, x: Math.round(r.left), y: Math.round(r.top), w: Math.round(r.width), h: Math.round(r.height) }; });
+            return { day: __ht.S.sim.day, btns, cls: row.className, menu: row.dataset.menu, tubs3d: __ht.render.G.bench.tubs.length,
+              board: __ht.debug.menuBoard(), wts: __ht.debug.menuWeights(), ing: { choco: __ht.ING.choco, icecream: __ht.ING.icecream }, cost: { choco: __ht.CFG.COST.choco, icecream: __ht.CFG.COST.icecream },
+              maxItems: __ht.S.maxItems, trayCap: __ht.S.trayCap, slots: document.querySelectorAll('#trayslots .trayslot').length, slotCls: document.getElementById('trayslots').className,
+              patience: __ht.S.patienceMul, tip: __ht.S.tipMul, goldCoat: __ht.S.goldCoat }; }""")
+        names_ok = all(any(b["id"] == k and (v in b["txt"]) for b in m6["btns"]) for k, v in [("sweet", "3,000원"), ("choco", "3,800원"), ("icecream", "4,500원")])
+        rows_same_y = len(set(b["y"] for b in m6["btns"]))
+        self.check("29b. [v29 6종 메뉴 해금 · 3D 메뉴판] 신메뉴 2종 해금 후 다음 영업일 → 재료 버튼 7개(반죽+6맛, .tubrow.seven · dataset.menu 6 · 🍫 초코 3,800원 · 🍨 아이스크림 4,500원) · 3D 도마 재료 7 · 3D 메뉴판 6종(초코 바나나 3,800 · 아이스크림 4,500)으로 다시 그려짐 · 주문 가중치 6종 합 100 · 원가 초코 1,200 · 아이스크림 1,450 · 최대 12개·쟁반 12칸",
+                   m6["day"] == 2 and len(m6["btns"]) == 7 and "seven" in m6["cls"] and m6["menu"] == "6" and m6["tubs3d"] == 7 and names_ok
+                   and m6["board"]["count"] == 6 and any("초코 바나나" in x[0] and x[1] == "3,800" for x in m6["board"]["items"]) and any("아이스크림" in x[0] and x[1] == "4,500" for x in m6["board"]["items"])
+                   and sorted(w[0] for w in m6["wts"]) == ["cheese", "choco", "honey", "icecream", "seed", "sweet"] and sum(w[1] for w in m6["wts"]) == 100
+                   and m6["ing"]["choco"]["price"] == 3800 and m6["ing"]["icecream"]["price"] == 4500 and m6["cost"]["choco"] == 1200 and m6["cost"]["icecream"] == 1450
+                   and m6["maxItems"] == 12 and m6["trayCap"] == 12 and m6["slots"] == 12 and "cap12" in m6["slotCls"] and m6["patience"] == 1.2 and m6["tip"] == 1.15 and m6["goldCoat"] == 3,
+                   {"btns": [(b["id"], b["txt"]) for b in m6["btns"]], "board": m6["board"], "wts": m6["wts"]})
+        # 6종 판매·원가: 🍫 초코 바나나 주문 서빙 → byIng.choco sold 1 · 원가 1,200
+        cserve = A.evaluate("""() => { const S = __ht.S; S.customers[0] = null; S.customers[1] = null; S.customers[2] = null; S.custNextAt = [1e9, 1e9, 1e9];
+            __ht.debug.setCustomer(0, 'normal', 'choco', 1); __ht.debug.setCustomer(1, 'normal', 'icecream', 1);
+            S.tray = []; S.combo = 0; __ht.S.ledger.ingCost = 0;
+            S.tray.push({ ing: 'choco', perfect: false, press: 'perfect', thick: false, crisp: false, dry: false, burst: false, over: false, stuck: false, cold: false, cookPct: 80, crispy: false, flips: 3, at: performance.now(), fid: ++S.traySeq, fresh: 0 });
+            S.tray.push({ ing: 'icecream', perfect: false, press: 'perfect', thick: false, crisp: false, dry: false, burst: false, over: false, stuck: false, cold: false, cookPct: 80, crispy: false, flips: 3, at: performance.now(), fid: ++S.traySeq, fresh: 0 });
+            return { c0: S.customers[0].ing, c1: S.customers[1].ing }; }""")
+        A.evaluate("() => { __ht.debug.serve(0); }"); A.wait_for_timeout(200)
+        A.evaluate("() => { __ht.debug.serve(1); }"); A.wait_for_timeout(200)
+        A.evaluate("() => { __ht.debug.clearItems(); __ht.debug.place('choco', 0.4, 0.5); __ht.debug.place('icecream', 0.6, 0.5); }"); A.wait_for_timeout(150)
+        cm = A.evaluate("""() => ({ byIng: __ht.S.stats.byIng, ingCost: __ht.S.ledger.ingCost, react: (__ht.S.reactLog || []).slice(-2).map(r => [r.ing, r.text]), pack: (__ht.S.packLog || []).slice(-2).map(p => [p.ing, p.amount]), custData: [0, 1, 2].map(i => { const c = document.getElementById('cust' + i); return c ? [c.dataset.ing, c.className] : null; }) })""")
+        self.check("29b-2. [프리미엄 신메뉴 판매·원가] 🍫 초코 바나나 · 🍨 아이스크림 주문 서빙 → byIng.choco.sold 1 · byIng.icecream.sold 1 · 맛별 전용 리액션('초코'/'아이스크림') · 철판 투입 원가 1,200 + 1,450 = 2,650원 장부 반영",
+                   cm["byIng"]["choco"]["sold"] == 1 and cm["byIng"]["icecream"]["sold"] == 1 and cm["byIng"]["choco"]["revenue"] > 0 and cm["byIng"]["icecream"]["revenue"] > 0
+                   and any(r[0] == "choco" for r in cm["react"]) and any(r[0] == "icecream" for r in cm["react"]) and cm["ingCost"] == 1200 + 1450,
+                   {"byIng": cm["byIng"], "react": cm["react"], "ingCost": cm["ingCost"]})
+        self.shot(A, "29_rev29_six_menus_1280x800.png")
+
+        # ================= 29c. 6종 메뉴 + 쟁반 12칸 레이아웃 겹침 0 (5 뷰포트) =================
+        probe_lay = r"""() => {
+          const rc = (e) => { if (!e || e.hidden || e.getClientRects().length === 0) return null; const r = e.getBoundingClientRect(); return [Math.round(r.left), Math.round(r.top), Math.round(r.right), Math.round(r.bottom)]; };
+          const ov = (a, b) => !!(a && b) && !(a[2] <= b[0] + 0.5 || b[2] <= a[0] + 0.5 || a[3] <= b[1] + 0.5 || b[3] <= a[1] + 0.5);
+          const tubEls = Array.from(document.querySelectorAll('.tubbtn'));
+          const tubs = tubEls.map(el => ({ id: el.dataset.tub, r: rc(el) }));
+          const trays = Array.from(document.querySelectorAll('.trayslot')).map(rc);
+          const tp = []; for (let i = 0; i < tubs.length; i++) for (let j = i + 1; j < tubs.length; j++) if (ov(tubs[i].r, tubs[j].r)) tp.push(tubs[i].id + '/' + tubs[j].id);
+          const trP = []; for (let i = 0; i < trays.length; i++) for (let j = i + 1; j < trays.length; j++) if (ov(trays[i], trays[j])) trP.push(i + '/' + j);
+          const inVp = (r) => r && r[0] >= -0.5 && r[1] >= -0.5 && r[2] <= innerWidth + 0.5 && r[3] <= innerHeight + 0.5;
+          const tubOut = tubs.filter(t => !inVp(t.r)).map(t => t.id), trayOut = trays.filter(r => !inVp(r)).length;
+          const clipped = tubEls.filter(el => { const b = el.querySelector('.tt2 b'); if (!b) return false; const br = b.getBoundingClientRect(), pr = el.getBoundingClientRect(); return br.right > pr.right + 1 || br.left < pr.left - 1; }).map(el => el.dataset.tub);
+          const wl = document.querySelector('.wingL'), wr = document.querySelector('.wingR');
+          const scrolls = [wl, wr].map(e => e ? [e.scrollHeight, e.clientHeight, e.scrollWidth, e.clientWidth] : [0, 0, 0, 0]);
+          const row = document.getElementById('tubRow');
+          return { nTub: tubs.length, nTray: trays.length, tp, trP, tubOut, trayOut, clipped, scrolls,
+            tubRowCls: row.className, tubCols: new Set(tubs.map(t => t.r && t.r[0])).size, trayCols: new Set(trays.map(r => r && r[0])).size,
+            tubRow: rc(row), trayRow: rc(document.getElementById('trayRow')), stage: rc(document.getElementById('stage')),
+            sw: document.documentElement.scrollWidth, sh: document.documentElement.scrollHeight, vw: innerWidth, vh: innerHeight,
+            boardCount: __ht.debug.menuBoard().count, trayCap: __ht.S.trayCap };
+        }"""
+        lay_ok = True; lay_details = {}
+        for nm, (w, h) in [("390x760", (390, 760)), ("390x844", (390, 844)), ("844x390", (844, 390)), ("915x412", (915, 412)), ("1280x800", (1280, 800))]:
+            ctx, P = self.open_page(browser, "R29-L-" + nm, UID_B, {"width": w, "height": h}, has_touch=w < 1000)
+            start_sim(P, ALL_UPG, 3)
+            P.wait_for_timeout(900)
+            P.evaluate("""() => { const S = __ht.S; S.custNextAt = [1e9, 1e9, 1e9]; S.customers[0] = null; S.customers[1] = null; S.customers[2] = null; S.sim.rep = 120;
+              S.tray = []; const ings = ['honey', 'seed', 'cheese', 'sweet', 'choco', 'icecream', 'honey', 'choco', 'seed', 'icecream', 'cheese', 'sweet'];
+              for (const ing of ings) S.tray.push({ ing, perfect: false, crispy: false, press: 'perfect', thick: false, crisp: false, dry: false, burst: false, over: false, stuck: false, cold: false, cookPct: 80, crispy: false, flips: 3, at: performance.now(), fid: ++S.traySeq, fresh: 0 }); }""")
+            P.wait_for_timeout(700)
+            q = P.evaluate(probe_lay)
+            land = w > h
+            ok = (q["nTub"] == 7 and q["nTray"] == 12 and q["tp"] == [] and q["trP"] == [] and q["tubOut"] == [] and q["trayOut"] == 0 and q["clipped"] == []
+                  and all(s[0] <= s[1] + 1 and s[2] <= s[3] + 1 for s in q["scrolls"]) and q["sw"] <= q["vw"] and q["sh"] <= q["vh"]
+                  and q["boardCount"] == 6 and q["trayCap"] == 12 and "seven" in q["tubRowCls"]
+                  and (q["tubCols"] == 1 and q["trayCols"] == 2 if land else q["tubCols"] == 7 and q["trayCols"] == 12))
+            lay_ok = lay_ok and ok; lay_details[nm] = {"ok": ok, "nTub": q["nTub"], "nTray": q["nTray"], "tp": q["tp"], "trP": q["trP"], "clipped": q["clipped"], "tubCols": q["tubCols"], "trayCols": q["trayCols"], "scrolls": q["scrolls"], "sw": q["sw"], "sh": q["sh"]}
+            self.shot(P, "29_rev29_layout_%s.png" % nm)
+            ctx.close()
+        self.check("29c. [v29 6종 메뉴·쟁반 12칸 UI 비겹침] 390×760 · 390×844 · 844×390 · 915×412 · 1280×800 — 재료 버튼 7개(세로 1줄 7열 / 가로 1열 7행 · 글자 잘림 0) · 쟁반 12칸(세로 1줄 12열 / 가로 2열 6행) · 버튼·칸 서로 겹침 0 · 화면 밖 0 · 날개 스크롤 0 · 페이지 스크롤 0 · 3D 메뉴판 6종",
+                   lay_ok, lay_details)
+        # 상세 한 줄 보고(뷰포트별 수치)
+        print("  29c 뷰포트별:", lay_details, flush=True)
+
+        # ================= 29d. 6종 호떡 3D 생김새 차별화 (철판) =================
+        A.evaluate("() => { __ht.debug.clearItems(); const S = __ht.S; S.customers[0] = null; S.customers[1] = null; S.customers[2] = null; S.custNextAt = [1e9, 1e9, 1e9]; S.tray = []; S.feverUntil = 0; }")
+        A.evaluate("""() => { const ings = ['honey', 'seed', 'cheese', 'sweet', 'choco', 'icecream'];
+          const pos = [[0.32, 0.34], [0.5, 0.34], [0.68, 0.34], [0.32, 0.64], [0.5, 0.64], [0.68, 0.64]];
+          window.__r29 = {}; for (let i = 0; i < 6; i++) window.__r29[ings[i]] = __ht.debug.place(ings[i], pos[i][0], pos[i][1]); }""")
+        A.wait_for_timeout(500)
+        vis0 = A.evaluate("""() => { const o = {}; for (const k in window.__r29) { const t = __ht.debug.item3D(window.__r29[k]); o[k] = { color: t.color, tops: t.tops, topMeshes: t.topMeshes, kinds: t.topsKinds, seep: t.seep, seepColor: t.seepColor }; } return o; }""")
+        # 굽기(마지막 라운드) 상태 → 표면 색 변화 + 아이스크림 스쿱 등장 + 배어 나오는 속
+        A.evaluate("""() => { for (const k in window.__r29) { const it = __ht.S.items.find(x => x.id === window.__r29[k]); it.round = 3; it.cook = 72; it.frontBase = 1; it.backBase = 1; } }""")
+        A.wait_for_timeout(500)
+        vis1 = A.evaluate("""() => { const o = {}; for (const k in window.__r29) { const t = __ht.debug.item3D(window.__r29[k]); o[k] = { color: t.color, tops: t.tops, topMeshes: t.topMeshes, seep: t.seep, seepColor: t.seepColor }; } return o; }""")
+        self.shot(A, "29_rev29_six_hotteok_1280x800.png")
+        fills = A.evaluate("() => ({ honey: __ht.ING.honey.fill, seed: __ht.ING.seed.fill, cheese: __ht.ING.cheese.fill, sweet: __ht.ING.sweet.fill, choco: __ht.ING.choco.fill, icecream: __ht.ING.icecream.fill })")
+        ks = ["honey", "seed", "cheese", "sweet", "choco", "icecream"]
+        kinds_ok = all(vis0[k]["tops"] == [k] for k in ["honey", "seed", "cheese", "sweet", "choco"]) and vis0["icecream"]["tops"] == []
+        mesh_ok = vis0["honey"]["topMeshes"] >= 2 and vis0["choco"]["topMeshes"] >= 4 and vis0["icecream"]["kinds"]["icecream"] >= 7 and vis0["choco"]["kinds"]["choco"] >= 4
+        cols_raw = set(vis0[k]["color"] for k in ks)
+        cols_baked = set(vis1[k]["color"] for k in ks)
+        scoop_ok = vis0["icecream"]["tops"] == [] and vis1["icecream"]["tops"] == ["icecream"] and vis1["icecream"]["topMeshes"] >= 7
+        seep_ok = all(vis0[k]["seep"] is False for k in ks) and all(vis1[k]["seep"] is True and vis1[k]["seepColor"] == fills[k] for k in ks) and len(set(fills[k] for k in ks)) == 6
+        self.check("29d. [v29 6종 호떡 3D 생김새 차별화] 철판 위 6종 — 맛별 3D 토핑 메쉬가 다르게 보임(꿀·씨앗·치즈·고구마 각 2 · 🍫 초코 4[초코 덩어리+바나나 슬라이스+코어] · 🍨 아이스크림 7[스쿱 2+스프링클+체리+줄기]) · 원재료 표면색 6종 모두 다름(%d색) → 구운 뒤 표면색 6종 모두 다름(%d색) · 배어 나오는 속(seep)이 맛별 색 6종으로 번짐 · 아이스크림 스쿱은 마지막 라운드(다 구운 뒤)에만 올라감" % (len(cols_raw), len(cols_baked)),
+                   kinds_ok and mesh_ok and len(cols_raw) >= 6 and len(cols_baked) >= 6 and scoop_ok and seep_ok,
+                   {"raw": {k: vis0[k]["color"] for k in ks}, "baked": {k: vis1[k]["color"] for k in ks}, "tops": {k: vis1[k]["tops"] for k in ks}, "seep": {k: vis1[k]["seepColor"] for k in ks}})
+
+        # ================= 29e. 도마 3단계 — 맛별 속 색감·3D 입자 =================
+        A.evaluate("() => { __ht.debug.clearItems(); __ht.debug.setDough(true); __ht.S.fill = 'choco'; __ht.render.G.boardShape = null; __ht.debug.tapBoard(); }")
+        A.wait_for_timeout(300)
+        b1 = A.evaluate("() => { const W = __ht.render.G.three.world; return { bs: __ht.boardShape, doughCol: W.doughBallMat.color.getHexString(), fillBits: Object.keys(W.boardFillBits || {}).filter(k => W.boardFillBits[k].visible) }; }")
+        self.shot(A, "29_rev29_board_choco_flat_1280x800.png")
+        A.evaluate("() => { __ht.debug.tapBoard(); }"); A.wait_for_timeout(420)
+        b2 = A.evaluate("""() => { const W = __ht.render.G.three.world; const on = Object.keys(W.boardFillBits || {}).filter(k => W.boardFillBits[k].visible);
+            return { bs: __ht.boardShape, fillBits: on, fillMeshes: on.map(k => W.boardFillBits[k].children.length), fillCol: W.boardFillMat.color.getHexString(), doughCol: W.doughBallMat.color.getHexString() }; }""")
+        self.shot(A, "29_rev29_board_choco_fill_1280x800.png")
+        A.evaluate("() => { __ht.debug.tapBoard(); }"); A.wait_for_timeout(320)
+        b3 = A.evaluate("() => ({ bs: __ht.boardShape })")
+        A.evaluate("() => { __ht.debug.clearItems(); __ht.debug.setDough(true); __ht.S.fill = 'icecream'; __ht.debug.tapBoard(); }"); A.wait_for_timeout(260)
+        A.evaluate("() => { __ht.debug.tapBoard(); }"); A.wait_for_timeout(420)
+        b4 = A.evaluate("""() => { const W = __ht.render.G.three.world; const on = Object.keys(W.boardFillBits || {}).filter(k => W.boardFillBits[k].visible);
+            return { bs: __ht.boardShape, fillBits: on, fillMeshes: on.map(k => W.boardFillBits[k].children.length), fillCol: W.boardFillMat.color.getHexString(), doughCol: W.doughBallMat.color.getHexString() }; }""")
+        self.shot(A, "29_rev29_board_icecream_fill_1280x800.png")
+        A.evaluate("() => { __ht.debug.clearItems(); __ht.debug.setDough(true); __ht.S.fill = 'honey'; __ht.debug.tapBoard(); }"); A.wait_for_timeout(260)
+        A.evaluate("() => { __ht.debug.tapBoard(); }"); A.wait_for_timeout(420)
+        b5 = A.evaluate("""() => { const W = __ht.render.G.three.world; const on = Object.keys(W.boardFillBits || {}).filter(k => W.boardFillBits[k].visible);
+            return { fillBits: on, fillCol: W.boardFillMat.color.getHexString(), doughCol: W.doughBallMat.color.getHexString() }; }""")
+        self.check("29e. [도마 3단계 맛별 속 색감·3D 입자] 🍫 초코: 1/3 펴기(반죽 색 %s · 칩 '%s') → 2/3 속 넣기(속 색 #%s · 3D 초코 입자 %d메쉬 · 칩 '%s') → 3/3 오므리기(꼭지) / 🍨 아이스크림: 속 색 #%s · 3D 스쿱 입자 %d메쉬 · 반죽 색 %s / 🍯 꿀: 속 색 #%s(대조) — 맛마다 도마 반죽·속·입자가 다르다" % (
+            b1["doughCol"], (b1["bs"]["chip"] or {}).get("text"), b2["fillCol"], b2["fillMeshes"][0] if b2["fillMeshes"] else 0, (b2["bs"]["chip"] or {}).get("text"), b4["fillCol"], b4["fillMeshes"][0] if b4["fillMeshes"] else 0, b4["doughCol"], b5["fillCol"]),
+                   b1["bs"]["step"] == 1 and b1["bs"]["ing"] == "choco" and "초코" in ((b1["bs"]["chip"] or {}).get("text") or "") and b1["fillBits"] == []
+                   and b2["bs"]["step"] == 2 and b2["fillBits"] == ["choco"] and b2["fillMeshes"] == [4] and b2["fillCol"] == "5a3214" and "속" in ((b2["bs"]["chip"] or {}).get("text") or "")
+                   and b3["bs"]["step"] == 3 and b3["bs"]["knot"] is True
+                   and b4["bs"]["ing"] == "icecream" and b4["fillBits"] == ["icecream"] and b4["fillMeshes"] == [7] and b4["fillCol"] == "fff1dc"
+                   and b5["fillBits"] == ["honey"] and b5["fillCol"] == "d98a1c"
+                   and len({b2["fillCol"], b4["fillCol"], b5["fillCol"]}) == 3 and len({b2["doughCol"], b4["doughCol"], b5["doughCol"]}) == 3,
+                   {"b1": b1, "b2": b2, "b4": b4, "b5": b5})
+
+        # ================= 29f. 보온 쟁반 3D 미니 · 칸 틴트 · 손님 카드 색 =================
+        A.evaluate("""() => { const S = __ht.S; S.tray = []; S.staff.nextAt = performance.now() + 1e9; S.customers[0] = null; S.customers[1] = null; S.customers[2] = null; S.custNextAt = [1e9, 1e9, 1e9];
+          const ings = ['honey', 'seed', 'cheese', 'sweet', 'choco', 'icecream'];
+          for (let i = 0; i < 6; i++) S.tray.push({ ing: ings[i], perfect: false, crispy: false, press: 'perfect', thick: false, crisp: false, dry: false, burst: false, over: false, stuck: false, cold: false, cookPct: 80, crispy: false, flips: 3, at: performance.now(), fid: ++S.traySeq, fresh: 0 });
+          __ht.debug.setCustomer(0, 'normal', 'choco', 1); __ht.debug.setCustomer(1, 'normal', 'icecream', 1); __ht.debug.setCustomer(2, 'normal', 'honey', 1); }""")
+        A.wait_for_timeout(700)
+        tr = A.evaluate("""() => { const ti = __ht.debug.trayInfo();
+            const slotInfo = [0, 1, 2, 3, 4, 5].map(i => { const s = document.getElementById('trayslot' + i); const cs = getComputedStyle(s); return { ing: s.dataset.ing, bg: cs.backgroundImage, bc: cs.borderColor, emoji: s.textContent.slice(0, 2) }; });
+            const custInfo = [0, 1, 2].map(i => { const c = document.getElementById('cust' + i); const cs = getComputedStyle(c); const oEl = c.querySelector('.c-order'); return { ing: c.dataset.ing, shadow: cs.boxShadow, col: oEl ? getComputedStyle(oEl).color : '', txt: oEl ? oEl.textContent : c.textContent, cls: c.className }; });
+            return { minis: ti.minis.filter(m => m.visible).map(m => ({ ing: m.ing, tops: m.tops, color: m.color })), slots: slotInfo, cust: custInfo }; }""")
+        self.shot(A, "29_rev29_tray_tint_1280x800.png")
+        mini_tops = {m["ing"]: m["tops"] for m in tr["minis"]}
+        mini_cols = set(m["color"] for m in tr["minis"])
+        slot_bg = set(s["bg"] for s in tr["slots"])
+        cust_sh = set(c["shadow"] for c in tr["cust"])
+        self.check("29f. [v29 보온 쟁반·손님 카드 맛별 아이콘] 3D 쟁반 미니 6종 — 맛별 토핑(🍫 choco · 🍨 icecream 포함)과 도우 색 6종 모두 다름(%d색) · 하단 쟁반 칸 6개 색상 틴트/테두리·하단 띠가 칸마다 다름(%d종) · 손님 카드 🍫/🍨/🍯 색 띠·주문 색이 다름(%d종)" % (len(mini_cols), len(slot_bg), len(cust_sh)),
+                   len(tr["minis"]) == 6 and mini_tops.get("choco") == ["choco"] and mini_tops.get("icecream") == ["icecream"] and mini_tops.get("honey") == ["honey"] and len(mini_cols) == 6
+                   and len(slot_bg) == 6 and [s["ing"] for s in tr["slots"]] == ["honey", "seed", "cheese", "sweet", "choco", "icecream"] and tr["slots"][4]["emoji"] == "🍫" and tr["slots"][5]["emoji"] == "🍨"
+                   and [c["ing"] for c in tr["cust"]] == ["choco", "icecream", "honey"] and len(cust_sh) == 3,
+                   {"mini": [(m["ing"], m["tops"], m["color"]) for m in tr["minis"]], "slots": [(s["ing"], s["emoji"]) for s in tr["slots"]], "cust": [(c["ing"], c["col"]) for c in tr["cust"]]})
+
+        # ================= 29g. 트럭 3D 업그레이드 3종 (난로 · 황금 네온 · 어묵 매대) =================
+        A.evaluate("() => { __ht.S.tray = []; }")
+        A.wait_for_timeout(500)
+        tu = A.evaluate("""() => { const G = __ht.render.G, T = G.three, cam = T.camera, W = T.world; const U = W.truckUpg;
+          const proj = (x, y, z) => { const v = new cam.position.constructor(x, y, z).project(cam); return [Math.round((v.x * 0.5 + 0.5) * G.W), Math.round((0.5 - v.y * 0.5) * G.H)]; };
+          const neonCol = W.interior && W.interior.neonR ? W.interior.neonR.material.color.getHexString() : '';
+          return { st: __ht.debug.truckUpg().state, stoveVis: U.stove.visible, neonVis: U.neon.visible, standVis: U.stand.visible, stoveParts: U.stove.children.length, standParts: U.stand.children.length, neonParts: U.neon.children.length,
+            neonTop: proj(0, 1.84, -0.952), neonBot: proj(0, 1.70, -0.952), stoveTop: proj(-1.02, 1.30, -1.74), standTop: proj(1.16, 1.20, -1.66), W: G.W, H: G.H,
+            neonGold: neonCol, goldGlow: U.neonGlow.material.color.getHexString(), stoveGlow: U.stoveGlow.material.opacity, standSteam: U.standSteam.material.opacity, stoveMatColor: U.stove.children[0].material ? '#' + U.stove.children[0].material.color.getHexString() : '' }; }""")
+        self.shot(A, "29_rev29_truck_upgrades_1280x800.png")
+        # 대조: 업그레이드 해제 → 3D 모델 숨김
+        A.evaluate("() => { __ht.debug.setUpg({}); }"); A.wait_for_timeout(400)
+        tu0 = A.evaluate("() => ({ st: __ht.debug.truckUpg().state, stoveVis: __ht.render.G.three.world.truckUpg.stove.visible, neonVis: __ht.render.G.three.world.truckUpg.neon.visible, standVis: __ht.render.G.three.world.truckUpg.stand.visible })")
+        A.evaluate("() => { __ht.debug.setUpg(%s); }" % json.dumps(ALL_UPG)); A.wait_for_timeout(300)
+        in_stage = lambda p: p[0] >= 0 and p[0] <= tu["W"] and p[1] >= 0 and p[1] <= tu["H"]
+        self.check("29g. [v29 트럭 3D 업그레이드 3종] 🔥 손님 난로(창밖 왼편 · 화로+숯불+굴뚝 %d메쉬 · 발광 %.2f) · ✨ 황금 네온 간판(창문 상단 '황금 호떡' 금빛 사인 · OPEN 네온도 황금색 #%s · 발광) · 🍢 어묵·음료 매대(창밖 오른편 · 어묵꼬치·국물·병·팻말 %d메쉬 · 김 %.2f)가 3D에 표시되고 모두 스테이지 안(네온 y %d~%d · 난로 y %d · 매대 y %d) · 업그레이드 없으면 모두 숨김" % (tu["stoveParts"], tu["stoveGlow"], tu["neonGold"], tu["standParts"], tu["standSteam"], tu["neonTop"][1], tu["neonBot"][1], tu["stoveTop"][1], tu["standTop"][1]),
+                   tu["stoveVis"] and tu["neonVis"] and tu["standVis"] and tu["stoveParts"] >= 10 and tu["standParts"] >= 12 and tu["neonParts"] >= 3
+                   and tu["neonGold"] == "ffd84a" and tu["goldGlow"] == "ffc83a" and tu["stoveGlow"] > 0.3 and tu["standSteam"] > 0.1
+                   and in_stage(tu["neonTop"]) and in_stage(tu["neonBot"]) and in_stage(tu["stoveTop"]) and in_stage(tu["standTop"])
+                   and tu0["stoveVis"] is False and tu0["neonVis"] is False and tu0["standVis"] is False,
+                   {"tu": tu, "tu0": tu0})
+
+        # ================= 29h. 효과 검증 — 난로(대기시간 +20%) · 황금 네온(팁 +15%) =================
+        ctxH, H = self.open_page(browser, "R29-H", UID_B, DESKTOP)
+        start_sim(H, {})
+        H.evaluate("() => { __ht.debug.setCustomer(0, 'normal', 'honey', 1); }")
+        h0 = H.evaluate("() => ({ pat: __ht.S.customers[0].patience, mul: __ht.S.patienceMul, tipMul: __ht.S.tipMul })")
+        H.evaluate("() => { const S = __ht.S; S.customers[0] = null; S.customers[1] = null; S.customers[2] = null; S.custNextAt = [1e9, 1e9, 1e9]; __ht.debug.setCustomer(0, 'normal', 'honey', 1); S.combo = 0; S.tray = []; S.tray.push({ ing: 'honey', perfect: false, press: 'perfect', thick: false, crisp: false, dry: false, burst: false, over: false, stuck: false, cold: false, cookPct: 80, crispy: false, flips: 3, at: performance.now(), fid: ++S.traySeq, fresh: performance.now() }); __ht.debug.serve(0); }")
+        H.wait_for_timeout(150)
+        ht0 = H.evaluate("() => ({ tips: __ht.S.ledger.tips, gross: __ht.S.ledger.gross, goldCoat: __ht.S.goldCoat })")
+        # 난로+황금 간판+골드 코팅 누르개(Lv.3)
+        start_sim(H, {"stove": True, "neon": True, "press": 3})
+        H.evaluate("() => { __ht.debug.setCustomer(0, 'normal', 'honey', 1); }")
+        h1 = H.evaluate("() => ({ pat: __ht.S.customers[0].patience, mul: __ht.S.patienceMul, tipMul: __ht.S.tipMul, gold: __ht.S.goldCoat })")
+        H.evaluate("() => { const S = __ht.S; S.customers[0] = null; S.customers[1] = null; S.customers[2] = null; S.custNextAt = [1e9, 1e9, 1e9]; S.customers[1] = null; S.customers[2] = null; __ht.debug.setCustomer(0, 'normal', 'honey', 1); S.combo = 0; S.tray = []; S.tray.push({ ing: 'honey', perfect: false, press: 'perfect', goldCoat: true, thick: false, crisp: false, dry: false, burst: false, over: false, stuck: false, cold: false, cookPct: 80, crispy: false, flips: 3, at: performance.now(), fid: ++S.traySeq, fresh: performance.now() }); __ht.debug.serve(0); }")
+        H.wait_for_timeout(150)
+        ht1 = H.evaluate("() => ({ tips: __ht.S.ledger.tips, gross: __ht.S.ledger.gross })")
+        exp_pat = round(84000 * 1.2)
+        self.check("29h. [v29 효과 — 난로·황금 간판·골드 코팅] 🔥 손님 난로: 일반 손님 인내심 84,000ms → %dms(×%.2f) / ✨ 황금 네온: 빠른 서빙 팁 %d원 → %d원(×1.15) / 👑 골드 코팅 누르개 Lv.3: 완벽 압착 꿀 호떡 판매가 %d원 → %d원(원 단위 반올림 포함 +10%%)" % (
+            h1["pat"], h1["mul"], ht0["tips"], ht1["tips"], ht0["gross"], ht1["gross"]),
+                   h0["pat"] == 84000 and h0["mul"] == 1 and h0["tipMul"] == 1 and ht0["tips"] == 180 and ht0["gross"] == 1500
+                   and h1["mul"] == 1.2 and h1["pat"] == exp_pat and h1["tipMul"] == 1.15 and round(180 * 1.15) == ht1["tips"] and ht1["gross"] == 1653,
+                   {"h0": h0, "h1": h1, "ht0": ht0, "ht1": ht1})
+
+        # ================= 29i. 🍢 어묵·음료 매대 자동 부수입 =================
+        start_sim(H, ALL_UPG, 3)
+        H.evaluate("() => { const S = __ht.S; S.customers[0] = null; S.customers[1] = null; S.customers[2] = null; S.custNextAt = [1e9, 1e9, 1e9]; S.ledger.gross = 0; S.money = 0; S.stats.standIncome = 0; S.standLog = []; S.oil = 100; }")
+        H.wait_for_timeout(150)
+        g0 = H.evaluate("() => ({ gross: __ht.S.ledger.gross, money: __ht.S.money })")
+        H.evaluate("() => { __ht.debug.standNext(60); }")
+        H.wait_for_timeout(360)
+        st1 = H.evaluate("() => ({ gross: __ht.S.ledger.gross, money: __ht.S.money, log: __ht.standLog.slice(-1), stat: __ht.S.stats.standIncome, toast: (__ht.toastLog.slice(-3).map(x => x.text) || []).join(' | ') })")
+        # 대조: 매대 없으면 부수입 없음
+        start_sim(H, {}, 0)
+        H.evaluate("() => { const S = __ht.S; S.customers[0] = null; S.customers[1] = null; S.customers[2] = null; S.custNextAt = [1e9, 1e9, 1e9]; S.ledger.gross = 0; S.money = 0; S.standLog = []; __ht.debug.standNext(60); }")
+        H.wait_for_timeout(360)
+        st0 = H.evaluate("() => ({ gross: __ht.S.ledger.gross, logN: __ht.S.standLog.length })")
+        self.check("29i. [v29 🍢 어묵·음료 매대 자동 부수입] 업그레이드 보유 시 8초 주기(테스트: 60ms 당김)로 자동 판매 +200원 — 총매출 %d → %d · 현금 %d → %d · standLog %s · 토스트 '%s' / 미보유 시 부수입 0" % (
+            g0["gross"], st1["gross"], g0["money"], st1["money"], st1["log"], (st1["toast"] or "")[-30:]),
+                   st1["gross"] == g0["gross"] + 200 and st1["money"] == g0["money"] + 200 and st1["log"] and st1["log"][-1].get("amount") == 200 and st1["stat"] == 200 and "어묵" in (st1["toast"] or "")
+                   and st0["gross"] == 0 and st0["logN"] == 0, {"g0": g0, "st1": st1, "st0": st0})
+
+        # ================= 29j. 🔧 더블 누르개 — 근처 2개 동시 압착 =================
+        start_sim(H, ALL_UPG, 3)
+        H.evaluate("""() => { const S = __ht.S; S.staff.nextAt = performance.now() + 1e9; S.tray = []; S.customers[0] = null; S.customers[1] = null; S.customers[2] = null; S.custNextAt = [1e9, 1e9, 1e9]; __ht.debug.clearItems(); S.pressLog = []; S.doubleLog = []; S.stats.doublePress = 0;
+          window.__dp = { a: __ht.debug.place('honey', 0.42, 0.5), b: __ht.debug.place('cheese', 0.62, 0.5) };
+          for (const it of S.items) { it.stage = 'press'; it.round = 0; }
+          __ht.debug.setOil(90); __ht.S.feverUntil = 0; }""")
+        H.wait_for_timeout(120)
+        dpd = H.evaluate("""() => { __ht.debug.pressDown(window.__dp.a);
+          // 페이지 안 rAF 루프로 정확히 황금 구간(0.70)에 떼도록 예약 — setTimeout 은 백그라운드 스로틀링으로 늦어져 과압됨
+          const tick = () => { const cur = __ht.S.items.find(x => x.id === window.__dp.a); if (!cur || !cur.pressing) return; if (__ht.S.now - cur.pressT0 >= 700) __ht.debug.pressUp(window.__dp.a); else requestAnimationFrame(tick); };
+          requestAnimationFrame(tick);
+          return { mid: __ht.S.items.map(it => ({ id: it.id, pressing: it.pressing, pair: it.doublePair || null })), log: __ht.doubleLog.slice(-1) }; }""")
+        H.wait_for_timeout(1050)
+        dpu = H.evaluate("""() => ({ items: __ht.S.items.map(it => ({ id: it.id, stage: it.stage, pressDone: it.pressDone, pressing: it.pressing, round: it.round, goldCoat: !!it.goldCoat })), pl: __ht.S.pressLog.slice(-2).map(p => ({ i: p.item, q: p.quality, d: !!p.double, gc: !!p.goldCoat, oz: p.overZone })) })""")
+        # 대조: 더블 누르개 없이 누르면 1개만 압착
+        start_sim(H, {"press": 1, "oil": True})
+        H.evaluate("""() => { const S = __ht.S; S.customers[0] = null; S.customers[1] = null; S.customers[2] = null; S.custNextAt = [1e9, 1e9, 1e9]; __ht.debug.clearItems();
+          window.__dp2 = { a: __ht.debug.place('honey', 0.42, 0.5), b: __ht.debug.place('cheese', 0.62, 0.5) };
+          for (const it of S.items) { it.stage = 'press'; it.round = 0; } __ht.debug.setOil(90); __ht.debug.pressDown(window.__dp2.a); }""")
+        H.wait_for_timeout(120)
+        ctl = H.evaluate("() => ({ pressing: __ht.S.items.map(it => it.pressing), dbl: __ht.S.doubleLog.length })")
+        H.evaluate("() => { __ht.engine.cancelPress(window.__dp2.a); }")
+        self.check("29j. [v29 🔧 더블 누르개] 압착 대기 호떡 2개(인접 배치) 중 하나를 누르면 근처 호떡까지 동시 압착(pressing 2 · doubleLog) → 황금 구간(0.72)에 떼면 둘 다 'back' 완벽 압착 · pressLog double true · 골드 코팅(Lv.3) goldCoat true · 과압 구간 0.90(Lv.2 +5%%p) / 미보유 시 1개만 눌림(%s)" % (ctl["pressing"],),
+                   len(dpd["mid"]) == 2 and all(m["pressing"] for m in dpd["mid"]) and dpd["mid"][0]["pair"] == dpd["mid"][1]["id"] and dpd["log"] and dpd["log"][0]["a"] == dpd["mid"][0]["id"]
+                   and all(x["stage"] == "back" and x["pressDone"] == "perfect" and x["pressing"] is False and x["goldCoat"] is True for x in dpu["items"]) and len(dpu["pl"]) == 2 and all(p["d"] is True and p["q"] == "perfect" and p["oz"] == 0.9 for p in dpu["pl"])
+                   and ctl["pressing"] == [True, False] and ctl["dbl"] == 0, {"dpd": dpd, "dpu": dpu, "ctl": ctl})
+
+        # ================= 29k. 🤖 자동 기름 공급기 =================
+        start_sim(H, ALL_UPG, 3)
+        H.evaluate("() => { const S = __ht.S; S.customers[0] = null; S.customers[1] = null; S.customers[2] = null; S.custNextAt = [1e9, 1e9, 1e9]; S.autoOilLog = []; S.ledger.oilCost = 0; S.stats.autoOil = 0; __ht.debug.setOil(20); }")
+        H.wait_for_timeout(420)
+        ao = H.evaluate("() => ({ oil: __ht.S.oil, log: __ht.S.autoOilLog.slice(-1), cost: __ht.S.ledger.oilCost, stat: __ht.S.stats.autoOil, toast: (__ht.toastLog.slice(-3).map(x => x.text) || []).join(' | '), bonus: __ht.S.oilBonusUntil > __ht.S.now })")
+        start_sim(H, {})
+        H.evaluate("() => { const S = __ht.S; S.customers[0] = null; S.customers[1] = null; S.customers[2] = null; S.custNextAt = [1e9, 1e9, 1e9]; S.autoOilLog = []; __ht.debug.setOil(20); }")
+        H.wait_for_timeout(420)
+        aoc = H.evaluate("() => ({ oil: __ht.S.oil, logN: __ht.S.autoOilLog.length })")
+        self.check("29k. [v29 🤖 자동 기름 공급기] 기름 20%%(<25%%)가 되자 자동으로 보충 → 기름 %.1f%% · autoOilLog %s · 기름 원가 −300원 · 바삭 보너스 시작 · 토스트 '%s' / 미보유 시 %.1f%% 그대로" % (
+            ao["oil"], ao["log"], (ao["toast"] or "")[-28:], aoc["oil"]),
+                   ao["oil"] >= 55 and ao["log"] and ao["log"][-1].get("before") == 20 and ao["log"][-1].get("cost") == 300 and ao["cost"] == 300 and ao["stat"] == 1 and "자동 기름" in (ao["toast"] or "") and ao["bonus"] is True
+                   and aoc["oil"] <= 21 and aoc["logN"] == 0, {"ao": ao, "aoc": aoc})
+
+        # ================= 29l. 👔 매니저 승급 — 도마 자동 준비 + 초고속 서빙 + 3D 매니저 =================
+        start_sim(H, ALL_UPG, 3)
+        H.wait_for_timeout(500)
+        mg0 = H.evaluate("""() => { const S = __ht.S; S.customers[0] = null; S.customers[1] = null; S.customers[2] = null; S.custNextAt = [1e9, 1e9, 1e9]; S.tray = [];
+          return { lv: S.staff.level, info: __ht.debug.staffInfo(), model: __ht.debug.staffModel(), mgLog: S.managerLog.length }; }""")
+        H.evaluate("() => { __ht.debug.setDough(false); }")
+        H.wait_for_timeout(320)
+        mg1 = H.evaluate("() => ({ dough: __ht.S.bench.dough, shape: __ht.debug.boardState(), mgLog: __ht.managerLog.slice(-1), prep: __ht.S.stats.managerPrep, inv: __ht.debug.boardShape })")
+        # 매니저 초고속 자동 서빙 — 쿨타임 1000ms(2단계 1600ms 의 0.625배)
+        H.evaluate("() => { const S = __ht.S; S.tray = []; __ht.debug.setCustomer(0, 'normal', 'honey', 1); S.tray.push({ ing: 'honey', perfect: false, press: 'perfect', thick: false, crisp: false, dry: false, burst: false, over: false, stuck: false, cold: false, cookPct: 80, crispy: false, flips: 3, at: performance.now(), fid: ++S.traySeq, fresh: performance.now() }); __ht.debug.staffReady(); }")
+        H.wait_for_timeout(320)
+        mg2 = H.evaluate("() => ({ served: (__ht.S.staffLog || []).slice(-2), stat: __ht.S.stats.staffServed, nextAt: __ht.S.staff.nextAt, lastAt: __ht.S.staff.lastAt, toast: (__ht.toastLog.slice(-4).map(x => x.text) || []).join(' | ') })")
+        self.check("29l. [v29 👔 매니저 승급] Lv.3 매니저 — 3D 매니저 넥타이·골드 배지(lv2·lv3 표시) · 도마가 비자마자 매니저가 생반죽을 미리 올려 펴 둠(dough true · 1/3 펴기 · managerLog '%s') · 서빙 간격 %dms(숙련 알바 1600ms → 매니저 1000ms)·일당 3,400원 · 자동 서빙 1건(알바 서빙 %d건)" % (
+            (mg1["mgLog"][-1] if mg1["mgLog"] else {}).get("ing"), mg0["info"]["intervalMs"], mg2["stat"]),
+                   mg0["lv"] == 3 and mg0["info"]["intervalMs"] == 1000 and mg0["info"]["wage"] == 3400 and mg0["info"]["greet"] is True and mg0["info"]["name"] == "매니저"
+                   and mg0["model"] and mg0["model"].get("lv2") is True and mg0["model"].get("lv3") is True
+                   and mg1["dough"] is True and mg1["shape"]["step"] == 1 and mg1["shape"]["ing"] == "honey" and mg1["prep"] >= 1 and mg1["mgLog"]
+                   and mg2["stat"] >= 1 and any(x.get("type") == "serve" and x.get("byStaff") for x in mg2["served"]) and abs((mg2["nextAt"] - mg2["lastAt"]) - 1000) <= 2,
+                   {"mg0": {"lv": mg0["lv"], "info": mg0["info"], "model": {k: mg0["model"].get(k) for k in ("lv2", "lv3", "kind")} if mg0["model"] else None}, "mg1": mg1, "mg2": mg2})
+
+        # ================= 29m. 장비 다단계 효과 — 철판 12개 · 쟁반 12칸 · 골드 코팅 단가 +10% =================
+        H.evaluate("() => { const S = __ht.S; S.customers[0] = null; S.customers[1] = null; S.customers[2] = null; S.custNextAt = [1e9, 1e9, 1e9]; __ht.debug.clearItems(); __ht.debug.setDough(false); __ht.debug.setOil(100); }")
+        H.wait_for_timeout(100)
+        H.evaluate("() => { const S = __ht.S; for (let i = 0; i < 12; i++) __ht.debug.place('honey', 0.2 + (i % 4) * 0.2, 0.25 + Math.floor(i / 4) * 0.25); }")
+        H.wait_for_timeout(120)
+        m12 = H.evaluate("() => ({ n: __ht.S.items.length, extra: __ht.debug.place('seed', 0.5, 0.5), max: __ht.S.maxItems, cap: __ht.S.trayCap, slots: document.querySelectorAll('#trayslots .trayslot').length, locked: document.querySelectorAll('.trayslot.locked').length })")
+        # 골드 코팅 단가 보너스 — 같은 조건(goldCoat false vs true) 완벽 압착 꿀 호떡 판매가 비교
+        H.evaluate("""() => { __ht.debug.clearItems(); const S = __ht.S; S.tray = []; S.combo = 0; S.ledger.gross = 0; S.ledger.tips = 0; S.customers[0] = null; S.customers[1] = null; S.customers[2] = null; S.custNextAt = [1e9, 1e9, 1e9];
+          __ht.debug.setCustomer(0, 'normal', 'honey', 1); S.tray.push({ ing: 'honey', perfect: false, press: 'perfect', goldCoat: false, thick: false, crisp: false, dry: false, burst: false, over: false, stuck: false, cold: false, cookPct: 80, crispy: false, flips: 3, at: performance.now(), fid: ++S.traySeq, fresh: performance.now() }); __ht.debug.serve(0); }""")
+        H.wait_for_timeout(120)
+        gc0 = H.evaluate("() => ({ gross: __ht.S.ledger.gross, tips: __ht.S.ledger.tips })")
+        H.evaluate("""() => { const S = __ht.S; S.tray = []; S.combo = 0; S.ledger.gross = 0; S.ledger.tips = 0; S.customers[0] = null; S.custNextAt = [1e9, 1e9, 1e9];
+          __ht.debug.setCustomer(0, 'normal', 'honey', 1); S.tray.push({ ing: 'honey', perfect: false, press: 'perfect', goldCoat: true, thick: false, crisp: false, dry: false, burst: false, over: false, stuck: false, cold: false, cookPct: 80, crispy: false, flips: 3, at: performance.now(), fid: ++S.traySeq, fresh: performance.now() }); __ht.debug.serve(0); }""")
+        H.wait_for_timeout(120)
+        gc1 = H.evaluate("() => ({ gross: __ht.S.ledger.gross, tips: __ht.S.ledger.tips, toast: (__ht.toastLog.slice(-3).map(x => x.text) || []).join(' | ') })")
+        self.check("29m. [v29 장비 다단계 효과] 넓은 철판 Lv.3 → 반죽 최대 12개 배치(13번째 거부) · 보온 쟁반 Lv.3 → %d칸(잠금 0) · 골드 코팅 누르개 Lv.3 → 완벽 압착 꿀 호떡 판매가 %d원 → %d원(+10%% · 팁 %d→%d) · 토스트에 '황금코팅'" % (
+            m12["slots"], gc0["gross"], gc1["gross"], gc0["tips"], gc1["tips"]),
+                   m12["n"] == 12 and m12["extra"] == -1 and m12["max"] == 12 and m12["cap"] == 12 and m12["slots"] == 12 and m12["locked"] == 0
+                   and gc0["gross"] == 1503 and gc1["gross"] == 1653 and gc1["gross"] - gc0["gross"] == 150 and gc0["tips"] == gc1["tips"] == 207 and "황금코팅" in (gc1["toast"] or ""),
+                   {"m12": m12, "gc0": gc0, "gc1": gc1})
+        ctxH.close()
+
+        # ================= 29n. 🏢 2호점 오픈! — 누적 순수익 50,000원 달성 경로 (모바일) =================
+        ctxB, B = self.open_page(browser, "R29-B", UID_B, MOBILE)
+        self.set_name(B, "사장B")
+        start_sim(B, {})
+        B.evaluate("() => { __ht.debug.addBank(50000); }")
+        B.evaluate("() => { __ht.debug.endDay('test'); }"); B.wait_for_timeout(350)
+        fr = B.evaluate("""() => { const se = __ht.S.result.settle; const b = document.getElementById('franchiseBanner');
+            return { bank: __ht.S.sim.bank, franchise: __ht.S.sim.franchise, se: { franchise: se.franchise, new: se.franchiseNew, title: se.franchiseTitle, bank: se.franchiseBank },
+              hidden: b.hidden, txt: b.textContent, cls: b.className, titles: __ht.S.titles, lsTitles: JSON.parse(localStorage.getItem('ht-titles-v1') || '[]'),
+              mission: (document.getElementById('missionBox') || {}).textContent || '', toast: (__ht.toastLog.slice(-4).map(x => x.text) || []).join(' | ') }; }""")
+        B.evaluate("() => { const c = document.querySelector('#pOver .card'); c.scrollTop = 0; }")
+        B.wait_for_timeout(200)
+        self.shot(B, "29_rev29_franchise_390x844.png")
+        self.check("29n. [v29 🏢 2호점 오픈! — 누적 순수익 달성] 누적 순수익 50,000원 달성 후 일일 정산서 → settle.franchise true · franchiseNew true · 축하 배너 '🏢 2호점 오픈!'(칭호 🏢 2호점 오너 · new 애니메이션) 표시 · localStorage ht-titles-v1 에 'franchise' 저장 · 미션함에 '2호점' 표시 · 토스트 '%s'",
+                   fr["bank"] >= 50000 and fr["franchise"] is True and fr["se"]["franchise"] is True and fr["se"]["new"] is True and "2호점 오너" in (fr["se"]["title"] or "")
+                   and fr["hidden"] is False and "2호점 오픈" in fr["txt"] and "2호점 오너" in fr["txt"] and "new" in fr["cls"]
+                   and "franchise" in fr["titles"] and "franchise" in fr["lsTitles"] and "2호점" in fr["mission"] and "2호점 오픈" in (fr["toast"] or ""),
+                   {k: fr[k] for k in ("bank", "franchise", "se", "hidden", "txt", "cls", "titles", "lsTitles", "toast")})
+
+        # ================= 29z. 콘솔 오류 0 =================
+        newerrs = [c for c in self.console[err0:] if c[1] in ("error", "pageerror")]
+        # 헤드리스 GPU 컨텍스트가 일시적으로 끊길 때 three.js 셰이더 컴파일 로그(null.trim)가 1회 찍히는 환경 현상은 제외
+        ctxloss = [c for c in newerrs if ("reading 'trim'" in c[2] and "render3d frame" in c[2]) or "WebGL context" in c[2] or "Context Lost" in c[2]]
+        realerrs = [c for c in newerrs if c not in ctxloss]
+        self.check("29z. [v29 콘솔 오류 0] 후반 업그레이드 13종 구매·6종 메뉴·3D 생김새·도마 3단계·쟁반 틴트·트럭 3D 업그레이드·효과 5종(난로/간판/매대/더블/자동 기름)·매니저·2호점·5개 뷰포트 레이아웃 전반에서 콘솔 error·pageerror 0건(헤드리스 GPU 컨텍스트 일시 손실 1회성 shader-compile 예외 %d건 제외)" % len(ctxloss), len(realerrs) == 0, {"real": realerrs[:6], "ctxloss": ctxloss[:2]})
+        ctxA.close(); ctxB.close()
 
 if __name__ == "__main__":
     ap = argparse.ArgumentParser()

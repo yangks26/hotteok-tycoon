@@ -396,8 +396,17 @@ body[data-screen="lobby"] #app { max-width: 1040px; padding-left: max(12px, env(
 .trayhead .tt { font-size: 10.5px; font-weight: 700; color: #ffd9a0; white-space: nowrap; }
 .trayhead .tc { font-family: var(--font-mono); font-size: 10.5px; color: var(--muted); }
 .trayhead.full .tc { color: var(--bad); }
-.trayslots { flex: 1; display: grid; grid-template-columns: repeat(10, 1fr); gap: 3px; }
-.trayslot { height: 34px; border-radius: 8px; border: 1px dashed #4a3a22; background: rgba(0,0,0,0.25); display: flex; align-items: center; justify-content: center; font-size: 17px; position: relative; }
+.trayslots { flex: 1; display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); gap: 3px; }
+.trayslot { height: 34px; border-radius: 8px; border: 1px dashed #4a3a22; background: rgba(0,0,0,0.25); display: flex; align-items: center; justify-content: center; font-size: 17px; position: relative; min-width: 0; }
+/* v29: 쟁반 칸 맛별 색상 틴트 — 6종 호떡이 한눈에 구분된다 */
+.trayslot.filled[data-ing="honey"] { border-color: #d99a2a; background: radial-gradient(circle at 50% 30%, #7a5512, #3a280a); }
+.trayslot.filled[data-ing="seed"] { border-color: #b8935a; background: radial-gradient(circle at 50% 30%, #5e4a28, #2e2413); }
+.trayslot.filled[data-ing="cheese"] { border-color: #ffd23a; background: radial-gradient(circle at 50% 30%, #7a6214, #3c2f08); }
+.trayslot.filled[data-ing="sweet"] { border-color: #e8895a; background: radial-gradient(circle at 50% 30%, #7a3f24, #3a1c10); }
+.trayslot.filled[data-ing="choco"] { border-color: #a8703a; background: radial-gradient(circle at 50% 30%, #4a2c12, #22140a); }
+.trayslot.filled[data-ing="icecream"] { border-color: #bfe4ff; background: radial-gradient(circle at 50% 30%, #566a80, #28323e); }
+.trayslot[data-ing="choco"]::after { content: ''; position: absolute; left: 3px; right: 3px; bottom: 1px; height: 3px; border-radius: 2px; background: #6a3a16; }
+.trayslot[data-ing="icecream"]::after { content: ''; position: absolute; left: 3px; right: 3px; bottom: 1px; height: 3px; border-radius: 2px; background: #fff3dc; }
 .trayslot.filled { border-style: solid; border-color: #c08a2a; background: radial-gradient(circle at 50% 30%, #6b4a18, #34250c); }
 .trayslot.perfect { border-color: #ffe066; box-shadow: 0 0 8px rgba(255,204,80,0.55); }
 .trayslot.fresh { animation: pop .25s; }
@@ -613,6 +622,29 @@ body[data-screen="lobby"] #app { max-width: 1040px; padding-left: max(12px, env(
 #simShopList li.partial { border-color: #6a7f3a; background: rgba(46, 54, 18, 0.4); }
 #simShopList li.partial .ubuy { border-color: #ffcf5c; background: linear-gradient(180deg, #5a3d10, #3a260c); color: #ffe08a; }
 #simShopList .slv { display: inline-block; font-style: normal; font-size: 8.5px; font-weight: 700; color: #b7f5cf; border: 1px solid #2e7a53; border-radius: 6px; padding: 0 4px; margin-left: 3px; vertical-align: 1px; white-space: nowrap; }
+/* v29: 프리미엄 신메뉴(초코·아이스크림) · 후반 업그레이드(트럭 3D·더블 누르개·자동 기름) 상점 카드 색 */
+#simShopList li.premium { border-color: #7a5a2a; background: rgba(70, 44, 14, 0.36); }
+#simShopList li.late { border-color: #4a5f8a; background: rgba(24, 40, 72, 0.42); }
+/* v29: 🏢 2호점 오픈! 프랜차이즈 축하 배너 */
+.franchiseBanner { display: flex; align-items: center; gap: 8px; padding: 8px 10px; border-radius: 12px; border: 1.5px solid #ffd166; background: linear-gradient(90deg, #5a3d0e, #7a5412 50%, #5a3d0e); box-shadow: 0 0 16px rgba(255, 200, 80, 0.45); }
+.franchiseBanner[hidden] { display: none; }
+.franchiseBanner.new { animation: franPop 0.8s cubic-bezier(.2,1.5,.4,1); }
+@keyframes franPop { 0% { transform: scale(0.86); filter: brightness(1.6); } 100% { transform: scale(1); filter: brightness(1); } }
+.franchiseBanner .fb-emoji { font-size: 26px; line-height: 1; }
+.franchiseBanner .fb-txt { display: flex; flex-direction: column; line-height: 1.25; min-width: 0; }
+.franchiseBanner .fb-txt b { font-family: var(--font-display); font-weight: 400; font-size: 16px; color: #fff3c4; }
+.franchiseBanner .fb-txt small { font-size: 10px; color: #ffe2a0; }
+.msfran { font-size: 10.5px; color: #ffe2a0; margin: 2px 0; }
+.mstitle-fran { display: inline-block; font-size: 9.5px; color: #ffe08a; border: 1px solid #c9a35c; border-radius: 6px; padding: 0 4px; margin-left: 3px; }
+/* v29: 손님 카드 맛별 색 띠 — 6종 주문 아이콘 구분 */
+.cust[data-ing="honey"] { box-shadow: inset 0 -3px 0 0 #d99a2a; }
+.cust[data-ing="seed"] { box-shadow: inset 0 -3px 0 0 #a8854e; }
+.cust[data-ing="cheese"] { box-shadow: inset 0 -3px 0 0 #ffd23a; }
+.cust[data-ing="sweet"] { box-shadow: inset 0 -3px 0 0 #e8895a; }
+.cust[data-ing="choco"] { box-shadow: inset 0 -3px 0 0 #8a5a2c; }
+.cust[data-ing="icecream"] { box-shadow: inset 0 -3px 0 0 #9fd0ff; }
+.cust[data-ing="choco"] .c-order { color: #ffd9b0; }
+.cust[data-ing="icecream"] .c-order { color: #d6ecff; }
 .settleRows li.staffwage b { color: #ffc9a8; }
 .settleRows li.staffserve b { color: #c8f2ff; }
 .settleRows li.net { border-top: 1px solid #ffd166; padding-top: 4px; }
@@ -640,6 +672,24 @@ body[data-screen="lobby"] #app { max-width: 1040px; padding-left: max(12px, env(
 .topbtn { position: relative; box-sizing: border-box; width: 64px; height: 28px; padding: 0 4px; border-radius: 999px; border: 1.4px solid rgba(255,206,120,0.72); background: rgba(34,24,10,0.86); color: #ffe9c4; font-family: Jua, "Noto Sans KR", sans-serif; font-weight: 800; font-size: 11px; line-height: 1; white-space: nowrap; display: flex; align-items: center; justify-content: center; cursor: pointer; touch-action: manipulation; }
 .topbtn.on { border-color: #ffe066; background: linear-gradient(180deg, #7a520f, #4a3108); color: #fff6cc; box-shadow: 0 0 0 2px rgba(255,220,110,0.55), 0 0 12px rgba(255,180,60,0.85); animation: topArmedPulse 0.7s ease-in-out infinite alternate; }
 .topbtn.on::after { content: '뿌림'; position: absolute; top: -8px; right: -5px; font-size: 8px; padding: 0 3px; border-radius: 6px; background: #ffe066; color: #4a2e00; line-height: 12px; box-shadow: 0 1px 4px rgba(0,0,0,0.5); }
+/* v29: 6종 메뉴 — 하단 재료통 6칸 (기본 4 + 신메뉴 3) 및 프리미엄 메뉴 버튼 */
+.tubrow.six { grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 3px; }
+.tubrow.six .tubbtn { padding: 2px 1px; gap: 1px; flex-direction: column; min-height: 46px; }
+.tubrow.six .tubbtn .te { font-size: 15px; }
+.tubrow.six .tubbtn .tt2 { align-items: center; min-width: 0; }
+.tubrow.six .tubbtn .tt2 b { font-size: 8.5px; letter-spacing: -0.04em; }
+.tubrow.six .tubbtn .tt2 small { font-size: 7px; letter-spacing: -0.04em; }
+/* v29: 6개 메뉴 전부 해금(반죽+6맛 = 7버튼) — 세로 한 줄 7칸 */
+.tubrow.seven { grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 2px; }
+.tubrow.seven .tubbtn { padding: 2px 0 1px; gap: 1px; flex-direction: column; min-height: 46px; }
+.tubrow.seven .tubbtn .te { font-size: 14px; }
+.tubrow.seven .tubbtn .tt2 { align-items: center; min-width: 0; }
+.tubrow.seven .tubbtn .tt2 b { font-size: 8px; letter-spacing: -0.05em; }
+.tubrow.seven .tubbtn .tt2 small { font-size: 6.5px; letter-spacing: -0.05em; }
+.tubbtn.menu-premium { border-color: #b07a3a; background: linear-gradient(180deg, #3a240e, #20140a); box-shadow: inset 0 0 0 1px rgba(255, 190, 120, 0.20); }
+.tubbtn.menu-premium[data-tub="icecream"] { border-color: #7fb0d8; background: linear-gradient(180deg, #16304a, #0e1c2c); box-shadow: inset 0 0 0 1px rgba(160, 210, 255, 0.25); }
+.tubbtn.menu-premium.sel { border-color: #ffcf5c; box-shadow: 0 0 10px rgba(255,190,70,0.4); }
+.tubbtn.menu-new .te { filter: drop-shadow(0 0 4px rgba(255, 150, 60, 0.75)); }
 @keyframes topArmedPulse { from { box-shadow: 0 0 0 2px rgba(255,220,110,0.42), 0 0 7px rgba(255,180,60,0.55); } to { box-shadow: 0 0 0 3px rgba(255,224,102,0.82), 0 0 16px rgba(255,190,70,0.98); } }
 .greetall { box-sizing: border-box; display: inline-flex; align-items: center; justify-content: center; gap: 3px; height: 28px; padding: 0 9px; border-radius: 999px; border: 1.5px solid #5b7bc4; background: rgba(24, 40, 74, 0.95); color: #d9e8ff; font-family: Jua, "Noto Sans KR", sans-serif; font-weight: 800; font-size: 11px; line-height: 1; white-space: nowrap; cursor: pointer; touch-action: manipulation; }
 .greetall[hidden] { display: none; }
@@ -732,6 +782,8 @@ body[data-screen="lobby"] #app { max-width: 1040px; padding-left: max(12px, env(
   .wingL { justify-content: center; }
   .wingL > #tubRow { flex: 0 1 420px; height: auto; max-height: none; min-height: 0; margin: 0; display: grid; grid-template-columns: 1fr; grid-template-rows: repeat(4, minmax(0, 1fr)); gap: 4px; }
   .wingL > #tubRow.five { grid-template-columns: 1fr; grid-template-rows: repeat(5, minmax(0, 1fr)); gap: 3px; }
+  .wingL > #tubRow.six { grid-template-columns: 1fr; grid-template-rows: repeat(6, minmax(0, 1fr)); gap: 2px; }
+  .wingL > #tubRow.seven { grid-template-columns: 1fr; grid-template-rows: repeat(7, minmax(0, 1fr)); gap: 2px; }
   .cookbar { position: static; left: auto; bottom: auto; z-index: auto; flex-direction: column; align-items: stretch; justify-content: center; gap: 3px; width: 100%; }
   .gamefoot { justify-content: space-between; }
   .gamefoot .hint { display: block; }
@@ -752,6 +804,18 @@ body[data-screen="lobby"] #app { max-width: 1040px; padding-left: max(12px, env(
   .tubrow.five .tubbtn .te { font-size: 19px; }
   .tubrow.five .tubbtn .tt2 b { font-size: 11.5px; }
   .tubrow.five .tubbtn .tt2 small { font-size: 8.5px; }
+  /* v29: 가로 6종 — 6줄을 모두 넣어도 왼쪽 날개가 넘치지 않게 압축 */
+  .tubrow.six { grid-template-columns: 1fr; gap: 2px; }
+  .tubrow.six .tubbtn { min-height: 0; padding: 1px 3px; flex-direction: row; gap: 2px; }
+  .tubrow.six .tubbtn .te { font-size: 14px; }
+  .tubrow.six .tubbtn .tt2 b { font-size: 9.5px; }
+  .tubrow.six .tubbtn .tt2 small { font-size: 7.5px; }
+  /* v29: 가로 7버튼(반죽+6맛) — 7줄을 모두 넣어도 왼쪽 날개가 넘치지 않게 압축 */
+  .tubrow.seven { grid-template-columns: 1fr; gap: 2px; }
+  .tubrow.seven .tubbtn { min-height: 0; padding: 0 3px; flex-direction: row; gap: 2px; }
+  .tubrow.seven .tubbtn .te { font-size: 13px; }
+  .tubrow.seven .tubbtn .tt2 b { font-size: 9px; }
+  .tubrow.seven .tubbtn .tt2 small { font-size: 7px; }
 
   /* 오른쪽 날개: 보온 쟁반(2열×5행) → 이벤트 배너 → 견제/시식(2열×3행) → 힌트/그만 굽기 */
   #trayRow { display: flex; flex-direction: column; align-items: stretch; gap: 2px; padding: 3px 4px 4px; border-radius: 11px; }
@@ -760,6 +824,9 @@ body[data-screen="lobby"] #app { max-width: 1040px; padding-left: max(12px, env(
   .trayhead .tc { font-size: 9px; }
   .trayslots { flex: none; grid-template-columns: repeat(2, minmax(0, 1fr)); grid-auto-rows: auto; gap: 2px; }
   .trayslot { height: 28px; font-size: 15px; border-radius: 7px; }
+  /* v29: 쟁반 11/12칸 — 가로 날개 안에 6줄이 들어가도록 칸 높이를 줄인다 */
+  .trayslots.cap11 .trayslot { height: 24px; font-size: 13px; }
+  .trayslots.cap12 .trayslot { height: 21px; font-size: 12.5px; }
   .trayslot .pstar { font-size: 7.5px; }
   .trayslot .crispmark { font-size: 7.5px; }
   .trayslot .goldmark { font-size: 7.5px; }
@@ -813,6 +880,9 @@ body[data-screen="lobby"] #app { max-width: 1040px; padding-left: max(12px, env(
   .trayhead .tt, .trayhead .tc { font-size: 10px; }
   .trayslots { grid-auto-rows: 34px; }
   .trayslot { height: 34px; font-size: 18px; }
+  /* v29: 데스크톱 — 11/12칸 쟁반은 6줄이 들어가도록 칸 높이를 줄인다 */
+  .trayslots.cap11 .trayslot { height: 28px; font-size: 15px; }
+  .trayslots.cap12 .trayslot { height: 24px; font-size: 14px; }
   .atkbtns, .atkbtns.five { gap: 3px; }
   .atkbtn, .samplebtn { min-height: 56px; }
   .samplebtn { min-height: 40px; }
@@ -887,6 +957,18 @@ body[data-screen="lobby"] #app { max-width: 1040px; padding-left: max(12px, env(
   .tubbtn .tt2 b { font-size: 12.5px; }
   .tubbtn .tt2 small { font-size: 9px; }
   .tubrow.five, .wingL > #tubRow.five { gap: 2px; }
+  .tubrow.six, .wingL > #tubRow.six { gap: 1.5px; }
+  .tubrow.six .tubbtn { padding: 0 2px; }
+  .tubrow.six .tubbtn .te { font-size: 12.5px; }
+  .tubrow.six .tubbtn .tt2 b { font-size: 8.5px; }
+  .tubrow.six .tubbtn .tt2 small { font-size: 7px; }
+  .tubrow.seven, .wingL > #tubRow.seven { gap: 1px; }
+  .tubrow.seven .tubbtn { padding: 0 2px; }
+  .tubrow.seven .tubbtn .te { font-size: 11px; }
+  .tubrow.seven .tubbtn .tt2 b { font-size: 8px; }
+  .tubrow.seven .tubbtn .tt2 small { font-size: 6.5px; }
+  .trayslots.cap11 .trayslot { height: 20px; font-size: 12px; }
+  .trayslots.cap12 .trayslot { height: 18px; font-size: 11.5px; }
   .tubrow.five .tubbtn { min-height: 0; padding: 1px 2px; }
   .tubrow.five .tubbtn .te { font-size: 18px; }
   .tubrow.five .tubbtn .tt2 b { font-size: 11px; }
@@ -1301,6 +1383,8 @@ body[data-rule="coop"] .atkrow { display: none !important; }
     <p class="muted" id="overSub" style="text-align:center"></p>
     <p class="best" id="overBest"></p>
     <ul id="overStats"></ul>
+    <!-- v29: 🏢 2호점 오픈! 프랜차이즈 축하 배너 (overUi.renderFranchiseBanner 가 채운다) -->
+    <div class="franchiseBanner" id="franchiseBanner" hidden></div>
     <!-- v18: 장사 미션 · 달성 칭호 (overUi.renderMissionBox 가 채운다) -->
     <div class="missionbox" id="missionBox" hidden></div>
     <div class="simShop" id="simShop" hidden>

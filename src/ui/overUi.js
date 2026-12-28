@@ -1,5 +1,5 @@
 // 달콤 바삭 호떡 타이쿤 — v10: 결과 오버레이 · 일일 정산서 · 업그레이드 상점 모달 (ui.js 에서 분리)
-import { fmtWon, clamp, UPGRADES, UPGRADE_ORDER, AI, starsOf, SIM_DAY_MS, STAFF, staffInfo, staffNext, staffWage, ING, ING_ORDER, NEW_MENU, bestMenuOf, MULTI_RULES, RACE_TARGET, SURVIVAL_HEARTS } from '../config.js';
+import { fmtWon, clamp, UPGRADES, UPGRADE_ORDER, AI, starsOf, SIM_DAY_MS, STAFF, staffInfo, staffNext, staffWage, ING, ING_ORDER, NEW_MENU, bestMenuOf, MULTI_RULES, RACE_TARGET, SURVIVAL_HEARTS, upgLv, upgNext, upgLevelInfo, EXTRA_TITLES, FRANCHISE_BANK, FRANCHISE_TITLE, FRANCHISE_ID } from '../config.js';
 import { S, el } from '../state.js';
 import * as engine from '../game/engine.js';
 import * as SFX from '../audio/sfx.js';
@@ -56,6 +56,8 @@ export function showOver(result) {
     ];
     if (evName) rows.push({ label: '오늘의 이벤트', value: evName });
     el.overStats.innerHTML = rows.map((r) => `<li class="${r.cls || ''}"${r.id ? ` id="${r.id}"` : ''}><span>${r.label}</span><b>${r.value}</b></li>`).join('');
+    // v29: 🏢 2호점 오픈! — 누적 순수익 50,000원 달성 또는 전체 업그레이드 완료 시 프랜차이즈 축하 배너
+    renderFranchiseBanner(st);
     el.overStats.classList.add('settleRows');
     if (el.simShop) el.simShop.hidden = false;
     renderSimShop();
@@ -68,6 +70,7 @@ export function showOver(result) {
   }
   el.overStats.classList.remove('settleRows');
   if (el.simShop) el.simShop.hidden = true;
+  if (el.franchiseBanner) el.franchiseBanner.hidden = true;
   // v28: 멀티 대결 모드별 결과 문구 — duel / race / coop / survival
   const isMulti = result.mode === 'multi';
   const mRule = isMulti ? (MULTI_RULES[result.rule] ? result.rule : 'duel') : '';
@@ -157,24 +160,49 @@ export function showOver(result) {
   renderMissionBox();
 }
 
+// v29: 🏢 2호점 오픈! 프랜차이즈 축하 배너
+function renderFranchiseBanner(st) {
+  const b = el.franchiseBanner || document.getElementById('franchiseBanner');
+  if (!b) return;
+  const on = !!(st && st.franchise);
+  b.hidden = !on;
+  if (!on) return;
+  b.dataset.new = st.franchiseNew ? '1' : '';
+  b.classList.toggle('new', !!st.franchiseNew);
+  b.innerHTML = `<span class="fb-emoji">🏢</span><span class="fb-txt"><b>${st.franchiseNew ? '2호점 오픈!' : '2호점 영업 중!'}</b>` +
+    `<small>${st.franchiseNew ? '프랜차이즈 달성 — 칭호 ' + enc(FRANCHISE_TITLE) + ' 획득! 🎉' : '칭호 ' + enc(FRANCHISE_TITLE) + ' · 누적 순수익 ' + fmtWon(Math.max(FRANCHISE_BANK, st.bank || 0)) + '원 돌파'}</small></span>`;
+}
+
+// v29: 구매 직후 2호점 달성 배너 즉시 갱신 (상점에서 전체 업그레이드 완료 시)
+export function refreshFranchise() {
+  if (S.mode !== 'sim' || !S.sim) return;
+  const st = { franchise: !!S.sim.franchise, franchiseNew: !!S.franchiseNew, bank: S.sim.bank || 0 };
+  if (S.result && S.result.settle) { S.result.settle.franchise = st.franchise; S.result.settle.franchiseNew = st.franchiseNew; }
+  renderFranchiseBanner(st);
+  try { renderMissionBox(); } catch (e) {}
+}
+
 // v18: 장사 미션 · 달성 칭호 — 결과·일일 정산서 아래에 깔끔하게 표시(진행도 · 완료 · 보유 칭호)
 function renderMissionBox() {
   const box = document.getElementById('missionBox');
   if (!box) return;
   const ms = engine.missionState();
-  const titles = ms.titles.map((id) => { const f = ms.list.find((x) => x.id === id); return f ? f.title : ''; }).filter(Boolean);
+  const titleName = (id) => { const f = ms.list.find((x) => x.id === id); return f ? f.title : (EXTRA_TITLES[id] || ''); };
+  const titles = ms.titles.map(titleName).filter(Boolean);
   const items = ms.list.map((m) => `<li class="ms ${m.done ? 'done' : (m.failed ? 'failed' : '')}" data-ms="${enc(m.id)}">` +
     `<span class="msi">${m.done ? '✅' : (m.failed ? '💥' : '⬜')}</span>` +
     `<span class="msn"><b>${enc(m.emoji)} ${enc(m.name)}</b><small>${enc(m.desc)}${m.failed ? ' · 폐기 발생!' : ''}</small></span>` +
     `<span class="msp">${m.progress}/${m.goal}</span>` +
     `${m.done ? `<span class="mst">🏅 ${enc(m.title)}</span>` : ''}</li>`).join('');
+  const fran = ms.titles.includes(FRANCHISE_ID) ? `<span class="msf">🏢 2호점 오픈 달성 — ${enc(FRANCHISE_TITLE)}</span>` : '';
   box.innerHTML = `<div class="mshead"><span>🏅 장사 미션</span><b>${ms.doneCount}/${ms.total} 달성${ms.doneCount === ms.total ? ' · 🏆 올 클리어!' : ''}</b></div>` +
+    (fran ? `<div class="msfran">${fran}</div>` : '') +
     `<div class="mstitles">${titles.length ? '내 칭호: ' + titles.map(enc).join(' · ') : '아직 칭호가 없어요 — 미션을 달성해 칭호를 모아 보세요!'}</div>` +
     `<ul>${items}</ul>`;
   box.hidden = false;
 }
 
-// 6차: 일일 정산서 트럭 업그레이드 상점 렌더 (v10: 고구마 호떡 메뉴 해금 포함 5종 → v11: 알바 고용 레벨제 포함 6칸)
+// 6차: 일일 정산서 트럭 업그레이드 상점 렌더 (v10: 고구마 → v29: 13종 — 트럭 3D 3종 · 프리미엄 신메뉴 2종 · 더블 누르개/자동 기름 · 매니저 승급 · 장비 Lv.1~3)
 export function renderSimShop() {
   if (!el.simShopList) return;
   const bank = S.sim.bank || 0;
@@ -184,29 +212,41 @@ export function renderSimShop() {
   el.simShopList.innerHTML = UPGRADE_ORDER.map((id) => {
     const u = UPGRADES[id];
     if (id === 'staff') {
-      // v11: 알바생 레벨제 — 0 고용(3,500원) → 1 → 2 승급(5,500원)
+      // v11: 알바생 레벨제 — 0 고용(3,500원) → 1 → 2 승급(5,500원) → v29: 3 매니저 승급(9,000원)
       const lv = Math.max(0, Math.min(STAFF.maxLevel, Math.round(Number(S.sim.staff) || 0)));
       const next = staffNext(lv);
       const cur = staffInfo(lv);
       const maxed = !next;
       const can = !maxed && bank >= next.cost;
-      const name = maxed ? '⚡ 숙련 알바 (최고 단계)' : next.title;
-      const desc = maxed ? '1.6초마다 빠른 포장·서빙 + 자동 인사 · 하루 일당 ' + fmtWon(staffWage(lv)) + '원' : next.desc;
-      const label = maxed ? '최고 단계' : (lv === 0 ? fmtWon(next.cost) + '원 고용' : fmtWon(next.cost) + '원 승급');
+      const name = maxed ? (cur.emoji + ' ' + cur.name + ' (매니저 · 최고 단계)') : next.title;
+      const desc = maxed ? (cur.desc || cur.short) : next.desc;
+      const label = maxed ? '최고 단계' : (fmtWon(next.cost) + (lv === 0 ? '원 고용' : '원 승급'));
       const badge = lv > 0 ? `<span class="slv">Lv.${lv} ${enc(cur.name)}</span>` : '';
-      return `<li class="${maxed ? 'owned' : (lv > 0 ? 'owned partial' : '')}" data-upg="staff" data-level="${lv}"><span class="ue">${next ? next.emoji : cur.emoji}</span>` +
+      const cls = maxed ? 'owned' : (lv > 0 ? 'owned partial' : '');
+      return `<li class="${cls}" data-upg="staff" data-level="${lv}"><span class="ue">${next ? next.emoji : cur.emoji}</span>` +
         `<span class="ut"><b>${enc(name)}${badge ? ' ' + badge : ''}</b><small>${enc(desc)}</small></span>` +
         `<button class="ubuy" type="button" data-upg="staff" data-level="${lv}" ${maxed || !can ? 'disabled' : ''}>${label}</button></li>`;
     }
-    const owned = !!S.sim.upg[id];
-    const can = !owned && bank >= u.cost;
-    return `<li class="${owned ? 'owned' : ''}" data-upg="${id}"><span class="ue">${u.emoji}</span>` +
-      `<span class="ut"><b>${enc(u.name)}</b><small>${enc(u.desc)}</small></span>` +
-      `<button class="ubuy" type="button" data-upg="${id}" ${owned || !can ? 'disabled' : ''}>${owned ? '보유 중' : fmtWon(u.cost) + '원 구매'}</button></li>`;
+    const lv = upgLv(S.sim.upg, id);
+    const max = u.maxLevel || 1;
+    const next = upgNext(id, lv);
+    const cur = upgLevelInfo(id, lv);
+    const maxed = !next;
+    const can = !maxed && bank >= next.cost;
+    const multi = max > 1;
+    const name = maxed ? (cur ? cur.name || u.name : u.name) : (next.name || u.name);
+    const desc = maxed ? (cur ? cur.desc || u.desc : u.desc) : (next.desc || u.desc);
+    const label = maxed ? (multi ? '최고 단계' : '보유 중') : (fmtWon(next.cost) + (lv === 0 ? '원 구매' : '원 강화'));
+    const badge = lv > 0 ? `<span class="slv">Lv.${lv}${multi ? '/' + max : ''}</span>` : '';
+    const extraCls = (id === 'choco' || id === 'icecream') ? ' premium' : ((id === 'stove' || id === 'neon' || id === 'stand' || id === 'double' || id === 'autooil') ? ' late' : '');
+    const cls = (maxed ? 'owned' : (lv > 0 ? 'owned partial' : '')) + extraCls;
+    return `<li class="${cls}" data-upg="${id}" data-level="${lv}"><span class="ue">${u.emoji}</span>` +
+      `<span class="ut"><b>${enc(name)}${badge ? ' ' + badge : ''}</b><small>${enc(desc)}</small></span>` +
+      `<button class="ubuy" type="button" data-upg="${id}" data-level="${lv}" ${maxed || !can ? 'disabled' : ''}>${label}</button></li>`;
   }).join('');
 }
 
-export function hideOver() { el.pOver.hidden = true; }
+export function hideOver() { el.pOver.hidden = true; if (el.franchiseBanner) el.franchiseBanner.hidden = true; }
 
 export function againFromOver() {
   el.pOver.hidden = true;
@@ -227,6 +267,7 @@ export function againFromOver() {
 }
 export function toMenuFromOver() {
   el.pOver.hidden = true;
+  if (el.franchiseBanner) el.franchiseBanner.hidden = true;
   if (S.mode === 'multi') { D.toast('로비로 돌아왔어요', 'info'); D.leaveToLobby(); return; }
   S.phase = 'idle'; S.running = false;
   SFX.stopSizzle();

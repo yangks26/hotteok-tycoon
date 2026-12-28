@@ -10,6 +10,8 @@ import {
   SPECIAL, SPECIAL_ORDER, simDailyGoal,
   // v28: 멀티 개편 — 대결 모드 3종 · 게임 시간 · 견제 쿨타임/피격 보호
   MULTI_RULES, MULTI_RULE_ORDER, MULTI_DURATIONS, RACE_TARGET, COOP_TARGET_PER, SURVIVAL_HEARTS,
+  // v29: 6종 메뉴 · 장비 다단계 쟁반 칸 수
+  ALL_MENU, NEW_MENU as NEW_MENUS, TRAY_CAP_BY_LV, upgLv,
 } from '../config.js';
 import { S, el, ui, net, loadCfg, saveCfg, saveName, saveBest } from '../state.js';
 import * as engine from '../game/engine.js';
@@ -61,7 +63,7 @@ export function initUI() {
     'custs', 'stage', 'stove', 'fxcv', 'comboTag', 'feverBanner', 'fireTag', 'toastBar', 'toastBox', 'tgauge', 'tensionLabel', 'tensionFill',
     'atkbtns', 'trayHead', 'trayCount', 'trayslots', 'btnQuit', 'keyHint', 'verChip', 'btnSfx', 'btnBgm', 'btnHelp',
     'btnSim', 'simChip', 'netLine', 'myNet', 'netSub', 'alley', 'alleyCv', 'rivalChip', 'rivalNet', 'extBtn', 'gust', 'pest',
-    'simShop', 'simBank', 'simShopList', 'alleyN', 'ovcv', 'fxcvs', 'tubRow', 'eventBanner',
+    'simShop', 'simBank', 'simShopList', 'alleyN', 'ovcv', 'fxcvs', 'tubRow', 'eventBanner', 'franchiseBanner',
     'installBar', 'btnInstall', 'installHint', 'pInstall', 'installCard', 'installTitle', 'installLead', 'installSteps', 'installNote', 'btnInstallClose', 'btnInstallOk',
     'pwaShareLine', 'shareBar', 'btnShare', 'shareHint', 'btnOri', 'oriPop', 'oriAuto', 'oriPortrait', 'oriLandscape',
     'oilQuick', 'topRow', 'extraFill', 'cookBar', 'btnGreet', 'greetCount'];
@@ -160,9 +162,9 @@ export function initUI() {
     SFX.ensureAudio();
     engine.tapCustomer(slot);
   });
-  // 보온 쟁반 10칸 (기본 8칸 + 업그레이드 2칸은 잠금)
+  // 보온 쟁반 10칸 (기본 8칸 + 업그레이드 2칸은 잠금) — v29: 쟁반 Lv.2→11칸 · Lv.3→12칸은 syncTraySlots 가 다시 만든다
   el.trayslots.innerHTML = '';
-  for (let i = 0; i < TRAY_CAP_UPG; i++) {
+  for (let i = 0; i < 10; i++) {
     const d = document.createElement('div'); d.className = 'trayslot' + (i >= TRAY_CAP ? ' locked' : ''); d.dataset.slot = String(i); d.id = 'trayslot' + i;
     el.trayslots.appendChild(d);
   }
@@ -537,7 +539,7 @@ export function initUI() {
     const b = e.target.closest ? e.target.closest('.ubuy') : null;
     if (!b || b.disabled) return;
     SFX.ensureAudio();
-    if (engine.buyUpgrade(b.dataset.upg)) { OverUi.renderSimShop(); if (S.result) S.result.settle = S.result.settle || {}; }
+    if (engine.buyUpgrade(b.dataset.upg)) { OverUi.renderSimShop(); if (OverUi.refreshFranchise) OverUi.refreshFranchise(); if (S.result) S.result.settle = S.result.settle || {}; }
   });
 
   // v28: 방 만들기 — 대결 방식 설명 · 레이스는 시간 제한 없음(게임 시간 비활성)
@@ -790,23 +792,45 @@ function beginMultiGame() {
   engine.startCountdown();
 }
 // v10: 신메뉴(고구마 호떡) 해금 시 하단 재료통에 5번째 버튼 추가 / 미해금이면 제거
+// v29: 초코 바나나·아이스크림까지 6종 메뉴 — 해금된 메뉴만 버튼이 생기고, 5종= five / 6종= six 클래스
 function syncMenuButtons() {
   if (!el.tubRow) return;
-  const unlocked = !!(S.mode === 'sim' && S.upg && S.upg.sweet);
-  let btn = el.tubRow.querySelector('.tubbtn[data-tub="sweet"]');
-  if (unlocked && !btn) {
-    const ing = ING.sweet;
-    btn = document.createElement('button');
-    btn.className = 'tubbtn menu-new'; btn.type = 'button'; btn.dataset.tub = 'sweet';
-    btn.setAttribute('aria-label', ing.name + ' 호떡 빚기');
-    btn.innerHTML = `<span class="te">${ing.emoji}</span><span class="tt2"><b>${ing.name}</b><small>${fmtWon(ing.price)}원</small></span>`;
-    el.tubRow.appendChild(btn);
-    if (el.bindTubBtn) el.bindTubBtn(btn);
-  } else if (!unlocked && btn) {
-    btn.remove();
+  const unlocked = (S.mode === 'sim' && S.upg) ? NEW_MENUS.filter((id) => !!S.upg[id]) : [];
+  for (const id of NEW_MENUS) {
+    const ing = ING[id];
+    let btn = el.tubRow.querySelector('.tubbtn[data-tub="' + id + '"]');
+    const on = unlocked.includes(id);
+    if (on && !btn) {
+      btn = document.createElement('button');
+      btn.className = 'tubbtn menu-new' + (id === 'choco' || id === 'icecream' ? ' menu-premium' : ''); btn.type = 'button'; btn.dataset.tub = id;
+      btn.setAttribute('aria-label', ing.name + ' 호떡 빚기');
+      btn.innerHTML = `<span class="te">${ing.emoji}</span><span class="tt2"><b>${ing.short || ing.name}</b><small>${fmtWon(ing.price)}원</small></span>`;
+      el.tubRow.appendChild(btn);
+      if (el.bindTubBtn) el.bindTubBtn(btn);
+    } else if (!on && btn) {
+      btn.remove();
+    }
   }
-  el.tubRow.classList.toggle('five', unlocked);
-  el.tubRow.dataset.menu = unlocked ? '4' : '3';
+  const total = 4 + unlocked.length;   // 반죽 버튼 1 + 기본 3맛 + 해금된 신메뉴 (4~7)
+  el.tubRow.classList.toggle('five', total === 5);
+  el.tubRow.classList.toggle('six', total === 6);
+  el.tubRow.classList.toggle('seven', total >= 7);
+  el.tubRow.dataset.menu = String(total - 1);   // 해금된 메뉴 수 (3~6)
+}
+// v29: 장비 다단계(보온 쟁반 Lv.0~3) — 칸 수 8/10/11/12 에 맞춰 #trayslots 를 다시 만든다
+function syncTraySlots() {
+  if (!el.trayslots) return;
+  const lv = (S.mode === 'sim' && S.upg) ? upgLv(S.upg, 'tray') : 0;
+  const total = [10, 10, 11, 12][Math.max(0, Math.min(3, lv))];   // Lv.0/1 → 10칸(8칸 사용 + 예고 잠금 2칸) · Lv.2 → 11칸 · Lv.3 → 12칸
+  if (el.trayslots.children.length === total) return;
+  el.trayslots.innerHTML = '';
+  for (let i = 0; i < total; i++) {
+    const d = document.createElement('div'); d.className = 'trayslot' + (i >= (S.trayCap || TRAY_CAP) ? ' locked' : ''); d.dataset.slot = String(i); d.id = 'trayslot' + i;
+    el.trayslots.appendChild(d);
+  }
+  el.trayslots.classList.toggle('cap12', total >= 12);
+  el.trayslots.classList.toggle('cap11', total === 11);
+  lastTrayKey = '';
 }
 function prepareGameDom() {
   lastCustKey = ['', '', '']; lastTrayKey = ''; lastOppKey = '';
@@ -817,6 +841,7 @@ function prepareGameDom() {
   if (el.toastBar) { el.toastBar.dataset.kind = 'info'; el.toastBar.classList.remove('pop'); }
   el.pCount.hidden = true;
   syncMenuButtons();
+  syncTraySlots();
   if (el.eventBanner) el.eventBanner.hidden = true;
   R.resize();
   updateHud(S.now || performance.now(), true);
@@ -1035,12 +1060,13 @@ export function updateHud(now, force) {
     if (c.shakeT && now - c.shakeT < 240) btn.classList.add('shake'); else btn.classList.remove('shake');
   }
 
-  // 보온 쟁반 (기본 8칸 + 업그레이드 10칸)
+  // 보온 쟁반 (기본 8칸 + 업그레이드 다단계 10/11/12칸)
   const armedTop = S.topping && SPECIAL[S.topping] ? SPECIAL[S.topping] : null;
   const trayKey = (S.trayCap || TRAY_CAP) + '|' + (S.topping || '') + '|' + S.tray.map((c) => c.ing + (c.perfect ? '*' : '') + (c.crispy ? '!' : '') + (c.cold ? 'c' : '') + ':' + c.fid).join(',');
+  const trayN = el.trayslots ? el.trayslots.children.length : TRAY_CAP_UPG;
   if (trayKey !== lastTrayKey || force) {
     lastTrayKey = trayKey;
-    for (let i = 0; i < TRAY_CAP_UPG; i++) {
+    for (let i = 0; i < trayN; i++) {
       const slot = document.getElementById('trayslot' + i);
       if (!slot) continue;
       if (i >= (S.trayCap || TRAY_CAP)) { slot.className = 'trayslot locked'; slot.innerHTML = ''; slot.dataset.crispy = ''; continue; }
@@ -1056,7 +1082,7 @@ export function updateHud(now, force) {
   }
   // v24: 보온 쟁반 칸 ↔ 손님 원터치 매칭 — 주문이 맞는 칸에 초록/황금 하이라이트
   // v27: armed 토핑 — 지금 서빙하면 이 호떡에 토핑이 뿌려진다(armed · 토핑 요청 손님과 매칭되면 armed-match)
-  for (let i = 0; i < TRAY_CAP_UPG; i++) {
+  for (let i = 0; i < trayN; i++) {
     const slot = document.getElementById('trayslot' + i);
     if (!slot) continue;
     const c = S.tray[i];

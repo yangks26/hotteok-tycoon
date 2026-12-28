@@ -36,6 +36,10 @@ import {
   VIP_SPAWN_CHANCE, VIP_REACT, VIP_REACT as VIP_LINE, SPECIAL, SPECIAL_ORDER, SPECIAL_RATE, SPECIAL_TIP,
   // ===== v25: 도마 직접 빚기 3단계 · ✨ 속 듬뿍 · 포장 =====
   BOARD_STEP_MS, EXTRA_FILL_PRICE, EXTRA_FILL_OVER, EXTRA_FILL_OVER_SHIFT, pressOverZoneOf, PACK_FX_MS,
+  // ===== v29: 후반 업그레이드 5종 · 6종 호떡 · 2호점 =====
+  ALL_MENU, upgLv, upgNext, upgLevelInfo, upgAllMaxed, upgMaxLevel, MAX_ITEMS_BY_LV, TRAY_CAP_BY_LV,
+  STOVE_PATIENCE_MUL, NEON_TIP_MUL, STAND_INTERVAL_MS, STAND_INCOME, DOUBLE_PRESS_RADIUS, AUTO_OIL_AT,
+  GOLD_COAT_OVER_BONUS, GOLD_COAT_PERFECT_MUL, FRANCHISE_BANK, FRANCHISE_ID, FRANCHISE_TITLE, EXTRA_TITLES, unlockedNewMenus,
 } from '../config.js';
 import { S, ui, net, saveSim, saveTitles } from '../state.js';
 import * as SFX from '../audio/sfx.js';
@@ -89,10 +93,12 @@ export function newStats() {
            fires: 0, firesOut: 0, pestsCaught: 0, pestsStolen: 0, gustsClosed: 0, gustsMissed: 0, greets: 0, samples: 0, coldServed: 0,
            staffServed: 0, staffGreets: 0, pressPerfect: 0, golden: 0, attacksBlocked: 0,
            // v24: 맛별 판매 개수/매출(효자 메뉴) · VIP · 특제 토핑
-           byIng: { honey: { sold: 0, revenue: 0 }, seed: { sold: 0, revenue: 0 }, cheese: { sold: 0, revenue: 0 }, sweet: { sold: 0, revenue: 0 } },
+           byIng: { honey: { sold: 0, revenue: 0 }, seed: { sold: 0, revenue: 0 }, cheese: { sold: 0, revenue: 0 }, sweet: { sold: 0, revenue: 0 }, choco: { sold: 0, revenue: 0 }, icecream: { sold: 0, revenue: 0 } },
            vipServed: 0, vipSpawned: 0, specialMatched: 0, topped: 0,
            // v25: 도마 빚기 3단계 · ✨ 속 듬뿍 · 종이컵 포장
-           boardShape: 0, extraFill: 0, extraServed: 0, packs: 0 };
+           boardShape: 0, extraFill: 0, extraServed: 0, packs: 0,
+           // v29: 후반 업그레이드 — 어묵 매대 부수입 · 더블 누르개 · 자동 기름 · 매니저 도마 준비 · 2호점
+           standIncome: 0, doublePress: 0, autoOil: 0, managerPrep: 0, franchise: 0 };
 }
 
 export function say(text, kind) {
@@ -111,10 +117,15 @@ function randCustType() {
   for (const [t, w] of W) { r -= w; if (r < 0) return t; }
   return 'normal';
 }
-// v10: 신메뉴(고구마 호떡)가 해금되면 손님 주문에도 섞인다 (시뮬레이터 업그레이드)
+// v10: 신메뉴(고구마 호떡)가 해금되면 손님 주문에도 섞인다 (시뮬레이터 업그레이드) — v29: 초코 바나나·아이스크림까지 6종 확장
 function menuWeights() {
-  if (S.mode === 'sim' && S.upg && S.upg.sweet) {
-    return [['honey', 27], ['seed', 25], ['cheese', 25], ['sweet', 23]];
+  if (S.mode === 'sim' && S.upg) {
+    const menus = unlockedNewMenus(S.upg);
+    const has = (id) => menus.includes(id);
+    if (has('choco') && has('icecream')) return [['honey', 20], ['seed', 19], ['cheese', 20], ['sweet', 15], ['choco', 13], ['icecream', 13]];
+    if (has('choco')) return [['honey', 23], ['seed', 22], ['cheese', 22], ['sweet', 18], ['choco', 15]];
+    if (has('icecream')) return [['honey', 23], ['seed', 22], ['cheese', 22], ['sweet', 18], ['icecream', 15]];
+    if (has('sweet')) return [['honey', 27], ['seed', 25], ['cheese', 25], ['sweet', 23]];
   }
   return [['honey', 34], ['seed', 32], ['cheese', 34]];
 }
@@ -139,11 +150,13 @@ export function makeCustomer(type, ing, now, pref, special) {
   const cu = CUST[type] || CUST.normal;
   const qty = cu.qty || 1;
   const extra = special === undefined ? randSpecial(type) : (special && SPECIAL[special] ? special : null);
+  // v29: 🔥 손님 난로 업그레이드 — 손님 대기시간 +20%
+  const patience = Math.round(cu.patience * (S.patienceMul || 1));
   return {
     id: ++S.custSeq, type, ing: ing || randIng(), need: qty, qty,
     pref: pref === undefined ? randPref(type) : (pref || null),
     extra,   // v24: 특제 토핑 요청 ('cinnamon' | 'extraHoney' | null)
-    patience: cu.patience, bornAt: now, until: now + cu.patience, shakeT: 0,
+    patience, bornAt: now, until: now + patience, shakeT: 0,
   };
 }
 // v24: 일부 손님에게 붙는 특제 토핑 요청 (시나몬 톡톡 · 꿀 한 스푼 더) — 기본 취향(pref)과 별개
@@ -187,10 +200,16 @@ export function currentScore() { return (S.mode === 'ai' || S.mode === 'multi') 
 // 6차: 업그레이드 적용 (혼자 장사 시뮬에서 구매한 업그레이드)
 function applyUpgrades() {
   const u = S.upg || {};
-  S.maxItems = u.plate ? MAX_ITEMS_UPG : MAX_ITEMS;
-  S.trayCap = u.tray ? TRAY_CAP_UPG : TRAY_CAP;
+  const pl = upgLv(u, 'plate'), tr = upgLv(u, 'tray'), pr = upgLv(u, 'press');
+  S.maxItems = MAX_ITEMS_BY_LV[Math.max(0, Math.min(3, pl))] || MAX_ITEMS;
+  S.trayCap = TRAY_CAP_BY_LV[Math.max(0, Math.min(3, tr))] || TRAY_CAP;
   S.oilSave = u.oil ? OIL_SAVE_UPG : 1;
   S.oilBonusMs = u.oil ? OIL_BONUS_MS_UPG : OIL_BONUS_MS;
+  // v29: 후반 업그레이드 — 난로(대기시간) · 황금 네온(팁) · 골드 코팅 누르개(압착 보너스)
+  S.patienceMul = u.stove ? STOVE_PATIENCE_MUL : 1;
+  S.tipMul = u.neon ? NEON_TIP_MUL : 1;
+  S.goldCoat = pr;
+  S.plateLv = pl; S.trayLv = tr;
 }
 
 // ---------- 게임 초기화 ----------
@@ -219,7 +238,8 @@ export function resetGame(mode, opts) {
   S.hearts = mode === 'multi' && S.multiRule === 'survival' ? SURVIVAL_HEARTS : 0;
   S.heartsMax = S.hearts; S.heartLog = []; S.dead = false;
   S.attackCooldownUntil = 0; S.attackShieldUntil = 0;
-  S.upg = mode === 'sim' ? Object.assign({ plate: false, press: false, oil: false, tray: false, sweet: false }, S.sim.upg) : { plate: false, press: false, oil: false, tray: false, sweet: false };
+  const UPG0 = () => ({ plate: false, press: false, oil: false, tray: false, sweet: false, choco: false, icecream: false, stove: false, neon: false, stand: false, double: false, autooil: false });
+  S.upg = mode === 'sim' ? Object.assign(UPG0(), S.sim.upg) : UPG0();
   applyUpgrades();
   S.simEvent = mode === 'sim' ? simEventOfDay(S.sim.day || 1) : null;
   S.trayTapLog = []; S.perfectStreak = 0; S.regularLog = [];
@@ -243,6 +263,9 @@ export function resetGame(mode, opts) {
   S.fill = 'honey';
   S.bench = { dough: true, refillAt: 0, task: null, queue: [], nextTaskId: 0, shape: newBoardShape() };
   S.craftLog = []; S.pressLog = []; S.serveFxLog = []; S.heldKeys = {};
+  // v29: 후반 업그레이드 상태 초기화
+  S.standNextAt = 0; S.standLog = []; S.doubleLog = []; S.autoOilLog = []; S.managerLog = [];
+  S.doublePress = null; S.franchiseNew = false;
   S.boardLog = []; S.packLog = []; S.pressSizzle = 0; S.extraFillLog = [];  S.oil = OIL_START; S.oilMax = OIL_MAX; S.oilBonusUntil = 0; S.oilLastPourAt = -99999; S.oilWarned = false;
   S.oilWave = { t0: -99999, x: 0, y: 0 }; S.oilLog = []; S.flipLog = []; S.burnLog = [];
   S.pressOil = PRESS_OIL_MAX; S.pressOilAt = 0; S.reactLog = [];
@@ -339,6 +362,8 @@ export function update(dt, now) {
   updateBench(now);
   updateCustomers(now);
   updateStaff(now);       // v11: 알바생 자동 포장·서빙(시뮬레이터 · 고용 시)
+  updateAutoOil(now);     // v29: 🤖 자동 기름 공급기 — 기름 25% 이하 자동 보충
+  updateStand(now);       // v29: 🍢 어묵·음료 매대 — 주기적 자동 부수입
   updateFever(now);
   updateHazards(dt, now);
   syncNet();
@@ -653,6 +678,51 @@ function updateItems(dt, now) {
 // 3차: 기름병으로 트럭 통철판에 기름 붓기 (탭/드래그/키 O)
 // 5차(리얼리티): 기름을 부으면 철판 기름 + 누르개 기름 코팅(S.pressOil)도 새로 젖는다.
 //   철판이 이미 가득해도 누르개 코팅이 말랐으면 닦아 젖게 해 준다.
+// ===== v29: 🤖 자동 기름 공급기 — 기름이 25% 이하가 되면 자동으로 보충 =====
+export function autoOilPour(now) {
+  const was = S.oil;
+  S.oil = Math.min(OIL_MAX, S.oil + OIL_POUR);
+  S.pressOil = PRESS_OIL_MAX; S.pressOilAt = now;
+  if (S.oil >= OIL_LOW) { S.oilWarned = false; S.oilLowMs = 0; }
+  const bonusMs = S.oilBonusMs || OIL_BONUS_MS;
+  S.oilBonusUntil = now + bonusMs;
+  S.stats.oilPours++; S.stats.autoOil = (S.stats.autoOil || 0) + 1;
+  S.ledger.oilCost += OIL_COST;
+  syncNet(); syncScore();
+  S.oilLog.push({ t: Math.round(now), before: Math.round(was), after: Math.round(S.oil), bonusUntil: Math.round(S.oilBonusUntil), auto: true });
+  if (S.oilLog.length > 60) S.oilLog.shift();
+  S.autoOilLog.push({ before: Math.round(was), after: Math.round(S.oil), cost: OIL_COST, t: Math.round(now) });
+  if (S.autoOilLog.length > 60) S.autoOilLog.shift();
+  S.oilWave = { t0: now, x: 0, y: 0 };
+  SFX.sfxOilPour();
+  say(`🤖 자동 기름 공급기 가동! 기름 ${Math.round(was)}% → ${Math.round(S.oil)}% (원가 -${fmtWon(OIL_COST)}원 · ${bonusMs / 1000}초 바삭 보너스)`, 'ok');
+  if (ui.onAutoOil) ui.onAutoOil();
+  return true;
+}
+function updateAutoOil(now) {
+  if (S.phase !== 'play' || !(S.upg && S.upg.autooil)) return;
+  if (S.oil > AUTO_OIL_AT) return;
+  if (now - (S.oilLastPourAt || -99999) < OIL_POUR_CD_MS) return;
+  S.oilLastPourAt = now;
+  autoOilPour(now);
+}
+// ===== v29: 🍢 어묵·음료 매대 — 일정 주기 자동 부수입 =====
+function updateStand(now) {
+  if (S.phase !== 'play' || !(S.upg && S.upg.stand)) return;
+  if (!S.standNextAt) { S.standNextAt = now + STAND_INTERVAL_MS; return; }
+  if (now < S.standNextAt) return;
+  S.standNextAt = now + STAND_INTERVAL_MS;
+  const amt = STAND_INCOME;
+  S.ledger.gross += amt;
+  addMoney(amt);
+  syncNet(); syncScore();
+  S.stats.standIncome = (S.stats.standIncome || 0) + amt;
+  S.standLog.push({ amount: amt, t: Math.round(now) });
+  if (S.standLog.length > 60) S.standLog.shift();
+  SFX.sfxCoin && SFX.sfxCoin();
+  say(`🍢 어묵·음료 매대 자동 판매! +${fmtWon(amt)}원 (부수입)`, 'money');
+}
+
 export function pourOil() {
   if (S.phase !== 'play') return false;
   const now = S.now;
@@ -967,6 +1037,19 @@ export function tapPlate(nx, ny) {
 
 function updateBench(now) {
   const b = S.bench;
+  // v29: 👔 매니저 승급 — 도마가 비어 있으면 자동으로 생반죽을 미리 올려 펴 둔다
+  const stLv = (S.mode === 'sim' && S.staff) ? (S.staff.level || 0) : 0;
+  if (stLv >= STAFF.maxLevel && S.phase === 'play' && !b.dough && !b.task) {
+    b.dough = true; b.refillAt = 0;
+    const ing = S.fill || 'honey';
+    b.shape = { step: 1, ing, extra: false, t0: now, changeT: now, extraAt: 0, lastFoldTapAt: 0, auto: true };
+    S.stats.managerPrep = (S.stats.managerPrep || 0) + 1;
+    S.managerLog = S.managerLog || [];
+    S.managerLog.push({ ing, t: Math.round(now) });
+    if (S.managerLog.length > 60) S.managerLog.shift();
+    SFX.sfxDoughRefill();
+    if (ui.benchXY) { const p = ui.benchXY('board'); if (p) FX.spawnText(p.x, p.y - 16, '👔 매니저 반죽 준비!', '#ffe8b8', 12); }
+  }
   // 생반죽 자동 보충
   if (!b.dough && b.refillAt && now >= b.refillAt) {
     b.dough = true; b.refillAt = 0;
@@ -1032,6 +1115,31 @@ export function pressDown(id) {
   it.pressOver = false; it.pressWarned = false; it.pressHoldMs = resumeQ * PRESS_FULL_MS;
   it.pressIdleAt = 0;
   S.stats.pressed++;
+  // v29: 🔧 더블 누르개 — 근처(반경 DOUBLE_PRESS_RADIUS)의 압착 대기 호떡 1개를 함께 압착한다
+  if (S.upg && S.upg.double) {
+    const g = geom();
+    let pair = null, best = Infinity;
+    for (const o of S.items) {
+      if (o.id === it.id) continue;
+      if (o.stage !== 'press' || o.pressing) continue;
+      if (o.frozenUntil > now || o.smokeUntil > now) continue;
+      const d = Math.hypot((o.x - it.x) * g.ar, o.y - it.y);
+      if (d <= DOUBLE_PRESS_RADIUS && d < best) { best = d; pair = o; }
+    }
+    if (pair) {
+      const rq = clamp(pair.pressQ || 0, 0, PRESS_ZONE_GOOD * 0.999);
+      pair.pressing = true; pair.pressT0 = now - rq * PRESS_FULL_MS; pair.steamAt = 0;
+      if (rq <= 0) pair.pressQ = 0;
+      pair.pressOver = false; pair.pressWarned = false; pair.pressHoldMs = rq * PRESS_FULL_MS;
+      pair.pressIdleAt = 0; pair.doublePair = it.id; pair.doublePairOf = it.id; pair.wasDouble = true;
+      it.doublePair = pair.id; it.wasDouble = true;
+      S.stats.doublePress = (S.stats.doublePress || 0) + 1;
+      S.doubleLog = S.doubleLog || [];
+      S.doubleLog.push({ a: it.id, b: pair.id, dist: +best.toFixed(3), t: Math.round(now) });
+      if (S.doubleLog.length > 60) S.doubleLog.shift();
+      say('🔧 더블 누르개! 근처 호떡 2개를 한 번에 압착해요', 'info');
+    }
+  }
   SFX.sfxPressHold(id, PRESS_OVER_MS);
   S.craftLog.push({ type: 'press_start', item: id, t: Math.round(now) });
   if (S.craftLog.length > 400) S.craftLog.shift();
@@ -1041,7 +1149,12 @@ export function pressDown(id) {
 export function cancelPress(id) {
   const it = itemById(id);
   if (!it || it.stage !== 'press' || !it.pressing) return false;
+  const pairId = it.doublePair; it.doublePair = null;
   it.pressing = false; it.pressQ = 0; it.pressT0 = 0; it.pressIdleAt = S.now; it.pressOver = false;
+  if (pairId != null) {
+    const pi = itemById(pairId);
+    if (pi && pi.pressing && pi.stage === 'press') { pi.doublePair = null; pi.pressing = false; pi.pressQ = 0; pi.pressT0 = 0; pi.pressIdleAt = S.now; pi.pressOver = false; }
+  }
   return true;
 }
 
@@ -1049,6 +1162,11 @@ export function pressUp(id) {
   const it = itemById(id);
   if (!it || it.stage !== 'press' || !it.pressing) return false;
   return finishPress(it, S.now, false);
+}
+function finishDoublePair(it, pairId, now, auto) {
+  if (pairId == null) return;
+  const pi = itemById(pairId);
+  if (pi && pi.pressing && pi.stage === 'press') { pi.doublePair = null; finishPress(pi, now, auto); }
 }
 
 // 5차(리얼리티): 누르개 압착 판정
@@ -1059,6 +1177,7 @@ export function pressUp(id) {
 //   - 기름이 충분하거나 방금 부은 직후(oilBonusUntil > now) → 매끄럽게 싹 떨어짐(glossy)
 export function finishPress(it, now, auto) {
   if (!it || it.stage !== 'press' || !it.pressing) return false;
+  const pairId = it.doublePair; it.doublePair = null;
   const held = Math.max(0, now - it.pressT0);
   it.pressing = false;
   it.pressOver = false;
@@ -1069,13 +1188,15 @@ export function finishPress(it, now, auto) {
   //   · 55~85%에서 떼면 '완벽 압착'(perfect) — 👌 딱 좋게 눌림!  (v25: ✨ 속 듬뿍 호떡은 55~78% — 과압 구간이 더 민감)
   //   · 85% 초과~100% 미만에서 떼면 '과압'(over, ×0.95) · 100% 도달 시 '속 터짐'(burst, ×0.8)
   //   · 55% 미만에서 떼면 '덜 눌림' → 압착을 마치지 않고 같은 단계에서 이어서 다시 누르기 가능
-  const overZone = pressOverZoneOf(it);
+  //   v29: 황금 코팅 누르개(Lv.2) — 과압 구간이 +5%p 넓어진다(완벽 압착이 쉬워진다)
+  let overZone = pressOverZoneOf(it);
+  if ((S.goldCoat || 0) >= 2) overZone = Math.min(PRESS_ZONE_OVER + 0.09, overZone + GOLD_COAT_OVER_BONUS);
   const burst = !auto && held >= PRESS_OVER_MS;
   const over = !auto && !burst && q > overZone;
   const perfect = !!auto || (!burst && !over && q >= PRESS_ZONE_GOOD);
   const under = !auto && !burst && !over && !perfect;
   if (under) {
-    it.pressDone = null; it.perfPress = false;
+    it.pressDone = null; it.perfPress = false; it.goldCoat = false;
     it.pressIdleAt = now;
     it.pressHoldMs = held;
     S.pressLog.push({ item: it.id, quality: 'under', heldMs: Math.round(held), q: +q.toFixed(2), at: Math.round(now) });
@@ -1086,11 +1207,14 @@ export function finishPress(it, now, auto) {
       if (p) FX.spawnText(p.x, p.y - 16, '🤏 덜 눌림! 더 눌러요', '#ffd6a0', 13);
     }
     say('🤏 아직 덜 눌렸어요 (' + Math.round(q * 100) + '%) — 황금 구간 ' + Math.round(PRESS_ZONE_GOOD * 100) + '~' + Math.round(overZone * 100) + '%에서 떼면 👌 딱 좋아요', 'warn');
+    finishDoublePair(it, pairId, now, auto);
     return true;
   }
   const quality = burst ? 'burst' : (perfect ? 'perfect' : (over ? 'over' : 'light'));
   it.pressDone = quality;
   it.perfPress = quality === 'perfect';
+  // v29: 골드 코팅 누르개(Lv.3) — 완벽 압착 호떡에 '황금 코팅' 표식(단가 +10%)
+  it.goldCoat = quality === 'perfect' && (S.goldCoat || 0) >= 3;
   it.burst = burst; it.burstAt = burst ? now : 0; it.leakAt = 0;
   // 누르개 기름 코팅·달라붙음 판정 (과압 터짐이 아닐 때만)
   const lowOil = S.oil < OIL_LOW;
@@ -1113,7 +1237,7 @@ export function finishPress(it, now, auto) {
   it.cook = 0; it.readyChimed = false; it.warnNext = 0; it.flashT = now; it.pressAnimT = now;
   it.pressIdleAt = 0;
   const h = heatOf(it); it.zone = h.zone; it.heat = h.mul;
-  S.pressLog.push({ item: it.id, quality: it.pressDone, heldMs: Math.round(held), burst, over, stuck: stick, glossy, extra: !!it.extra, overZone: +overZone.toFixed(2), oilRich: S.oil >= OIL_WARN || bonus, sizzle: it.sizzleN || 0, at: Math.round(now) });
+  S.pressLog.push({ item: it.id, quality: it.pressDone, heldMs: Math.round(held), burst, over, stuck: stick, glossy, extra: !!it.extra, overZone: +overZone.toFixed(2), oilRich: S.oil >= OIL_WARN || bonus, sizzle: it.sizzleN || 0, goldCoat: !!it.goldCoat, double: !!it.wasDouble, at: Math.round(now), t: Math.round(now) });
   if (S.pressLog.length > 200) S.pressLog.shift();
   SFX.sfxPressDone(quality);
   if (burst) SFX.sfxPressBurst(it.ing);
@@ -1157,6 +1281,8 @@ export function finishPress(it, now, auto) {
     kind = 'warn';
   }
   say(msg, kind);
+  // v29: 🔧 더블 누르개 — 짝지어진 근처 호떡도 같은 순간에 압착 완료
+  finishDoublePair(it, pairId, now, auto);
   return true;
 }
 
@@ -1257,7 +1383,9 @@ export function tapItem(id) {
       burst: it.pressDone === 'burst', over, stuck: !!it.pressStuck, cookPct, crispy,
       flips: it.round, at: now, fid: ++S.traySeq, fresh: now,
       // v25: 도마에서 직접 빚은 흔적 · ✨ 속 듬뿍(단가 +400원 · 과압 민감)
-      extra: !!it.extra, shaped: !!it.shaped };
+      extra: !!it.extra, shaped: !!it.shaped,
+      // v29: 골드 코팅 누르개(Lv.3) — 완벽 압착 황금 코팅 보너스
+      goldCoat: !!it.goldCoat };
     if (it.extra) S.stats.extraServed = (S.stats.extraServed || 0) + 1;
     if (crisp) S.stats.crisp++;
     if (dry) S.stats.dry++;
@@ -1487,6 +1615,9 @@ function serveCup(ci, cup, opts) {
   if (cup.burst) quality *= PRESS_BURST_PRICE_MUL;      // 과압 '속 터짐' ×0.8
   else if (cup.over) quality *= PRESS_OVER_PRICE_MUL;   // 과압(안 터짐) ×0.95
   if (cup.stuck) quality *= PRESS_STICK_PRICE_MUL;      // 누르개 달라붙음 미세 패널티
+  // v29: 골드 코팅 누르개(Lv.3) — 완벽 압착 호떡은 황금 코팅 보너스 단가 +10%
+  const goldCoat = !!(cup.goldCoat && cup.press === 'perfect' && !cup.burst);
+  if (goldCoat) quality *= GOLD_COAT_PERFECT_MUL;
   // 6차: 찬바람 돌풍을 놓쳐 식은(cold) 쟁반 호떡은 품질 ×0.9
   if (cup.cold) { quality *= GUST_COLD_MUL; S.stats.coldServed = (S.stats.coldServed || 0) + 1; }
   S.combo++;
@@ -1512,7 +1643,8 @@ function serveCup(ci, cup, opts) {
   const vipTip = vip ? Math.round(base * (cu.vipTipRate || 0.20) * (cu.tipMul || 1)) : 0;
   const vipRep = vip ? (cu.vipRepBonus || 3) : 0;
   const saleRaw = base * quality * comboMul * feverMul * evSaleMul;
-  const tipRaw = (tip + gourmetBonus + prefTip + specialTip + vipTip) * comboMul * feverMul;
+  // v29: ✨ 황금 네온 간판 업그레이드 — 팁 +15%
+  const tipRaw = (tip + gourmetBonus + prefTip + specialTip + vipTip) * comboMul * feverMul * (S.tipMul || 1);
   let raw = saleRaw + tipRaw;
   const amount = Math.round(raw / 10) * 10;
   // 6차: 장부 분개 — 매출(판매액)과 단골 팁(빠른 서빙·미식가·바삭 취향)을 나눠 기록
@@ -1583,6 +1715,7 @@ function serveCup(ci, cup, opts) {
   c.need--;
   const tag = (perfect ? ' ✨완벽' : (cup.thick ? ' 🍞두툼' : '')) + (cup.crispy ? ' 🔥바삭' : '') + (cup.crisp ? ' 🛢️바삭' : '') + (cup.cold ? ' 🥶식음' : '') + (cup.dry ? ' 🥖덜 바삭' : '')
     + (extraFill ? ' ✨속듬뿍+' + fmtWon(EXTRA_FILL_PRICE) : '')
+    + (goldCoat ? ' 👑황금코팅+' + Math.round((GOLD_COAT_PERFECT_MUL - 1) * 100) + '%' : '')
     + (cup.burst ? ' 💥속터짐' : '') + (cup.stuck ? ' 🧽달라붙음' : '') + (fast ? ' ⚡빠른 서빙' : '') + (fever ? ' 🔥피버×2' : '')
     + (gourmetBonus ? ' 🧐미식가+' + fmtWon(gourmetBonus) : '') + (prefMatch ? ' 🔥바삭취향+' + fmtWon(prefTip) : '')
     + (vip ? ' 👑VIP+' + fmtWon(vipTip) + '·평판+' + vipRep : '') + (specialMatch ? ' ' + SPECIAL[topId].emoji + '특제+' + fmtWon(specialTip) : (topId ? ' ' + SPECIAL[topId].emoji + '토핑' : ''));
@@ -1597,7 +1730,7 @@ function serveCup(ci, cup, opts) {
     crispy: !!cup.crispy, burst: !!cup.burst, stuck: !!cup.stuck, cold: !!cup.cold, cookPct: cup.cookPct || 0, prefMatch, prefTip, reactText, reactKind,
     regularKind, regularStreak: S.perfectStreak || 0, streakBonus, event: ev ? ev.id : null, staff: staffSrv, staffQuote,
     vip, vipTip, vipRep, topping: topId, specialMatch, specialTip, extra: c.extra || null,
-    cupExtra: extraFill, extraPrice: extraFill ? EXTRA_FILL_PRICE : 0, shaped: !!cup.shaped, cuType: c.type, customerName: cu.label });
+    cupExtra: extraFill, extraPrice: extraFill ? EXTRA_FILL_PRICE : 0, shaped: !!cup.shaped, goldCoat, cuType: c.type, customerName: cu.label });
 
   // v25: 집게로 집어 · 반 접어 · 종이컵(종이 봉투)에 쏙 끼워 손님에게 건네는 포장 마무리 — 바스락 종이/집게 소리 + 기록
   SFX.sfxTongs();
@@ -2168,6 +2301,10 @@ export function endDay(reason) {
   sim.lastSettle = settle;
   S.simDaySettle = settle;
   if (ui.resetOverFx) ui.resetOverFx();   // 6차: 정산서 위에 서빙 연출이 남지 않게
+  // v29: 🏢 2호점 오픈! — 누적 순수익 50,000원 이상 또는 전체 업그레이드 완료
+  checkFranchise();
+  settle.franchise = !!sim.franchise; settle.franchiseNew = !!S.franchiseNew; settle.franchiseTitle = FRANCHISE_TITLE;
+  settle.franchiseBank = FRANCHISE_BANK;
   saveSim();
   S.result = { outcome: 'sim', mode: 'sim', day, money: S.money, elapsed: Math.round(S.elapsed), combo: S.maxCombo,
     stats: S.stats, net, ledger: Object.assign({}, S.ledger), settle, best: S.best };
@@ -2180,11 +2317,11 @@ export function buyUpgrade(id) {
   const u = UPGRADES[id];
   if (!u) return false;
   if (S.mode === 'sim' && S.phase !== 'over') { SFX.sfxErr(); say('업그레이드는 영업이 끝난 뒤 정산서에서 구매해요', 'info'); return false; }
-  // v11: 알바생은 레벨제(0 → 1 고용 → 2 승급)
+  // v11: 알바생은 레벨제(0 → 1 고용 → 2 승급) · v29: 3 매니저 승급
   if (id === 'staff') {
     const cur = Math.max(0, Math.min(STAFF.maxLevel, Math.round(Number(S.sim.staff) || 0)));
     const next = staffNext(cur);
-    if (!next) { SFX.sfxErr(); say('이미 숙련 알바(' + STAFF.maxLevel + '단계)까지 최고 단계예요', 'info'); return false; }
+    if (!next) { SFX.sfxErr(); say('이미 ' + (STAFF.levels[STAFF.maxLevel] ? STAFF.levels[STAFF.maxLevel].name : '매니저') + '(' + STAFF.maxLevel + '단계)까지 최고 단계예요', 'info'); return false; }
     if ((S.sim.bank || 0) < next.cost) { SFX.sfxErr(); say('누적 순수익이 부족해요! (' + fmtWon(S.sim.bank || 0) + ' / ' + fmtWon(next.cost) + '원)', 'warn'); return false; }
     S.sim.bank -= next.cost;
     S.sim.staff = next.level;
@@ -2192,20 +2329,53 @@ export function buyUpgrade(id) {
     S.upgradeLog.push({ id: 'staff', level: next.level, cost: next.cost, day: S.sim.day, t: Math.round(S.now) });
     saveSim();
     SFX.sfxBuy();
-    say((next.level === 1 ? '🧑‍🍳 서빙 알바를 고용했어요!' : '⚡ 숙련 알바로 승급!') + ' (' + next.short + ') — 다음 영업일부터 자동으로 포장·서빙해요', 'gold');
+    const msg3 = next.level === 1 ? '🧑‍🍳 서빙 알바를 고용했어요!' : next.level === 2 ? '⚡ 숙련 알바로 승급!' : '👔 매니저로 승급! 도마 생반죽은 매니저가 미리 펴 두고, 1초마다 서빙해요!';
+    say(msg3 + ' (' + next.short + ') — 다음 영업일부터 적용', 'gold');
+    checkFranchise();
     if (ui.onUpgrade) ui.onUpgrade(id);
     return true;
   }
-  if (S.sim.upg[id]) { SFX.sfxErr(); say('이미 보유한 업그레이드예요', 'info'); return false; }
-  if ((S.sim.bank || 0) < u.cost) { SFX.sfxErr(); say('누적 순수익이 부족해요! (' + fmtWon(S.sim.bank || 0) + ' / ' + fmtWon(u.cost) + '원)', 'warn'); return false; }
-  S.sim.bank -= u.cost;
-  S.sim.upg[id] = true;
+  // v29: 다단계(plate·press·tray Lv.1~3) · 단일 단계(불리언 true)
+  const curLv = upgLv(S.sim.upg, id);
+  const next = upgNext(id, curLv);
+  if (!next) {
+    SFX.sfxErr();
+    say('🔧 ' + u.emoji + ' ' + u.name + '은 이미 최고 단계(' + upgMaxLevel(id) + '단계)예요', 'info');
+    return false;
+  }
+  const cost = next.cost;
+  if ((S.sim.bank || 0) < cost) { SFX.sfxErr(); say('누적 순수익이 부족해요! (' + fmtWon(S.sim.bank || 0) + ' / ' + fmtWon(cost) + '원)', 'warn'); return false; }
+  S.sim.bank -= cost;
+  const multi = (u.maxLevel || 1) > 1;
+  S.sim.upg[id] = multi ? next.level : true;
   S.upgradeLog = S.upgradeLog || [];
-  S.upgradeLog.push({ id, cost: u.cost, day: S.sim.day, t: Math.round(S.now) });
+  S.upgradeLog.push({ id, level: next.level, cost, day: S.sim.day, t: Math.round(S.now) });
   saveSim();
   SFX.sfxBuy();
-  say('🔧 ' + u.emoji + ' ' + u.name + ' 업그레이드 구매! (' + u.desc + ') — 다음 영업일부터 적용', 'gold');
+  const nm = next.name || u.name, ds = next.desc || u.desc;
+  say('🔧 ' + (next.emoji || u.emoji) + ' ' + nm + (multi && next.level > 1 ? ' Lv.' + next.level : '') + ' 업그레이드 구매! (' + ds + ') — 다음 영업일부터 적용', 'gold');
+  if (checkFranchise()) { /* 전체 업그레이드 완료 → 2호점 오픈 */ }
   if (ui.onUpgrade) ui.onUpgrade(id);
+  return true;
+}
+// v29: 🏢 2호점 오픈! 판정 — 누적 순수익 FRANCHISE_BANK 이상 또는 모든 업그레이드 최고 단계
+export function checkFranchise() {
+  const sim = S.sim || {};
+  if (!sim.upg) return false;
+  if (sim.franchise) return false;
+  const ok = (sim.bank || 0) >= FRANCHISE_BANK || upgAllMaxed(sim.upg, sim.staff || 0);
+  if (!ok) return false;
+  sim.franchise = true; sim.franchiseAt = Date.now();
+  S.franchiseNew = true;
+  if (S.stats) S.stats.franchise = (S.stats.franchise || 0) + 1;
+  S.titles = Array.isArray(S.titles) ? S.titles : [];
+  if (!S.titles.includes(FRANCHISE_ID)) { S.titles.push(FRANCHISE_ID); saveTitles(); }
+  S.missionLog = S.missionLog || [];
+  S.missionLog.push({ id: FRANCHISE_ID, title: FRANCHISE_TITLE, name: '🏢 2호점 오픈!', newTitle: true, t: Math.round(S.now || 0) });
+  if (S.missionLog.length > 40) S.missionLog.shift();
+  saveSim();
+  say('🏢 2호점 오픈! ' + FRANCHISE_TITLE + ' 칭호를 얻었어요 — 다음은 프랜차이즈 3호점?!', 'gold');
+  if (ui.onFranchise) ui.onFranchise();
   return true;
 }
 function sim0x() {}
@@ -2326,9 +2496,26 @@ export function debugAddBank(n) { S.sim.bank = Math.round((S.sim.bank || 0) + (N
 export function debugSetDayRemaining(ms) { if (S.simDay) { S.simDay.endsAt = S.now + Math.max(0, Number(ms) || 0); } return S.simDay ? S.simDay.endsAt : 0; }
 export function debugSimReset() {
   try { localStorage.removeItem('ht-sim-v1'); } catch (e) {}
-  S.sim = { day: 1, bank: 0, rep: 0, upg: { plate: false, press: false, oil: false, tray: false, sweet: false }, staff: 0, bestDay: 0, lastSettle: null };
+  S.sim = { day: 1, bank: 0, rep: 0, upg: { plate: false, press: false, oil: false, tray: false, sweet: false, choco: false, icecream: false, stove: false, neon: false, stand: false, double: false, autooil: false }, staff: 0, bestDay: 0, lastSettle: null, franchise: false, franchiseAt: 0 };
+  S.franchiseNew = false;
   return true;
 }
+// ===== v29: 후반 업그레이드 · 6종 메뉴 · 2호점 테스트 훅 =====
+export function debugUpgState() {
+  const u = S.sim.upg || {};
+  return { upg: Object.assign({}, u), lv: { plate: upgLv(u, 'plate'), press: upgLv(u, 'press'), tray: upgLv(u, 'tray') },
+    staff: S.sim.staff || 0, bank: S.sim.bank || 0, maxItems: S.maxItems, trayCap: S.trayCap, goldCoat: S.goldCoat || 0,
+    patienceMul: S.patienceMul || 1, tipMul: S.tipMul || 1, franchise: !!S.sim.franchise, franchiseNew: !!S.franchiseNew };
+}
+export function debugSetStaff(v) { S.sim.staff = Math.max(0, Math.min(STAFF.maxLevel, Math.round(Number(v) || 0))); saveSim(); return S.sim.staff; }
+export function debugApplyUpgrades() { applyUpgrades(); return { maxItems: S.maxItems, trayCap: S.trayCap, goldCoat: S.goldCoat }; }
+export function debugSetBank(n) { S.sim.bank = Math.round(Number(n) || 0); saveSim(); return S.sim.bank; }
+export function debugFranchise() { return checkFranchise(); }
+export function debugStandNext(ms) { S.standNextAt = S.now + Math.max(0, Number(ms) || 0); return S.standNextAt; }
+export function debugDoubleLog() { return (S.doubleLog || []).slice(-6); }
+export function debugStandLog() { return (S.standLog || []).slice(-6); }
+export function debugAutoOilLog() { return (S.autoOilLog || []).slice(-6); }
+export function debugManagerLog() { return (S.managerLog || []).slice(-6); }
 export function debugClearItems() {
   S.items = [];
   S.bench.task = null; S.bench.queue = []; S.bench.dough = true; S.bench.refillAt = 0;
