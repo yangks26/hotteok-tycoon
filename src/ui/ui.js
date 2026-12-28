@@ -48,6 +48,8 @@ let lastPlateTap = { t: 0, x: 0, y: 0 };
 let lastBoardTap = { t: 0, x: 0, y: 0 };   // v25: 도마 톡톡(2단계에서 ✨ 속 듬뿍) 판정
 let lastPlateToastAt = -99999, plateToastCount = 0;
 export function plateTapState() { return { last: lastPlateTap, dblMs: PLATE_DBL_MS, dblPx: PLATE_DBL_PX, toastCdMs: PLATE_TOAST_CD_MS, lastToastAt: lastPlateToastAt, toastCount: plateToastCount }; }
+// v32: 보온 쟁반 칸 → 손님 카드 직접 드래그 서빙 상태
+let trayDrag = null, trayDragSuppressUntil = 0;
 
 export function initUI() {
   loadCfg();
@@ -170,11 +172,76 @@ export function initUI() {
   }
   // v24: 보온 쟁반 칸 ↔ 손님 원터치 매칭 — 해당 칸을 탭하면 기다리는 손님에게 즉시 서빙
   el.trayslots.addEventListener('click', (e) => {
+    if (performance.now() < trayDragSuppressUntil) return;   // v32: 드래그 서빙 뒤 따라오는 click 무시
     const slot = e.target && e.target.closest ? e.target.closest('.trayslot') : null;
     if (!slot) return;
     SFX.ensureAudio();
     engine.tapTraySlot(Number(slot.dataset.slot));
   });
+  // v32: 보온 쟁반 칸 → 원하는 손님 카드로 직접 드래그 서빙 (12px 이상 끌면 고스트 + 손님 카드 하이라이트 · 짧은 탭은 기존 자동 매칭 서빙)
+  {
+    const trayGhost = $('trayGhost');
+    const custCardAt = (x, y) => {
+      for (let i = 0; i < CUST_SLOTS; i++) {
+        const card = document.getElementById('cust' + i);
+        if (!card) continue;
+        const r = card.getBoundingClientRect();
+        if (r.width > 0 && x >= r.left - 2 && x <= r.right + 2 && y >= r.top - 2 && y <= r.bottom + 2) return i;
+      }
+      return -1;
+    };
+    const clearTrayDragUi = () => {
+      if (trayGhost) { trayGhost.hidden = true; trayGhost.textContent = ''; }
+      document.querySelectorAll('#custs .cust.drag-over, #custs .cust.drag-bad').forEach((c) => c.classList.remove('drag-over', 'drag-bad'));
+      document.querySelectorAll('#trayslots .trayslot.tray-dragging').forEach((s2) => s2.classList.remove('tray-dragging'));
+      R.G.trayDragServe = null;
+    };
+    const updateTrayDragUi = (e) => {
+      if (!trayDrag) return;
+      const ci = custCardAt(e.clientX, e.clientY);
+      const cup = S.tray && S.tray[trayDrag.slot];
+      const c = ci >= 0 && S.customers ? S.customers[ci] : null;
+      const ok = !!(c && cup && c.ing === cup.ing);
+      document.querySelectorAll('#custs .cust.drag-over, #custs .cust.drag-bad').forEach((x) => x.classList.remove('drag-over', 'drag-bad'));
+      if (ci >= 0) { const card = document.getElementById('cust' + ci); if (card) card.classList.add(ok ? 'drag-over' : 'drag-bad'); }
+      if (trayGhost) {
+        const ing = cup && ING[cup.ing] ? ING[cup.ing] : null;
+        trayGhost.textContent = (ing ? ing.emoji + ' ' + ing.name + ' 호떡' : '🥞 호떡') + ' → ' + (ci >= 0 ? (ok ? '서빙!' : '다른 맛!') : '손님에게');
+        trayGhost.style.left = Math.round(e.clientX) + 'px';
+        trayGhost.style.top = Math.round(e.clientY) + 'px';
+        trayGhost.hidden = false;
+      }
+      R.G.trayDragServe = { slot: trayDrag.slot, ci, ok, x: e.clientX, y: e.clientY };
+    };
+    el.trayslots.addEventListener('pointerdown', (e) => {
+      if (S.phase !== 'play') return;
+      const slotEl = e.target && e.target.closest ? e.target.closest('.trayslot') : null;
+      if (!slotEl || !slotEl.classList.contains('filled')) return;
+      trayDrag = { slot: Number(slotEl.dataset.slot), x0: e.clientX, y0: e.clientY, pid: e.pointerId, moved: false, el: slotEl };
+      try { slotEl.setPointerCapture(e.pointerId); } catch (err) {}
+    });
+    el.trayslots.addEventListener('pointermove', (e) => {
+      if (!trayDrag || e.pointerId !== trayDrag.pid) return;
+      if (!trayDrag.moved && Math.hypot(e.clientX - trayDrag.x0, e.clientY - trayDrag.y0) > 12) {
+        trayDrag.moved = true; trayDrag.el.classList.add('tray-dragging');
+      }
+      if (trayDrag.moved) updateTrayDragUi(e);
+    });
+    const endTrayDrag = (e, cancel) => {
+      if (!trayDrag || e.pointerId !== trayDrag.pid) return;
+      const d = trayDrag; trayDrag = null;
+      if (cancel) { clearTrayDragUi(); return; }
+      if (!d.moved) return;   // 짧은 탭 — click 핸들러가 기존 자동 매칭 서빙
+      const ci = custCardAt(e.clientX, e.clientY);
+      clearTrayDragUi();
+      trayDragSuppressUntil = performance.now() + 420;
+      SFX.ensureAudio();
+      if (ci >= 0) engine.serveTraySlotTo(ci, d.slot);
+      else if (S.tray && S.tray[d.slot]) toast('손님 카드 위에 끌어다 놓아 서빙하세요!', 'info');
+    };
+    el.trayslots.addEventListener('pointerup', (e) => endTrayDrag(e, false));
+    el.trayslots.addEventListener('pointercancel', (e) => endTrayDrag(e, true));
+  }
   // v24: 원터치 기름 보충 버튼 (35% 미만일 때만 표시) · 원터치 특제 토핑 버튼 2종
   if (el.oilQuick) el.oilQuick.addEventListener('click', (e) => {
     e.stopPropagation(); SFX.ensureAudio();
@@ -187,32 +254,32 @@ export function initUI() {
   });
   if (el.topRow) {
     el.topRow.querySelectorAll('.topbtn').forEach((b) => {
-      if (b.dataset.top === 'cinnamon') {
-        // v31: ✨ 시나몬은 상시 병 도구 — 톡 누르면 원터치 뿌리기, 끌어다 놓으면 드롭한 호떡/쟁반에 뿌리기
-        let cpress = null;
+      if (b.dataset.top === 'extraHoney') {
+        // v32: 🍯 꿀+ 도 시나몬 병처럼 도구형 토핑 — 미리 켜기 없이 톡 누르면 원터치 뿌리기, 끌어다 놓으면 드롭한 호떡/쟁반에 바로 뿌리기
+        let hpress = null;
         b.addEventListener('pointerdown', (e) => {
           SFX.ensureAudio();
           if (S.phase !== 'play') return;
-          cpress = { x: e.clientX, y: e.clientY, pid: e.pointerId, moved: false };
+          hpress = { x: e.clientX, y: e.clientY, pid: e.pointerId, moved: false };
           try { b.setPointerCapture(e.pointerId); } catch (err) {}
         });
         b.addEventListener('pointermove', (e) => {
-          if (!cpress) return;
-          if (!cpress.moved && Math.hypot(e.clientX - cpress.x, e.clientY - cpress.y) > DRAG_THRESH_PX) cpress.moved = true;
-          if (cpress.moved) updateCinnaDrag(e.clientX, e.clientY);
+          if (!hpress) return;
+          if (!hpress.moved && Math.hypot(e.clientX - hpress.x, e.clientY - hpress.y) > DRAG_THRESH_PX) hpress.moved = true;
+          if (hpress.moved) updateHoneyDrag(e.clientX, e.clientY);
         });
-        const endCinnaBtn = (e, cancel) => {
-          if (!cpress) return;
-          const cp = cpress; cpress = null;
+        const endHoneyBtn = (e, cancel) => {
+          if (!hpress) return;
+          const hp = hpress; hpress = null;
           const tgt = cancel ? null : cinnaDropTargetAt(e.clientX, e.clientY);
-          clearCinnaDrag();
+          clearHoneyDrag();
           if (cancel) return;
-          if (!cp.moved) { engine.cinnaTap('button'); return; }
-          engine.cinnaDrop(tgt);
+          if (!hp.moved) { engine.honeyTap('button'); return; }
+          engine.honeyDrop(tgt);
         };
-        b.addEventListener('pointerup', (e) => endCinnaBtn(e, false));
-        b.addEventListener('pointercancel', (e) => endCinnaBtn(e, true));
-        b.addEventListener('click', (e) => { e.stopPropagation(); SFX.ensureAudio(); if (e.detail === 0) engine.cinnaTap('button'); });
+        b.addEventListener('pointerup', (e) => endHoneyBtn(e, false));
+        b.addEventListener('pointercancel', (e) => endHoneyBtn(e, true));
+        b.addEventListener('click', (e) => { e.stopPropagation(); SFX.ensureAudio(); if (e.detail === 0) engine.honeyTap('button'); });
         return;
       }
       b.addEventListener('click', (e) => {
@@ -274,6 +341,25 @@ export function initUI() {
     try { document.querySelectorAll('#trayslots .trayslot.cinna-drop').forEach((s2) => s2.classList.remove('cinna-drop')); } catch (err) {}
     R.G.cinnaDrag = null;
     if (R.G.cinnaUi) R.G.cinnaUi = Object.assign({}, R.G.cinnaUi, { dragging: false, targetItem: -1, targetTray: false, targetSlot: -1 });
+  }
+  // v32: 🍯 꿀+ 버튼 드래그 — 쟁반 칸/3D 쟁반/철판 호떡 위로 끌어다 놓으면 바로 꿀+ 토핑 완료
+  function updateHoneyDrag(clientX, clientY) {
+    const rc = el.stove.getBoundingClientRect();
+    const cv = R.clientToCanvas(clientX, clientY);
+    const tgt = cinnaDropTargetAt(clientX, clientY);
+    document.querySelectorAll('#trayslots .trayslot.honey-drop').forEach((s2) => s2.classList.remove('honey-drop'));
+    let tItem = -1, tTray = false, tSlot = -1;
+    if (tgt && tgt.kind === 'cup') { tSlot = tgt.slot; const s2 = document.getElementById('trayslot' + tSlot); if (s2) s2.classList.add('honey-drop'); }
+    else if (tgt && tgt.kind === 'item') tItem = tgt.id;
+    else if (tgt && tgt.kind === 'tray') tTray = true;
+    const inCanvas = clientX >= rc.left && clientX <= rc.right && clientY >= rc.top && clientY <= rc.bottom;
+    R.G.honeyDrag = inCanvas ? { x: cv.x, y: cv.y, targetItem: tItem, targetTray: tTray } : null;
+    R.G.honeyUi = Object.assign(R.G.honeyUi || {}, { dragging: true, x: clientX, y: clientY, targetItem: tItem, targetTray: tTray, targetSlot: tSlot, inCanvas });
+  }
+  function clearHoneyDrag() {
+    try { document.querySelectorAll('#trayslots .trayslot.honey-drop').forEach((s2) => s2.classList.remove('honey-drop')); } catch (err) {}
+    R.G.honeyDrag = null;
+    if (R.G.honeyUi) R.G.honeyUi = Object.assign({}, R.G.honeyUi, { dragging: false, targetItem: -1, targetTray: false, targetSlot: -1 });
   }
   el.stove.addEventListener('pointerdown', (e) => {
     SFX.ensureAudio();
@@ -441,8 +527,9 @@ export function initUI() {
           // v17: 빈 철판 1회 탭으로는 반죽을 절대 올리지 않는다(오터치 차단) — 두 번 톡톡 또는 도마 생반죽 드래그 안내
           lastPlateTap = { t: nowT, x: p.x, y: p.y };
           // v18: 같은 빈 철판 오터치 안내 토스트는 쿨다운(4.5초에 1회) — 기름 부족·화재 같은 중요한 알림을 덮지 않는다
-          const showToast = (nowT - lastPlateToastAt) >= PLATE_TOAST_CD_MS;
-          S.plateTapLog.push({ type: 'single', x: +n.x.toFixed(3), y: +n.y.toFixed(3), t: Math.round(nowT), toast: showToast });
+          // v32: 안내 토스트는 판당 2회까지만(쿨다운은 유지) — 2회 이후에는 토스트 없이 조용히 넘어간다
+          const showToast = plateToastCount < 2 && (nowT - lastPlateToastAt) >= PLATE_TOAST_CD_MS;
+          S.plateTapLog.push({ type: 'single', x: +n.x.toFixed(3), y: +n.y.toFixed(3), t: Math.round(nowT), toast: showToast, toastCount: plateToastCount });
           if (S.plateTapLog.length > 60) S.plateTapLog.shift();
           if (showToast) { lastPlateToastAt = nowT; plateToastCount++; toast('빈 철판은 두 번 톡톡! 또는 도마 생반죽을 철판으로 끌어다 놓으세요', 'info'); }
         }
@@ -513,7 +600,7 @@ export function initUI() {
   }
 
   // ---------- 상단/로비 버튼 ----------
-  el.verChip.textContent = 'v28 · ' + BUILD;
+  el.verChip.textContent = 'v32 · ' + BUILD;
   el.nick.value = S.name;
   el.nick.addEventListener('input', () => {
     S.name = cleanName(el.nick.value);
@@ -704,14 +791,23 @@ export function initUI() {
     if (S.screen !== 'game' || S.phase !== 'play') return;
     const k = e.key.toLowerCase();
     SFX.ensureAudio();
-    if (k === '1') { engine.selectIng('honey'); }
-    else if (k === '2') { engine.selectIng('seed'); }
-    else if (k === '3') { engine.selectIng('cheese'); }
-    else if (k === ' ' || k === 'spacebar') { e.preventDefault(); if (!e.repeat) engine.tapTub(S.fill); }   // 선택 재료로 가운데 빈 자리에 빚기
+    // v32: 1~6 → ALL_MENU 6종 메뉴 선택 (잠긴 메뉴는 안내 토스트)
+    if (k >= '1' && k <= '6') {
+      const ingId = ALL_MENU[Number(k) - 1];
+      if (!ingId) return;
+      if (!menuUnlocked(ingId)) {
+        const ing = ING[ingId];
+        toast(`${ing.emoji} ${ing.name} 호떡은 아직 잠겨 있어요 — 혼자 장사 시뮬 업그레이드 상점에서 해금하세요!`, 'info');
+        return;
+      }
+      engine.selectIng(ingId);
+      return;
+    }
+    if (k === ' ' || k === 'spacebar') { e.preventDefault(); if (!e.repeat) engine.tapTub(S.fill); }   // 선택 재료로 가운데 빈 자리에 빚기
     else if ('zxc'.includes(k)) { if (!e.repeat) engine.tapCustomer('zxc'.indexOf(k)); e.preventDefault(); }
     else if (k === 'g') { if (!e.repeat) engine.greetAllCustomers(); e.preventDefault(); }   // v27: G = 손님 모두에게 인사
     else if (k === 'o') { if (!e.repeat) engine.pourOil(); e.preventDefault(); }
-    else if ('4567'.includes(k)) { if (!e.repeat) engine.fireAttack(ATTACK_ORDER['4567'.indexOf(k)]); }
+    else if ('qwer'.includes(k)) { if (!e.repeat) engine.fireAttack(ATTACK_ORDER['qwer'.indexOf(k)]); e.preventDefault(); }   // v32: 1~6 메뉴 확장에 따라 공격 단축키는 Q W E R
   });
 
   // ---------- RoomNet 이벤트 ----------
@@ -779,6 +875,10 @@ export function initUI() {
   ui.onCinnaSprinkle = onCinnaSprinkle;
   ui.onCinnaDone = onCinnaDone;
   ui.onCinnaForce = onCinnaForce;
+  // v32: 🍯 꿀+ 즉시 토핑 이벤트 콜백
+  ui.onHoneySprinkle = onHoneySprinkle;
+  ui.onHoneyDone = onHoneyDone;
+  ui.onHoneyForce = onHoneyForce;
   ui.onGreet = onGreet;
   ui.onGreetAll = onGreetAll;
   ui.onLobbyUpdate = () => LobbyUi.renderLobby();
@@ -884,6 +984,11 @@ function beginMultiGame() {
   prepareGameDom();
   engine.startCountdown();
 }
+// v32: 메뉴 해금 판정 — 기본 3종(꿀·씨앗·치즈)은 항상, 신메뉴(고구마·초코 바나나·아이스크림)는 혼자 장사 시뮬 업그레이드로 해금
+function menuUnlocked(id) {
+  if (!NEW_MENUS.includes(id)) return true;
+  return S.mode === 'sim' && !!(S.upg && S.upg[id]);
+}
 // v10: 신메뉴(고구마 호떡) 해금 시 하단 재료통에 5번째 버튼 추가 / 미해금이면 제거
 // v29: 초코 바나나·아이스크림까지 6종 메뉴 — 해금된 메뉴만 버튼이 생기고, 5종= five / 6종= six 클래스
 function syncMenuButtons() {
@@ -928,6 +1033,10 @@ function syncTraySlots() {
 function prepareGameDom() {
   lastCustKey = ['', '', '']; lastTrayKey = ''; lastOppKey = '';
   lastPlateTap = { t: 0, x: 0, y: 0 }; lastPlateToastAt = -99999; plateToastCount = 0;   // v18: 판마다 오터치 쿨다운 초기화
+  // v32: 판마다 쟁반→손님 드래그 서빙 상태·고스트 정리
+  trayDrag = null; trayDragSuppressUntil = 0;
+  { const tg = document.getElementById('trayGhost'); if (tg) { tg.hidden = true; tg.textContent = ''; } }
+  try { document.querySelectorAll('#custs .cust.drag-over, #custs .cust.drag-bad').forEach((c) => c.classList.remove('drag-over', 'drag-bad')); } catch (err) {}
   el.overTitle.textContent = '';
   el.comboTag.hidden = true; el.feverBanner.hidden = true; el.fireTag.hidden = true;
   el.toastBox.innerHTML = ''; el.toastBox.textContent = '';
@@ -959,6 +1068,13 @@ export function updateHud(now, force) {
   const mRule = isMulti ? (MULTI_RULES[S.multiRule] ? S.multiRule : 'duel') : '';
   const mR = mRule ? MULTI_RULES[mRule] : null;
   document.body.dataset.rule = isMulti ? mRule : '';
+  // v32: 연습(solo)·시뮬(sim)·멀티 협동(coop)에서는 견제 게이지/공격 버튼(#tgauge · #atkbtns)을 숨긴다 — 대결(ai · 비협동 multi)에서만 표시
+  const showAtkHud = duel && !(isMulti && mRule === 'coop');
+  const noAtkNow = !showAtkHud;
+  if (document.body.classList.contains('noatk') !== noAtkNow) {
+    document.body.classList.toggle('noatk', noAtkNow);
+    requestAnimationFrame(() => { try { R.resize('atk-hud'); } catch (err) {} });
+  }
   const net = S.net || 0;
   const l = S.ledger || { gross: 0, tips: 0, ingCost: 0, oilCost: 0, waste: 0 };
   const remain = isSim && S.simDay && S.simDay.endsAt ? Math.max(0, S.simDay.endsAt - now)
@@ -1132,20 +1248,20 @@ export function updateHud(now, force) {
     btn.classList.toggle('danger', ratio < 0.25);
     btn.classList.toggle('warn', ratio >= 0.25 && ratio < 0.5);
     btn.classList.toggle('impatient', ratio <= 0.30);
-    // v27/v31: 서빙 안내 힌트 — armed 꿀+ · ✨ 시나몬 요청 손님은 상시 병으로 뿌리면 되는지 바로 안내한다
+    // v27/v31/v32: 서빙 안내 힌트 — 특제 요청 손님은 해당 토핑이 완성된 호떡/도구 사용을 바로 안내한다 (미리 켜기 armed 없음)
     const has = S.tray.some((t) => t.ing === c.ing && !t.cinnaPending);
     const hasCinna = S.tray.some((t) => t.ing === c.ing && t.cinna);
-    const hasPlain = S.tray.some((t) => t.ing === c.ing && !t.cinna && !t.cinnaPending);
-    const armedHoney = S.topping === 'extraHoney' ? SPECIAL.extraHoney : null;
+    const hasHoney = S.tray.some((t) => t.ing === c.ing && t.honeyPlus);
     const hint = btn.querySelector('.c-trayhint');
     if (hint) {
       let ht = '', hcls = 'c-trayhint';
       if (c.extra === 'cinnamon' && hasCinna) { ht = '👆 ✨ 시나몬 호떡 서빙!'; hcls += ' sp-now'; }
-      else if (c.extra === 'cinnamon' && hasPlain) { ht = '🧂 시나몬 병을 톡!'; hcls += ' sp-now'; }
-      else if (c.extra === 'extraHoney' && has && armedHoney) { ht = '👆 🍯 꿀+ 뿌려 서빙!'; hcls += ' sp-now'; }
-      else if (has) { ht = (armedHoney && c.extra === 'extraHoney') ? '👆 🍯 꿀+ 뿌려 서빙!' : '👆 탭! 서빙'; if (armedHoney) hcls += ' sp-now'; }
+      else if (c.extra === 'cinnamon' && has) { ht = '🧂 시나몬 병을 톡!'; hcls += ' sp-now'; }
       else if (c.extra === 'cinnamon') { ht = '🧂 시나몬 병으로 뿌려 주세요!'; hcls += ' sp-tip'; }
-      else if (c.extra === 'extraHoney') { ht = armedHoney ? '🍯 꿀+ 뿌릴 준비!' : '🍯 꿀+ 토핑 켜고 서빙!'; hcls += (armedHoney ? ' sp-now' : ' sp-tip'); }
+      else if (c.extra === 'extraHoney' && hasHoney) { ht = '👆 🍯 꿀+ 호떡 서빙!'; hcls += ' sp-now'; }
+      else if (c.extra === 'extraHoney' && has) { ht = '🍯 꿀+ 버튼을 톡!'; hcls += ' sp-now'; }
+      else if (c.extra === 'extraHoney') { ht = '🍯 꿀+ 버튼으로 뿌려 주세요!'; hcls += ' sp-tip'; }
+      else if (has) { ht = '👆 탭! 서빙'; }
       if (hint.dataset.t !== ht) { hint.dataset.t = ht; hint.textContent = ht; }
       if (hint.className !== hcls) hint.className = hcls;
       hint.classList.toggle('show', !!ht);
@@ -1157,39 +1273,39 @@ export function updateHud(now, force) {
   }
 
   // 보온 쟁반 (기본 8칸 + 업그레이드 다단계 10/11/12칸)
-  // v30: ✨ 시나몬은 종이컵 톡톡 단계에서 얹힌다 → armed(서빙 시 자동 뿌림) 표시는 🍯 꿀+ 에만 적용
-  const armedTop = S.topping === 'extraHoney' ? SPECIAL.extraHoney : null;
-  const trayKey = (S.trayCap || TRAY_CAP) + '|' + (S.topping || '') + '|' + S.tray.map((c) => c.ing + (c.perfect ? '*' : '') + (c.crispy ? '!' : '') + (c.cold ? 'c' : '') + (c.cinna ? 'C' : '') + (c.cinnaPending ? 'P' : '') + ':' + c.fid).join(',');
+  // v32: 미리 켜기(armed) 폐지 — ✨ 시나몬(cinna)·🍯 꿀+(honeyPlus) 모두 완성된 호떡에만 배지가 붙는다
+  const trayKey = (S.trayCap || TRAY_CAP) + '|' + S.tray.map((c) => c.ing + (c.perfect ? '*' : '') + (c.crispy ? '!' : '') + (c.cold ? 'c' : '') + (c.cinna ? 'C' : '') + (c.cinnaPending ? 'P' : '') + (c.honeyPlus ? 'H' : '') + ':' + c.fid).join(',');
   const trayN = el.trayslots ? el.trayslots.children.length : TRAY_CAP_UPG;
   if (trayKey !== lastTrayKey || force) {
     lastTrayKey = trayKey;
     for (let i = 0; i < trayN; i++) {
       const slot = document.getElementById('trayslot' + i);
       if (!slot) continue;
-      if (i >= (S.trayCap || TRAY_CAP)) { slot.className = 'trayslot locked'; slot.innerHTML = ''; slot.dataset.crispy = ''; delete slot.dataset.cinna; slot.removeAttribute('title'); continue; }
+      if (i >= (S.trayCap || TRAY_CAP)) { slot.className = 'trayslot locked'; slot.innerHTML = ''; slot.dataset.crispy = ''; delete slot.dataset.cinna; delete slot.dataset.honeyPlus; slot.removeAttribute('title'); continue; }
       const c = S.tray[i];
-      if (!c) { slot.className = 'trayslot'; slot.innerHTML = ''; slot.dataset.crispy = ''; delete slot.dataset.cinna; slot.removeAttribute('title'); continue; }
-      const armOn = !!armedTop && !c.cinna && !c.cinnaPending;
-      slot.className = 'trayslot filled' + (c.perfect ? ' perfect golden' : '') + (c.crispy ? ' crispy' : '') + (c.cold ? ' cold' : '') + (now - c.fresh < 260 ? ' fresh' : '') + (c.cinna ? ' cinna' : '') + (c.cinnaPending ? ' cinna-pending' : '') + (armOn ? ' armed' : '');
+      if (!c) { slot.className = 'trayslot'; slot.innerHTML = ''; slot.dataset.crispy = ''; delete slot.dataset.cinna; delete slot.dataset.honeyPlus; slot.removeAttribute('title'); continue; }
+      slot.className = 'trayslot filled' + (c.perfect ? ' perfect golden' : '') + (c.crispy ? ' crispy' : '') + (c.cold ? ' cold' : '') + (now - c.fresh < 260 ? ' fresh' : '') + (c.cinna ? ' cinna' : '') + (c.cinnaPending ? ' cinna-pending' : '') + (c.honeyPlus ? ' honeyplus' : '');
       // 5차(리얼리티): crispy 호떡은 쟁반 아이콘에도 작은 🔥 마크 / v18: 올 퍼펙트 호떡은 👑 황금 마크 + 황금빛 펄스
-      // v27: armed 토핑이면 칸 왼쪽 위에 뿌릴 토핑 마크(🍯) / v30: ✨ 시나몬 토핑 완료 배지(✨) · 톡톡 중 표시(🧂)
+      // v31: ✨ 시나몬 토핑 완료 배지(✨) / v32: 🍯 꿀+ 토핑 완료 배지(🍯)
       slot.innerHTML = ING[c.ing].emoji + (c.perfect ? '<span class="pstar">✦</span><span class="goldmark">👑</span>' : '') + (c.crispy ? '<span class="crispmark">🔥</span>' : '') + (c.cold ? '<span class="crispmark" style="left:1px;right:auto;filter:none">🥶</span>' : '')
-        + (c.cinna ? '<span class="cinnamark">✨</span>' : (c.cinnaPending ? '<span class="cinnamark">🧂</span>' : (armedTop ? `<span class="armedmark">${armedTop.emoji}</span>` : '')));
+        + (c.cinna ? '<span class="cinnamark">✨</span>' : (c.cinnaPending ? '<span class="cinnamark">🧂</span>' : ''))
+        + (c.honeyPlus ? '<span class="honeymark">🍯</span>' : '');
       slot.dataset.ing = c.ing; slot.dataset.crispy = c.crispy ? '1' : '';
       if (c.cinna) { slot.dataset.cinna = 'cinnamon'; slot.title = '✨ 시나몬 토핑 완료'; slot.setAttribute('aria-label', '✨ 시나몬 토핑 완료'); }
       else if (c.cinnaPending) { slot.dataset.cinna = 'pending'; slot.title = '🧂 시나몬 톡톡 중'; slot.setAttribute('aria-label', '🧂 시나몬 톡톡 중'); }
-      else { delete slot.dataset.cinna; slot.removeAttribute('title'); slot.removeAttribute('aria-label'); }
-      if (armOn) slot.dataset.armed = S.topping; else delete slot.dataset.armed;
+      else { delete slot.dataset.cinna; if (!c.honeyPlus) { slot.removeAttribute('title'); slot.removeAttribute('aria-label'); } }
+      if (c.honeyPlus) { slot.dataset.honeyPlus = 'extraHoney'; slot.title = (c.cinna ? '✨ 시나몬 + ' : '') + '🍯 꿀+ 토핑 완료'; slot.setAttribute('aria-label', slot.title); }
+      else delete slot.dataset.honeyPlus;
+      delete slot.dataset.armed;
     }
   }
   // v24: 보온 쟁반 칸 ↔ 손님 원터치 매칭 — 주문이 맞는 칸에 초록/황금 하이라이트
-  // v27: armed 토핑 — 지금 서빙하면 이 호떡에 토핑이 뿌려진다(armed · 토핑 요청 손님과 매칭되면 armed-match)
-  // v30: ✨ 시나몬 토핑 완료(cinna) · 톡톡 중(cinna-pending) 상태도 반영
+  // v31/v32: ✨ 시나몬(cinna) · 🍯 꿀+(honeyPlus) 완료 호떡이 요청 손님과 매칭되면 황금 하이라이트
   for (let i = 0; i < trayN; i++) {
     const slot = document.getElementById('trayslot' + i);
     if (!slot) continue;
     const c = S.tray[i];
-    let mci = -1, mGold = false, mArmedMatch = false;
+    let mci = -1, mGold = false;
     if (c && (S.phase === 'play' || S.phase === 'count')) {
       let bestRemain = Infinity;
       for (let k = 0; k < S.customers.length; k++) {
@@ -1198,19 +1314,20 @@ export function updateHud(now, force) {
         const remain = cu.until - now - (cu.pref === 'crispy' ? 4000 : 0);
         if (remain < bestRemain) { bestRemain = remain; mci = k; }
         if (cu.extra === 'cinnamon' && !!c.cinna) mGold = true;
+        if (cu.extra === 'extraHoney' && !!c.honeyPlus) mGold = true;
       }
       if (mci >= 0) {
         const cu = S.customers[mci];
-        mGold = !!c.perfect || cu.type === 'vip' || (cu.pref === 'crispy' && !!c.crispy) || cu.extra === 'cinnamon' && !!c.cinna || ((cu.until - now) / Math.max(1, cu.patience)) <= 0.35;
+        mGold = !!c.perfect || cu.type === 'vip' || (cu.pref === 'crispy' && !!c.crispy) || (cu.extra === 'cinnamon' && !!c.cinna) || (cu.extra === 'extraHoney' && !!c.honeyPlus) || ((cu.until - now) / Math.max(1, cu.patience)) <= 0.35;
       }
-      if (armedTop) mArmedMatch = !c.cinna && !c.cinnaPending && S.customers.some((cu) => cu && cu.ing === c.ing && cu.extra === S.topping);
     }
     slot.classList.toggle('match', mci >= 0);
     slot.classList.toggle('match-gold', mci >= 0 && mGold);
-    slot.classList.toggle('armed', !!armedTop && !!c && !c.cinna && !c.cinnaPending);
-    slot.classList.toggle('armed-match', mArmedMatch);
+    slot.classList.remove('armed');
+    slot.classList.remove('armed-match');
     slot.classList.toggle('cinna', !!c && !!c.cinna);
     slot.classList.toggle('cinna-pending', !!c && !!c.cinnaPending);
+    slot.classList.toggle('honeyplus', !!c && !!c.honeyPlus);
     if (mci >= 0) slot.dataset.match = String(mci); else delete slot.dataset.match;
   }
   el.trayCount.textContent = S.tray.length + '/' + (S.trayCap || TRAY_CAP);
@@ -1290,14 +1407,13 @@ export function updateHud(now, force) {
       el.oilQuick.style.fontSize = (g.refillBadge.w >= 80 ? 13 : 12) + 'px';
     }
   }
-  // v27: 특제 토핑 버튼(#topRow)은 스테이지 밖 내 쪽 조리 바(#cookBar)에 고정 — 손님 얼굴을 가리지 않는다
+  // v27/v32: 특제 토핑 버튼(#topRow)은 스테이지 밖 내 쪽 조리 바(#cookBar)에 고정 — ✨ 시나몬 버튼은 제거(상시 3D 병), 🍯 꿀+ 도 미리 켜기 없음
   if (el.topRow) {
     const showTop = (S.phase === 'play' || S.phase === 'count');
     el.topRow.hidden = !showTop;
     el.topRow.querySelectorAll('.topbtn').forEach((b) => {
-      const on = S.topping === b.dataset.top;
-      b.classList.toggle('on', on);
-      b.setAttribute('aria-pressed', on ? 'true' : 'false');
+      b.classList.remove('on');
+      b.removeAttribute('aria-pressed');
     });
   }
   // v27: 일괄 '👋 인사' 버튼 — 미인사 손님이 있을 때만 활성(카운트 강조), 없으면 비활성
@@ -1483,6 +1599,21 @@ function onCinnaDone(cIn) {
   }
 }
 function onCinnaForce(cIn) { lastTrayKey = ''; }
+// v32: 🍯 꿀+ 즉시 토핑 — 목표 호떡 위로 꿀 방울 파티클 + 완료 텍스트 (화면 모션은 render.js drawHoneyFx)
+function onHoneySprinkle(hIn) {
+  lastTrayKey = '';
+  const sc = R.honeyFxScreen ? R.honeyFxScreen() : null;
+  if (sc && sc.client) FX.spawnText(sc.client.x, Math.max(40, sc.client.y - 26), hIn.targetKind === 'item' ? '🍯 철판 호떡에 꿀 듬뿍~' : '🍯 꿀+ 듬뿍~', '#ffe27a', 13);
+}
+function onHoneyDone(hIn) {
+  lastTrayKey = '';
+  const sc = R.honeyFxScreen ? R.honeyFxScreen() : null;
+  if (!sc || !sc.client) return;
+  FX.spawnHoney(sc.client.x, sc.client.y - 6, 18);
+  FX.spawnSparks(sc.client.x, sc.client.y, 10, '#ffe066');
+  FX.spawnText(sc.client.x, Math.max(40, sc.client.y - 30), '🍯 꿀+ 토핑 완료!', '#ffe066', 15);
+}
+function onHoneyForce(hIn) { lastTrayKey = ''; }
 // v27: 손님 인사 피드백 — 손님마다 카드 위로 '👋 +8초' 말풍선이 톡 뜬다(카드의 .greet 애니메이션과 같은 박자)
 function onGreet(ci) {
   const btn = document.getElementById('cust' + ci);

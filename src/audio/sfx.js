@@ -428,3 +428,15 @@ export function sfxCinnaDone() {
   [1046, 1318, 1568, 2093].forEach((f, i) => tone(f, 0.16, 'triangle', 0.13, i * 0.06));
   noise(0.26, 0.08, 0.02, 3000, 5200, 1.4, 'bandpass');
 }
+// ===== v32: 🍯 꿀+ 즉시 토핑 — 꿀이 줄줄 내려앉는 소리 · 완료 =====
+export function sfxHoneyShake() {
+  logSfx('honey_shake');
+  tone(740, 0.10, 'sine', 0.11, 0, 990);
+  tone(990, 0.12, 'sine', 0.09, 0.07, 1320);
+  noise(0.16, 0.05, 0.02, 1200, 600, 0.8, 'lowpass');
+}
+export function sfxHoneyDone() {
+  logSfx('honey_done');
+  [1175, 1480, 1760].forEach((f, i) => tone(f, 0.15, 'triangle', 0.12, i * 0.06));
+  noise(0.18, 0.06, 0.01, 1400, 2600, 1.1, 'bandpass');
+}

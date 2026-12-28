@@ -113,7 +113,7 @@ export const S = {
   hapticLog: [],                // 햅틱 진동 기록 [{kind, ms, ok, supported, t}]
   goldenLog: [],                // 올 퍼펙트 명품 황금 호떡 완성 기록 [{ing, t}]
   // ===== v24: 시뮬 일일 목표 · 효자 메뉴 · VIP · 특제 토핑 · 꾸미기 =====
-  topping: null,                // 서빙 전 선택한 원터치 특제 토핑 ('cinnamon' | 'extraHoney' | null)
+  topping: null,                // (v31/v32 폐지 — 호환용) 미리 켜기(armed) 토핑 없음: 모든 특제 토핑은 즉시 뿌리기
   toppingLog: [],               // 특제 토핑 사용 기록 [{topping, ci, ing, matched, tip, t}]
   vipLog: [],                   // VIP 단골 등장·서빙 기록 [{type:'spawn'|'serve', slot/ci, ing, tip, rep, t}]
   simGoal: 0,                   // 이번 영업일의 목표 순수익(원) — sim 모드에서만 > 0
@@ -140,6 +140,9 @@ export const S = {
   //  · 토핑 자체(cup.cinna / it.cinna)는 누른/떨어뜨린 즉시 반영된다
   cinna: { active: false, via: '', targetKind: '', targetSlot: -1, cupFid: 0, itemId: 0, ing: '', startedAt: 0, doneAt: 0, doneSfx: false, result: '', fxDone: false },
   cinnaLog: [],                 // 시나몬 뿌리기 기록 [{type:'sprinkle'|'done'|'item'|'miss', ...}]
+  // ===== v32: 🍯 꿀+ 즉시 토핑 도구 — 미리 켜기(armed) 없이 버튼 탭/드래그로 바로 꿀+ 토핑 완료 (모션·기록) =====
+  honey: { active: false, via: '', targetKind: '', targetSlot: -1, cupFid: 0, itemId: 0, ing: '', startedAt: 0, doneAt: 0, doneSfx: false, result: '' },
+  honeyLog: [],                 // 꿀+ 뿌리기 기록 [{type:'sprinkle'|'done'|'miss', ...}]
 };
 S.bench.dough = true;
 

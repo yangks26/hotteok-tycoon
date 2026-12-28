@@ -66,6 +66,10 @@ export const G = {
   cinna3d: null,                // { active, phase, via, targetKind, slot, itemId, age, tilt, pos:{x,y,z}, home, bottleRect, homeRect, spout, cupTop, powder, haloOn, visible }
   cinnaUi: { active: false },   // { active, dragging, x, y, targetItem, hoverTray }
   cinnaDrag: null,              // 드래그 중 시나몬 고스트 { x, y, targetItem, targetTray, nx, ny }
+  // ===== v32: 🍯 꿀+ 즉시 토핑 — 버튼 드래그 고스트 · 화면 위 꿀 줄줄 모션 =====
+  honeyUi: { active: false },   // { dragging, x, y, targetItem, targetTray, targetSlot, inCanvas }
+  honeyDrag: null,              // 드래그 중 꿀+ 고스트 { x, y, targetItem, targetTray }
+  honeyFx: null,                // 뿌리는 중 꿀 방울 모션 { active, targetKind, targetSlot, itemId, age, x, y, phase }
   forcePortraitSigns: false,
   // ===== v11: 손님 앞 보온 쟁반 맛 표시 · 3D 알바생 =====
   trayStrip: null,              // 이번 프레임 쟁반 위 맛 배지 스트립 { x,y,w,h,cx,cy, chips:[{id,text,x,y,w,h}], tray:{x,y,w,h}, hover }
@@ -1144,8 +1148,10 @@ function makeItemObj(it) {
     const tg = makeItemToppings(k);
     tg.visible = false; topSets[k] = tg; tops.add(tg);
   }
-  // v31: ✨ 시나몬 토핑 — 철판 호떡에 미리 뿌려 둔 시나몬 가루(it.cinna 일 때만 보인다 · tops 와 함께 타원 스케일)
+  // v31/v32: ✨ 시나몬 토핑 — 철판 호떡에 미리 뿌려 둔 시나몬 가루(it.cinna 일 때만 보인다 · tops 와 함께 타원 스케일)
   const cinnaTop = makeItemToppings('cinna'); cinnaTop.visible = false; tops.add(cinnaTop);
+  // v32: 🍯 꿀+ 토핑 — 철판 호떡에 뿌려 둔 진한 꿀 시럽(it.honeyPlus 일 때만 보인다)
+  const honeyPlusTop = makeItemToppings('extraHoney'); honeyPlusTop.visible = false; tops.add(honeyPlusTop);
   tops.visible = false; group.add(tops);
   // 속재료 (과압으로 터졌을 때 옆구리에 새어 나온 색 점)
   const oozeMat = new THREE.MeshStandardMaterial({ color: new THREE.Color((ING[it.ing] || ING.honey).fill), roughness: 0.5 });
@@ -1175,7 +1181,7 @@ function makeItemObj(it) {
   }
   // 상대 탭 힌트용 큰 히트 판정은 투영 원으로 처리
   W.scene.add(group);
-  const o = { group, mesh, mat, gloss, glossMat, glossK: 0, oilRich: false, tops, topSets, cinnaTop, ooze, seep, seepMat, ice, ghost, shadow, lastFlipT: 0, flip: null, tone: new THREE.Color(0xf2e2c0), prevTone: new THREE.Color(0xf2e2c0),
+  const o = { group, mesh, mat, gloss, glossMat, glossK: 0, oilRich: false, tops, topSets, cinnaTop, honeyPlusTop, ooze, seep, seepMat, ice, ghost, shadow, lastFlipT: 0, flip: null, tone: new THREE.Color(0xf2e2c0), prevTone: new THREE.Color(0xf2e2c0),
     px: wx(it.x), pz: wz(it.y), py: LAYOUT.plateY, foot: 1, thick: 0.4, stage: it.stage, spawnT: performance.now(), prevStage: null, sizzleN: 0 };
   itemObjs.set(it.id, o);
   return o;
@@ -1270,6 +1276,8 @@ function updateItems(now, dt) {
       for (const k in o.topSets) o.topSets[k].visible = (k === it.ing) && (it.ing !== 'icecream' || scoopReady);
       // v31: 철판 호떡 위 ✨ 시나몬 토핑 — 상시 병으로 뿌려 두면(it.cinna) 구운 면 위에 갈색 가루가 얹혀 보인다
       if (o.cinnaTop) o.cinnaTop.visible = !!it.cinna && it.stage !== 'burnt';
+      // v32: 철판 호떡 위 🍯 꿀+ 토핑 — 꿀+ 버튼으로 뿌려 두면(it.honeyPlus) 반짝이는 꿀 시럽이 얹혀 보인다
+      if (o.honeyPlusTop) o.honeyPlusTop.visible = !!it.honeyPlus && it.stage !== 'burnt';
       // v29: 바깥으로 살짝 배어 나오는 속·토핑 — 압착 뒤 익어가며 가장자리에 속 색이 번지거나 터지면 보인다
       const seepOn = it.stage !== 'burnt' && it.stage !== 'reserved' && ((it.round >= 1 && it.cook >= 35) || !!it.burst);
       o.seep.visible = seepOn;
@@ -2040,6 +2048,15 @@ function updateEnv(now, dt) {
           ud.cinna.scale.setScalar(cs);
         }
       }
+      // v32: 🍯 꿀+ 토핑 완료 호떡 — 3D 미니 위에 반짝이는 꿀 시럽이 얹힌다
+      if (ud.honeyPlus) {
+        ud.honeyPlus.visible = !!cup.honeyPlus;
+        if (cup.honeyPlus) {
+          const hAge = now - (cup.honeyPlusAt || 0);
+          const hs2 = hAge < 420 ? 0.55 + 0.45 * Math.min(1, hAge / 420) + 0.35 * Math.sin(Math.PI * Math.min(1, hAge / 420)) : 1;
+          ud.honeyPlus.scale.setScalar(hs2);
+        }
+      }
       ud.flame.visible = !!cup.crispy;
       mn.position.y = 0.037 + ud.row * 0.020 + (i % 6) * 0.0008;
       let msc = 1;
@@ -2714,6 +2731,7 @@ function drawOilGauge(ctx, now) {
 const TRAY_CHIP_STYLE = {
   golden: { border: 'rgba(255, 230, 110, 1)', bg: 'rgba(94, 64, 8, 0.96)', fg: '#fff6c8', label: '👑' },
   cinna:  { border: 'rgba(255, 190, 96, 0.98)', bg: 'rgba(64, 34, 8, 0.95)', fg: '#ffe9c0', label: '✨' },
+  honeyPlus: { border: 'rgba(255, 220, 100, 1)', bg: 'rgba(78, 50, 6, 0.96)', fg: '#fff4c4', label: '🍯+' },
   honey:  { border: 'rgba(255, 196, 80, 0.96)', bg: 'rgba(64, 38, 6, 0.94)', fg: '#ffe6ae', label: '🍯' },
   seed:   { border: 'rgba(216, 172, 110, 0.96)', bg: 'rgba(44, 30, 12, 0.94)', fg: '#f6e2c0', label: '🌻' },
   cheese: { border: 'rgba(255, 226, 96, 0.96)', bg: 'rgba(60, 46, 6, 0.94)', fg: '#fff4bc', label: '🧀' },
@@ -2730,13 +2748,14 @@ function drawTrayOverlay(ctx, now) {
   const hover = !!(G.hover && G.hover.tray) && S.phase === 'play';
   const tray = S.tray || [];
   const counts = {};
-  let crispyN = 0, goldenN = 0, cinnaN = 0;
-  for (const c of tray) { counts[c.ing] = (counts[c.ing] || 0) + 1; if (c.crispy) crispyN++; if (c.perfect) goldenN++; if (c.cinna) cinnaN++; }
+  let crispyN = 0, goldenN = 0, cinnaN = 0, honeyPlusN = 0;
+  for (const c of tray) { counts[c.ing] = (counts[c.ing] || 0) + 1; if (c.crispy) crispyN++; if (c.perfect) goldenN++; if (c.cinna) cinnaN++; if (c.honeyPlus) honeyPlusN++; }
   // v18: 명품 황금 호떡(올 퍼펙트) 개수 — 맛 배지 앞에 별도 '👑×N' 황금 배지로 표시(info.golden · info.chips 에는 넣지 않아 기존 맛 배지 표기 그대로)
   const defs = [];
   if (goldenN) defs.push({ id: 'golden', text: '👑×' + goldenN, golden: true });
-  // v30: ✨ 시나몬 토핑 완료 호떡 개수 배지
+  // v30: ✨ 시나몬 토핑 완료 호떡 개수 배지 · v32: 🍯 꿀+ 토핑 완료 개수 배지
   if (cinnaN) defs.push({ id: 'cinna', text: '✨×' + cinnaN });
+  if (honeyPlusN) defs.push({ id: 'honeyPlus', text: '🍯+×' + honeyPlusN });
   for (const id of [...ING_ORDER, ...NEW_MENU]) if (counts[id]) defs.push({ id, text: TRA_CHIP_LABEL(id, counts[id]) });
   if (crispyN) defs.push({ id: 'crispy', text: '🔥×' + crispyN });
   if (hover) defs.push({ id: 'tap', text: '👆 탭! 서빙' });
@@ -2747,7 +2766,7 @@ function drawTrayOverlay(ctx, now) {
     rr(ctx, rx0 - 3, ry0 - 2, (rx1 - rx0) + 6, (ry1 - ry0) + 4, 6); ctx.stroke();
     ctx.restore();
   }
-  const info = { tray: { x: Math.round(rx0), y: Math.round(ry0), w: Math.round(rx1 - rx0), h: Math.max(4, Math.round(ry1 - ry0)) }, hover, chips: [], golden: null, counts, crispy: crispyN, goldenN, cinna: cinnaN, total: tray.length };
+  const info = { tray: { x: Math.round(rx0), y: Math.round(ry0), w: Math.round(rx1 - rx0), h: Math.max(4, Math.round(ry1 - ry0)) }, hover, chips: [], golden: null, counts, crispy: crispyN, goldenN, cinna: cinnaN, honeyPlus: honeyPlusN, total: tray.length };
   if (!defs.length) { G.trayStrip = Object.assign(info, { x: 0, y: 0, w: 0, h: 0, cx: Math.round((rx0 + rx1) / 2), cy: Math.round(ry0) }); return; }
   const fs = Wp < 480 ? 10 : 11;
   const bh = Wp < 480 ? 16 : 15;
@@ -3386,6 +3405,99 @@ function drawOverlay(now, dt) {
     G.drawnBadges.push({ id: 'cinnaDragLabel', text: label });
     G.cinnaGhost = { x: Math.round(gx), y: Math.round(gy - 16), label, labelRect: { x: lx, y: ly, w: lw, h: lh }, targetItem: d.targetItem === undefined ? null : d.targetItem, targetTray: !!d.targetTray, ring };
   }
+  // ---- v32: 🍯 꿀+ 버튼 드래그 고스트 (꿀 단지 아이콘 + '꿀+ 놓기!' + 철판 호떡 드롭 링) ----
+  if (G.honeyDrag) {
+    const d = G.honeyDrag;
+    const gx = clamp(d.x, 16, Wp - 16), gy = clamp(d.y, 16, Hp - 16);
+    let ring = null;
+    if (d.targetItem !== null && d.targetItem !== undefined && d.targetItem >= 0) {
+      const it = (S.items || []).find((x) => x.id === d.targetItem);
+      if (it) {
+        const hp = itemPx(it); const rr0 = Math.max(16, G.itemR * 1.25);
+        ring = { x: +hp.x.toFixed(1), y: +hp.y.toFixed(1), rx: +(rr0 * 1.25).toFixed(1), ry: +(rr0 * 0.9).toFixed(1) };
+        ctx.save(); ctx.strokeStyle = 'rgba(255, 224, 102, 0.98)'; ctx.lineWidth = 3; ctx.setLineDash([7, 5]); ctx.lineDashOffset = -(now / 40) % 12;
+        ctx.shadowColor = 'rgba(255, 190, 70, 0.95)'; ctx.shadowBlur = 10;
+        ctx.beginPath(); ctx.ellipse(hp.x, hp.y, ring.rx, ring.ry, 0, 0, Math.PI * 2); ctx.stroke(); ctx.setLineDash([]); ctx.shadowBlur = 0;
+        ctx.fillStyle = 'rgba(255, 224, 102, 0.18)'; ctx.fill(); ctx.restore();
+      }
+    }
+    ctx.save();
+    ctx.shadowColor = 'rgba(0,0,0,0.55)'; ctx.shadowBlur = 8;
+    ctx.fillStyle = 'rgba(64, 38, 6, 0.94)';
+    ctx.beginPath(); ctx.arc(gx, gy - 16, 16, 0, Math.PI * 2); ctx.fill();
+    ctx.shadowBlur = 0; ctx.strokeStyle = '#ffe066'; ctx.lineWidth = 2; ctx.stroke();
+    ctx.font = '800 16px Jua, "Noto Sans KR", sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.fillStyle = '#ffe9c4'; ctx.fillText('🍯', gx, gy - 15);
+    ctx.restore();
+    const label = '🍯 꿀+ 놓기!';
+    ctx.save();
+    ctx.font = '800 11px Jua, "Noto Sans KR", sans-serif';
+    const lw = Math.round(clamp(ctx.measureText(label).width + 16, 46, Wp - 4)), lh = 17;
+    const lx = Math.round(clamp(gx - lw / 2, 2, Math.max(2, Wp - lw - 2)));
+    const ly = Math.round(clamp(gy + 4, 2, Math.max(2, Hp - lh - 2)));
+    ctx.shadowColor = 'rgba(0,0,0,0.5)'; ctx.shadowBlur = 6;
+    ctx.fillStyle = 'rgba(64, 38, 6, 0.94)'; rr(ctx, lx, ly, lw, lh, lh / 2); ctx.fill();
+    ctx.shadowBlur = 0; ctx.strokeStyle = 'rgba(255, 224, 102, 0.98)'; ctx.lineWidth = 1.6; rr(ctx, lx, ly, lw, lh, lh / 2); ctx.stroke();
+    ctx.fillStyle = '#fff2c4'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(label, lx + lw / 2, ly + lh / 2 + 1);
+    ctx.restore();
+    G.badgeRects.push({ kind: 'honeyDragLabel', id: 'honeyDragLabel', text: label, x: lx, y: ly, w: lw, h: lh });
+    G.drawnBadges.push({ id: 'honeyDragLabel', text: label });
+    G.honeyGhost = { x: Math.round(gx), y: Math.round(gy - 16), label, labelRect: { x: lx, y: ly, w: lw, h: lh }, targetItem: d.targetItem === undefined ? null : d.targetItem, targetTray: !!d.targetTray, ring };
+  }
+  // ---- v32: 🍯 꿀+ 즉시 토핑 모션 — 목표 호떡 위로 꿀 방울이 줄줄 내려앉고 반짝이는 웅덩이가 번진다 ----
+  drawHoneyFx(ctx, now);
+}
+
+function drawHoneyFx(ctx, now) {
+  const h = S.honey || {};
+  const active = !!(h.active && S.phase === 'play');
+  if (!active) { G.honeyFx = { active: false, phase: 'idle' }; return; }
+  const age = Math.max(0, now - (h.startedAt || now));
+  const dur = 700;
+  let tx = null, ty = null;
+  if (h.targetKind === 'cup') {
+    const t = cinnaTrayTarget(h.targetSlot);
+    const p = project(t.x, t.y, t.z); tx = p.x; ty = p.y;
+  } else if (h.targetKind === 'item') {
+    const it = (S.items || []).find((x) => x.id === h.itemId);
+    if (it) { const p = itemPx(it); tx = p.x; ty = p.y; }
+  }
+  if (tx == null) { G.honeyFx = { active: true, phase: 'idle', age: Math.round(age) }; return; }
+  const k = clamp(age / dur, 0, 1);
+  const phase = age < 120 ? 'fly' : (k < 0.82 ? 'pour' : 'settle');
+  const Wp = G.W, Hp = G.H;
+  ctx.save();
+  const topY = Math.max(0, ty - 72);
+  const n = 11;
+  for (let i = 0; i < n; i++) {
+    const delay = (i / n) * 0.45;
+    const u = clamp((k - delay) / 0.42, 0, 1);
+    if (u <= 0 || u >= 1) continue;
+    const dropX = clamp(tx + Math.sin(i * 2.37 + age / 90) * (11 * (1 - u)) + (i - n / 2) * 2.4 * (1 - u), 2, Wp - 2);
+    const dropY = topY + (ty - topY) * (u * u * (3 - 2 * u));
+    const rad = 2.6 + (i % 3) * 0.9;
+    ctx.globalAlpha = 0.92 * (1 - u * 0.35);
+    ctx.fillStyle = '#ffb400';
+    ctx.beginPath(); ctx.ellipse(dropX, dropY, rad * 0.72, rad * 1.25, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = 'rgba(255,245,200,0.9)';
+    ctx.beginPath(); ctx.arc(dropX - rad * 0.22, dropY - rad * 0.35, rad * 0.28, 0, Math.PI * 2); ctx.fill();
+  }
+  const pk = clamp((k - 0.25) / 0.6, 0, 1);
+  if (pk > 0) {
+    ctx.globalAlpha = 0.5 * (1 - 0.35 * pk);
+    ctx.fillStyle = '#ffc21f';
+    ctx.beginPath(); ctx.ellipse(tx, ty + 2, 22 * pk, 9 * pk, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.globalAlpha = 0.75;
+    ctx.strokeStyle = '#fff0b0'; ctx.lineWidth = 1.6;
+    ctx.beginPath(); ctx.ellipse(tx, ty + 2, 22 * pk, 9 * pk, 0, 0, Math.PI * 2); ctx.stroke();
+  }
+  ctx.restore();
+  G.honeyFx = { active: true, phase, targetKind: h.targetKind, targetSlot: h.targetSlot == null ? -1 : h.targetSlot, itemId: h.itemId || 0, age: Math.round(age), k: +k.toFixed(3), x: +tx.toFixed(1), y: +ty.toFixed(1), drops: Math.round(k * n) };
+}
+
+export function honeyFxScreen() {
+  const fx = G.honeyFx; if (!fx || !fx.active) return null;
+  return { x: fx.x, y: fx.y, phase: fx.phase, client: canvasToClient(fx.x, fx.y), targetKind: fx.targetKind, targetSlot: fx.targetSlot, itemId: fx.itemId, active: true };
 }
 
 // =============================================================

@@ -737,6 +737,18 @@ export function makeItemToppings(ing) {
     const seeds2 = [[0.24, 0.9], [0.40, 2.8], [0.20, 3.9], [0.38, 5.6], [0.06, 3.0]].map(([r, a]) => _onDome(r, a, 0.065));
     g.add(_inst(T.sphere, seedA, seeds1.map((p) => [p[0], p[1], p[2], 0, 0, 0, 0.075, 0.05, 0.075]), 'cinnaSeedsA'));
     g.add(_inst(T.sphere, seedB, seeds2.map((p) => [p[0], p[1], p[2], 0, 0, 0, 0.06, 0.045, 0.06]), 'cinnaSeedsB'));
+  } else if (ing === 'extraHoney') {
+    // v32: 🍯 꿀+ 토핑 — 기본 꿀 토핑보다 넓고 진한 호박빛 시럽 웅덩이 + 반짝이는 꿀 방울 (단위 돔 좌표)
+    const hpMat = topCache().mat.honeyPlus || (topCache().mat.honeyPlus = new THREE.MeshStandardMaterial({ color: 0xffc21f, roughness: 0.08, metalness: 0.08, emissive: 0x9a5a00, emissiveIntensity: 1.15 }));
+    const hpGlow = topCache().mat.honeyPlusGlow || (topCache().mat.honeyPlusGlow = new THREE.MeshStandardMaterial({ color: 0xffe88a, roughness: 0.12, emissive: 0x8a6400, emissiveIntensity: 1.0 }));
+    const pool = new THREE.Mesh(T.disc, hpMat);
+    pool.position.set(0, 1.0, 0); pool.scale.set(0.62, 0.09, 0.58); g.add(pool);
+    const dr = [[0.50, 0.3], [0.56, 1.5], [0.52, 2.7], [0.48, 3.8], [0.54, 5.0]].map(([r, a], i) => {
+      const p = _onDome(r, a, 0.03); return [p[0], p[1], p[2], 0, a, 0, 0.11 + (i % 2) * 0.03, 0.06, 0.11 + (i % 2) * 0.03];
+    });
+    g.add(_inst(T.sphere, hpMat, dr, 'honeyPlusDrops'));
+    const gl = [[0.18, 0.5], [0.30, 2.4], [0.22, 4.4]].map(([r, a]) => { const p = _onDome(r, a, 0.075); return [p[0], p[1], p[2], 0, a, 0, 0.08, 0.035, 0.08]; });
+    g.add(_inst(T.sphere, hpGlow, gl, 'honeyPlusGlow'));
   }
   return g;
 }
@@ -2252,14 +2264,20 @@ export function buildWorld(scene, renderer, soft) {
       const cSeeds = [[-0.014, 0.026, 0.012, 0x6f4520], [0.010, 0.026, -0.010, 0xa86b34], [0.002, 0.028, 0.016, 0xd9a25a], [-0.010, 0.027, -0.014, 0xa86b34], [0.016, 0.025, 0.004, 0x6f4520]];
       for (const [sx, sy, sz, col] of cSeeds) cinnaT.add(mesh(new THREE.SphereGeometry(0.0042, 6, 4), std(col, { rough: 0.92 }), sx, sy, sz));
       cinnaT.visible = false;
+      // v32: 🍯 꿀+ 토핑 — 진한 호박빛 꿀 시럽 (cup.honeyPlus 일 때만 보인다)
+      const honeyPlusT = new THREE.Group();
+      honeyPlusT.add(mesh(new THREE.CylinderGeometry(0.029, 0.031, 0.010, 12), std(0xffc21f, { rough: 0.1, emissive: 0x9a5a00, emissiveIntensity: 1.15 }), 0, 0.016, 0));
+      honeyPlusT.add(mesh(new THREE.SphereGeometry(0.009, 6, 4), std(0xffe88a, { rough: 0.14, emissive: 0x8a6400, emissiveIntensity: 1.0 }), 0.016, 0.026, -0.008));
+      honeyPlusT.add(mesh(new THREE.SphereGeometry(0.007, 6, 4), std(0xffe88a, { rough: 0.14, emissive: 0x8a6400, emissiveIntensity: 1.0 }), -0.014, 0.026, 0.010));
+      honeyPlusT.visible = false;
       // 바삭(🔥) 호떡 — 작은 주황 불꼴 콘
       const flame = mesh(new THREE.ConeGeometry(0.013, 0.034, 6), basic(0xff9a2e), 0.030, 0.026, -0.020);
       // v18: 명품 황금 호떡(올 퍼펙트) — 미니 주위로 은은하게 도는 황금빛 광채(perfect 일 때만 표시)
       const halo = addGlowSprite(g, glow, 0xffe066, 0.285, 0, 0.022, 0, 0.0); halo.visible = false;
-      g.add(honeyT, seedT, cheeseT, sweetT, chocoT, icecreamT, cinnaT, flame, halo);
+      g.add(honeyT, seedT, cheeseT, sweetT, chocoT, icecreamT, cinnaT, honeyPlusT, flame, halo);
       g.position.set(-0.35 + col * 0.14, 0.037 + row * 0.020, row === 0 ? -0.070 : 0.062);
       g.visible = false;
-      g.userData = { mat, tops: { honey: honeyT, seed: seedT, cheese: cheeseT, sweet: sweetT, choco: chocoT, icecream: icecreamT }, honeyT, seedT, cheeseT, sweetT, chocoT, icecreamT, cinna: cinnaT, flame, halo, col, row };
+      g.userData = { mat, tops: { honey: honeyT, seed: seedT, cheese: cheeseT, sweet: sweetT, choco: chocoT, icecream: icecreamT }, honeyT, seedT, cheeseT, sweetT, chocoT, icecreamT, cinna: cinnaT, honeyPlus: honeyPlusT, flame, halo, col, row };
       trayG.add(g); W.trayMini.push(g);
     }
     scene.add(trayG); W.trayProp = trayG;

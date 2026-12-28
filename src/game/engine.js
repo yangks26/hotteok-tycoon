@@ -76,6 +76,8 @@ export function makeItem(ing, x, y) {
     extra: false, shaped: false, bubbleAt: 0, sizzleN: 0,
     // v31: 철판 위에서 상시 시나몬 병으로 미리 뿌려 둔 ✨ 시나몬 토핑
     cinna: false, cinnaAt: 0, cinnaVia: '',
+    // v32: 🍯 꿀+ 즉시 토핑 도구로 뿌려 둔 꿀+ 토핑
+    honeyPlus: false, honeyPlusAt: 0, honeyPlusVia: '',
   };
 }
 
@@ -104,7 +106,9 @@ export function newStats() {
            // v29: 후반 업그레이드 — 어묵 매대 부수입 · 더블 누르개 · 자동 기름 · 매니저 도마 준비 · 2호점
            standIncome: 0, doublePress: 0, autoOil: 0, managerPrep: 0, franchise: 0,
            // v30/v31: 시나몬 — 뿌리기 횟수 · 완료(쟁반/철판) · 빈 탭 안내
-           cinnaTaps: 0, cinnaTopped: 0, cinnaSkipped: 0, cinnaItemTopped: 0, cinnaMiss: 0 };
+           cinnaTaps: 0, cinnaTopped: 0, cinnaSkipped: 0, cinnaItemTopped: 0, cinnaMiss: 0,
+           // v32: 🍯 꿀+ 즉시 토핑 — 뿌리기 횟수 · 완료(쟁반/철판) · 빈 탭 안내
+           honeyTopped: 0, honeyItemTopped: 0, honeyMiss: 0 };
 }
 
 export function say(text, kind) {
@@ -261,6 +265,9 @@ export function resetGame(mode, opts) {
   // v31: 🧂 시나몬 상시 병 도구 모션 초기화
   S.cinna = { active: false, via: '', targetKind: '', targetSlot: -1, cupFid: 0, itemId: 0, ing: '', startedAt: 0, doneAt: 0, doneSfx: false, result: '', fxDone: false };
   S.cinnaLog = [];
+  // v32: 🍯 꿀+ 즉시 토핑 도구 모션 초기화
+  S.honey = { active: false, via: '', targetKind: '', targetSlot: -1, cupFid: 0, itemId: 0, ing: '', startedAt: 0, doneAt: 0, doneSfx: false, result: '' };
+  S.honeyLog = [];
   S.fire = null; S.fireLog = []; S.fireCooldownUntil = 0; S.oilLowMs = 0; S.fireWarnAt = 0; S.fireSmokeAt = 0; S.fireSprayAt = 0;
   S.ext = { down: false, x: 0, y: 0, sprayMs: 0, auto: false };
   S.pest = null; S.pestLog = []; S.pestNextAt = Infinity;
@@ -363,8 +370,9 @@ export function update(dt, now) {
     SFX.pumpSizzle(dt);
     return;
   }
-  if (S.phase !== 'play') { if (S.cinna && S.cinna.active) cancelCinna('phase'); SFX.pumpSizzle(dt); return; }
+  if (S.phase !== 'play') { if (S.cinna && S.cinna.active) cancelCinna('phase'); if (S.honey && S.honey.active) cancelHoney('phase'); SFX.pumpSizzle(dt); return; }
   updateCinnaMotion(now);
+  updateHoneyMotion(now);
 
   S.elapsed = Math.max(0, now - S.t0);
   updatePhysics(dt);
@@ -1397,8 +1405,11 @@ export function tapItem(id) {
       // v29: 골드 코팅 누르개(Lv.3) — 완벽 압착 황금 코팅 보너스
       goldCoat: !!it.goldCoat,
       // v31: 철판 호떡에 미리 뿌려 둔 ✨ 시나몬 토핑이 그대로 종이컵으로 넘어간다
-      cinna: !!it.cinna };
+      cinna: !!it.cinna,
+      // v32: 🍯 꿀+ 즉시 토핑도 그대로 종이컵으로 넘어간다
+      honeyPlus: !!it.honeyPlus };
     if (cup.cinna) { cup.topping = 'cinnamon'; cup.cinnaAt = it.cinnaAt || now; }
+    if (cup.honeyPlus) { cup.honeyPlusAt = it.honeyPlusAt || now; cup.honeyPlusVia = it.honeyPlusVia || ''; if (!cup.cinna) cup.topping = 'extraHoney'; }
     if (it.extra) S.stats.extraServed = (S.stats.extraServed || 0) + 1;
     if (crisp) S.stats.crisp++;
     if (dry) S.stats.dry++;
@@ -1433,12 +1444,18 @@ export function tapItem(id) {
   return false;
 }
 
-// v31: 손님에게 줄 컵 고르기 — 시나몬 요청 손님은 시나몬 완료 컵을 먼저, 그 외엔 일반 컵을 먼저 준다
+// v31/v32: 손님에게 줄 컵 고르기 — 특제 요청(cinnamon·extraHoney) 손님은 그 토핑이 얹힌 컵을 먼저, 그 외엔 일반 컵을 먼저 준다
 function pickCupFor(c) {
   const tray = S.tray || [];
   let ti = -1;
-  if (c.extra === 'cinnamon') ti = tray.findIndex((t) => t.ing === c.ing && t.cinna);
-  if (ti < 0 && c.extra !== 'cinnamon') ti = tray.findIndex((t) => t.ing === c.ing && !t.cinna);
+  if (c.extra === 'cinnamon') {
+    ti = tray.findIndex((t) => t.ing === c.ing && t.cinna && !t.honeyPlus);
+    if (ti < 0) ti = tray.findIndex((t) => t.ing === c.ing && t.cinna);
+  } else if (c.extra === 'extraHoney') {
+    ti = tray.findIndex((t) => t.ing === c.ing && t.honeyPlus && !t.cinna);
+    if (ti < 0) ti = tray.findIndex((t) => t.ing === c.ing && t.honeyPlus);
+  }
+  if (ti < 0) ti = tray.findIndex((t) => t.ing === c.ing && !t.cinna && !t.honeyPlus);
   if (ti < 0) ti = tray.findIndex((t) => t.ing === c.ing);
   return ti;
 }
@@ -1531,16 +1548,55 @@ export function tapTraySlot(slot) {
   return true;
 }
 
+// v32: 원하는 손님 카드로 직접 드래그 서빙 — 쟁반 칸의 호떡을 그 손님에게 바로 서빙(주문 맛이 맞을 때만)
+export function serveTraySlotTo(ci, slot) {
+  if (S.phase !== 'play') return false;
+  const i = Math.round(Number(slot));
+  const k = Math.round(Number(ci));
+  const cup = S.tray && S.tray[i];
+  const c = S.customers && S.customers[k];
+  if (!cup) {
+    SFX.sfxErr();
+    say('🧺 빈 보온 쟁반 칸이에요 — 다 익은 호떡을 건져 담아 보세요', 'info');
+    S.trayTapLog.push({ type: 'empty', via: 'drag', ci: k, slot: i, t: Math.round(S.now) });
+    if (S.trayTapLog.length > 40) S.trayTapLog.shift();
+    return false;
+  }
+  if (!c) {
+    SFX.sfxErr();
+    say('빈 손님 자리예요 — 기다리는 손님 카드 위에 놓아 주세요!', 'warn');
+    S.trayTapLog.push({ type: 'miss', via: 'drag', ci: k, slot: i, ing: cup.ing, why: 'empty-cust', t: Math.round(S.now) });
+    if (S.trayTapLog.length > 40) S.trayTapLog.shift();
+    return false;
+  }
+  if (cup.ing !== c.ing) {
+    SFX.sfxErr();
+    say(`이 손님은 ${ING[c.ing].emoji} ${ING[c.ing].name} 호떡을 주문했어요!`, 'warn');
+    S.trayTapLog.push({ type: 'miss', via: 'drag', ci: k, slot: i, ing: cup.ing, want: c.ing, t: Math.round(S.now) });
+    if (S.trayTapLog.length > 40) S.trayTapLog.shift();
+    return false;
+  }
+  S.tray.splice(i, 1);
+  S.trayTapLog.push({ type: 'serve', via: 'drag', ci: k, slot: i, ing: cup.ing, t: Math.round(S.now) });
+  if (S.trayTapLog.length > 40) S.trayTapLog.shift();
+  serveCup(k, cup);
+  if (ui.flashTray) ui.flashTray('serve');
+  return true;
+}
+
 // ===== v31: 🧂 시나몬 상시 병 도구 — 식용유 병처럼 조리대에 늘 놓인 3D 시나몬 병을 톡 누르거나 쟁반/철판 호떡 위로 끌어다 놓으면 바로 뿌려진다 =====
 //  · 미리 켜기(armed)/대기 팝업 없음 · 꿀+ 는 기존 원터치 armed 방식 유지
 //  · 원터치 톡: 지금 쟁반에 있는 일반 호떡 중 시나몬 요청 손님의 맛 우선 → 없으면 쟁반 맨 앞 일반 호떡
 //  · 드래그-드롭: 쟁반 속 일반 호떡 또는 철판 위 다 구워진(라운드 3/3 · 건질 수 있는) 호떡 위에 떨어뜨리면 즉시 적용
 export function cinnaPickTrayIndex() {
   const tray = S.tray || [];
+  const plain = (t) => t && !t.cinna && !t.honeyPlus;
   for (const c of S.customers) {
     if (!c || c.extra !== 'cinnamon') continue;
+    for (let i = 0; i < tray.length; i++) if (tray[i] && tray[i].ing === c.ing && plain(tray[i])) return i;
     for (let i = 0; i < tray.length; i++) if (tray[i] && tray[i].ing === c.ing && !tray[i].cinna) return i;
   }
+  for (let i = 0; i < tray.length; i++) if (plain(tray[i])) return i;
   for (let i = 0; i < tray.length; i++) if (tray[i] && !tray[i].cinna) return i;
   return -1;
 }
@@ -1668,20 +1724,144 @@ export function cancelCinna(why) {
   if (S.cinna && S.cinna.active) { S.cinna.active = false; S.cinna.result = why || 'cancel'; S.cinna.doneAt = S.now; }
 }
 
-// v24: 원터치 특제 토핑 버튼 — 다음에 내가 서빙하는 호떡 한 개에 뿌려서 나간다 (다시 누르면 해제)
+// ===== v32: 🍯 꿀+ 즉시 토핑 도구 — 미리 켜기(armed) 없이 버튼 탭/드래그로 바로 꿀+ 토핑 완료 =====
+//  · 원터치 탭: 쟁반에서 꿀+ 요청 손님 맛 우선 → 없으면 가장 앞 일반 호떡
+//  · 드래그-드롭: 쟁반 호떡 또는 철판 위 다 구워진(건질 수 있는) 호떡 위에 놓으면 즉시 적용
+export const HONEY_SHOWER_MS = 700;
+export function honeyPickTrayIndex() {
+  const tray = S.tray || [];
+  const plain = (t) => t && !t.honeyPlus && !t.cinna;
+  for (const c of S.customers) {
+    if (!c || c.extra !== 'extraHoney') continue;
+    for (let i = 0; i < tray.length; i++) if (tray[i] && tray[i].ing === c.ing && plain(tray[i])) return i;
+    for (let i = 0; i < tray.length; i++) if (tray[i] && tray[i].ing === c.ing && !tray[i].honeyPlus) return i;
+  }
+  for (let i = 0; i < tray.length; i++) if (plain(tray[i])) return i;
+  for (let i = 0; i < tray.length; i++) if (tray[i] && !tray[i].honeyPlus) return i;
+  return -1;
+}
+function startHoneyMotion(now, st) {
+  S.honey = Object.assign({ active: true, via: '', targetKind: '', targetSlot: -1, cupFid: 0, itemId: 0, ing: '', startedAt: now, doneAt: 0, doneSfx: false, result: 'done' }, st);
+  if (SFX.sfxHoneyShake) SFX.sfxHoneyShake();
+  Haptic.vibrate('flip');
+  if (ui.onHoneySprinkle) ui.onHoneySprinkle(Object.assign({}, S.honey));
+  return S.honey;
+}
+function honeyApplyCup(cup, slot, via) {
+  const now = S.now;
+  const si = typeof slot === 'number' && slot >= 0 ? slot : S.tray.indexOf(cup);
+  cup.honeyPlus = true; cup.honeyPlusAt = now; cup.honeyPlusVia = via || 'tap';
+  if (!cup.cinna) cup.topping = 'extraHoney';
+  S.stats.honeyTopped = (S.stats.honeyTopped || 0) + 1;
+  S.honeyLog.push({ type: 'sprinkle', target: 'cup', fid: cup.fid, slot: si, ing: cup.ing, via: via || 'tap', t: Math.round(now) });
+  if (S.honeyLog.length > 80) S.honeyLog.shift();
+  startHoneyMotion(now, { via: via || 'tap', targetKind: 'cup', targetSlot: si, cupFid: cup.fid, ing: cup.ing });
+  say('🍯 꿀+ 토핑 완료! 꿀+ 요청 손님에게 주면 +' + fmtWon(SPECIAL.extraHoney.tip) + '원!', 'ok');
+  return { done: true, target: 'cup', slot: si, fid: cup.fid, ing: cup.ing, via: via || 'tap' };
+}
+function honeyApplyItem(it, via) {
+  const now = S.now;
+  it.honeyPlus = true; it.honeyPlusAt = now; it.honeyPlusVia = via || 'drag';
+  S.stats.honeyTopped = (S.stats.honeyTopped || 0) + 1;
+  S.stats.honeyItemTopped = (S.stats.honeyItemTopped || 0) + 1;
+  S.honeyLog.push({ type: 'sprinkle', target: 'item', item: it.id, ing: it.ing, via: via || 'drag', t: Math.round(now) });
+  if (S.honeyLog.length > 80) S.honeyLog.shift();
+  startHoneyMotion(now, { via: via || 'drag', targetKind: 'item', itemId: it.id, ing: it.ing });
+  say('🍯 꿀+ 토핑 완료! 이제 건져서 담으면 🍯 꿀+ 호떡 — 꿀+ 요청 손님이면 +' + fmtWon(SPECIAL.extraHoney.tip) + '원!', 'ok');
+  return { done: true, target: 'item', item: it.id, ing: it.ing, via: via || 'drag' };
+}
+export function honeyTap(via) {
+  if (S.phase !== 'play') return false;
+  const i = honeyPickTrayIndex();
+  if (i < 0) {
+    SFX.sfxErr();
+    S.stats.honeyMiss = (S.stats.honeyMiss || 0) + 1;
+    S.honeyLog.push({ type: 'miss', via: via || 'tap', why: (S.tray && S.tray.length) ? 'all-honey' : 'empty-tray', t: Math.round(S.now) });
+    if (S.honeyLog.length > 80) S.honeyLog.shift();
+    say(S.tray && S.tray.length ? '쟁반의 호떡은 이미 🍯 꿀+ 토핑이 완료됐어요!' : '먼저 호떡을 구워 쟁반에 담아 주세요!', 'warn');
+    return false;
+  }
+  return honeyApplyCup(S.tray[i], i, via || 'tap');
+}
+export function honeyDrop(target) {
+  if (S.phase !== 'play') return false;
+  const t = target || {};
+  const now = S.now;
+  if (t.kind === 'cup' || t.kind === 'tray') {
+    let i = -1;
+    if (t.kind === 'cup') { const k = Math.round(Number(t.slot)); if (k >= 0 && k < S.tray.length) i = k; }
+    else i = honeyPickTrayIndex();
+    if (i < 0) {
+      SFX.sfxErr();
+      S.stats.honeyMiss = (S.stats.honeyMiss || 0) + 1;
+      S.honeyLog.push({ type: 'miss', via: 'drag', target: t.kind, slot: t.slot == null ? -1 : t.slot, why: 'wrong-slot', t: Math.round(now) });
+      if (S.honeyLog.length > 80) S.honeyLog.shift();
+      say(t.kind === 'cup' ? '빈 보온 쟁반 칸이에요 — 호떡이 담긴 칸 위에 🍯 꿀+ 버튼을 놓아 주세요!' : '먼저 호떡을 구워 쟁반에 담아 주세요!', 'warn');
+      return false;
+    }
+    const cup = S.tray[i];
+    if (cup.honeyPlus) {
+      SFX.sfxErr();
+      S.stats.honeyMiss = (S.stats.honeyMiss || 0) + 1;
+      S.honeyLog.push({ type: 'miss', via: 'drag', target: 'cup', slot: i, why: 'already', t: Math.round(now) });
+      if (S.honeyLog.length > 80) S.honeyLog.shift();
+      say('이 칸은 이미 🍯 꿀+ 토핑이 완료됐어요!', 'info');
+      return false;
+    }
+    return honeyApplyCup(cup, i, 'drag');
+  }
+  if (t.kind === 'item') {
+    const it = itemById(Math.round(Number(t.id)));
+    if (!it) { SFX.sfxErr(); return false; }
+    if (it.honeyPlus) {
+      SFX.sfxErr(); S.stats.honeyMiss = (S.stats.honeyMiss || 0) + 1;
+      S.honeyLog.push({ type: 'miss', via: 'drag', target: 'item', item: it.id, why: 'already', t: Math.round(now) });
+      if (S.honeyLog.length > 80) S.honeyLog.shift();
+      say('이미 🍯 꿀+ 토핑이 완료됐어요!', 'info'); return false;
+    }
+    if (!cinnaItemReady(it)) {
+      SFX.sfxErr();
+      S.stats.honeyMiss = (S.stats.honeyMiss || 0) + 1;
+      S.honeyLog.push({ type: 'miss', via: 'drag', target: 'item', item: it.id, why: 'not-done', t: Math.round(now) });
+      if (S.honeyLog.length > 80) S.honeyLog.shift();
+      say('아직 다 안 구워졌어요! 거의 다 구워진(건질 수 있는) 호떡이나 쟁반의 호떡 위에 놓아 주세요', 'warn');
+      return false;
+    }
+    return honeyApplyItem(it, 'drag');
+  }
+  SFX.sfxErr();
+  S.stats.honeyMiss = (S.stats.honeyMiss || 0) + 1;
+  S.honeyLog.push({ type: 'miss', via: 'drag', target: 'none', t: Math.round(now) });
+  if (S.honeyLog.length > 80) S.honeyLog.shift();
+  say('쟁반의 호떡이나 철판 위 다 구워진 호떡 위에 🍯 꿀+ 버튼을 놓아 주세요!', 'info');
+  return false;
+}
+export function updateHoneyMotion(now) {
+  const h = S.honey;
+  if (!h || !h.active) return;
+  const age = now - h.startedAt;
+  if (!h.doneSfx && age >= 200) {
+    h.doneSfx = true;
+    if (SFX.sfxHoneyDone) SFX.sfxHoneyDone();
+    if (ui.onHoneyDone) ui.onHoneyDone(Object.assign({}, h));
+  }
+  if (age >= HONEY_SHOWER_MS) {
+    h.active = false; h.doneAt = now;
+    S.honeyLog.push({ type: 'done', target: h.targetKind, slot: h.targetSlot, fid: h.cupFid, item: h.itemId, via: h.via, t: Math.round(now) });
+    if (S.honeyLog.length > 80) S.honeyLog.shift();
+    if (ui.onHoneyForce) ui.onHoneyForce(Object.assign({}, h));
+  }
+}
+export function cancelHoney(why) {
+  if (S.honey && S.honey.active) { S.honey.active = false; S.honey.result = why || 'cancel'; S.honey.doneAt = S.now; }
+}
+
+// v24/v32: 특제 토핑 버튼 — ✨ 시나몬(상시 병)·🍯 꿀+ 모두 미리 켜기(armed) 없이 누르면 바로 가장 알맞은 쟁반 호떡에 뿌려진다 (다시 눌러 해제 없음)
 export function toggleTopping(id) {
   if (!SPECIAL[id]) { S.topping = null; return null; }
   if (S.phase !== 'play') return S.topping;
-  // v31: ✨ 시나몬은 미리 켜는 토핑이 아니라 상시 병 도구 — 누르면 바로 가장 알맞은 쟁반 호떡에 원터치로 뿌린다
   if (id === 'cinnamon') { cinnaTap('button'); return S.topping; }
-  S.topping = S.topping === id ? null : id;
-  SFX.sfxUi();
-  if (S.topping) {
-    const sp = SPECIAL[id];
-    say(`${sp.emoji} ${sp.name} 준비! 이제 손님 카드(또는 쟁반 칸)를 탭해 서빙하면 이 호떡에 ${sp.short} 뿌려져 나가요 — ${sp.short} 요청 손님이면 +${fmtWon(sp.tip)}원!`, 'info');
-  } else {
-    say('특제 토핑을 내렸어요', 'info');
-  }
+  if (id === 'extraHoney') { honeyTap('button'); return S.topping; }
   return S.topping;
 }
 
@@ -1797,12 +1977,14 @@ function serveCup(ci, cup, opts) {
   const fever = now < S.feverUntil;
   const feverMul = fever ? FEVER_REV : 1;
   const evSaleMul = ev && ev.saleMul ? ev.saleMul : 1;
-  // v30: ✨ 시나몬은 종이컵 톡톡 단계에서 호떡에 얹힌다(cup.cinna) — 🍯 꿀+ 는 기존처럼 armed 후 서빙할 때 뿌린다
-  //  (알바 서빙은 armed 꿀+ 를 소모하지 않지만, 이미 얹힌 cup.cinna 시나몬은 그대로 나간다)
+  // v30/v31/v32: ✨ 시나몬(cup.cinna) · 🍯 꿀+(cup.honeyPlus) 모두 종이컵 토핑으로 얹혀 나간다 — 미리 켜기(armed) 없음
   const cupCinna = !!cup.cinna;
-  const armTop = (!staffSrv && S.topping && SPECIAL[S.topping] && S.topping !== 'cinnamon') ? S.topping : null;
-  const topId = cupCinna ? 'cinnamon' : armTop;
-  const specialMatch = !!topId && c.extra === topId;
+  const cupHoney = !!cup.honeyPlus;
+  let topId = null, specialMatch = false;
+  if (cupCinna && c.extra === 'cinnamon') { topId = 'cinnamon'; specialMatch = true; }
+  else if (cupHoney && c.extra === 'extraHoney') { topId = 'extraHoney'; specialMatch = true; }
+  else if (cupCinna) topId = 'cinnamon';
+  else if (cupHoney) topId = 'extraHoney';
   const specialTip = specialMatch ? (SPECIAL[topId].tip || SPECIAL_TIP) : 0;
   // v24: VIP 단골 — 팁 2배(높은 팁률) + 항상 VIP 팁(40%) · 서빙 시 평판 추가 보너스
   const vip = !!cu.vip;
@@ -1837,9 +2019,8 @@ function serveCup(ci, cup, opts) {
     S.stats.topped = (S.stats.topped || 0) + 1;
     if (specialMatch) S.stats.specialMatched = (S.stats.specialMatched || 0) + 1;
     S.toppingLog = S.toppingLog || [];
-    S.toppingLog.push({ topping: topId, ci, ing: c.ing, matched: specialMatch, tip: specialTip, from: cupCinna ? 'cup' : 'armed', t: Math.round(now) });
+    S.toppingLog.push({ topping: topId, ci, ing: c.ing, matched: specialMatch, tip: specialTip, from: 'cup', t: Math.round(now) });
     if (S.toppingLog.length > 40) S.toppingLog.shift();
-    if (armTop && S.topping === armTop) S.topping = null;   // 뿌린 토핑은 한 번 쓰고 내려간다
   }
 
   S.stats.served++;
@@ -1998,6 +2179,7 @@ function endGame(outcome, extra) {
   for (const it of S.items) { it.pressing = false; it.dragging = false; }
   S.bench.task = null; S.bench.queue = [];
   if (S.cinna && S.cinna.active) cancelCinna('end');
+  if (S.honey && S.honey.active) cancelHoney('end');
   if (S.fire) S.fire.active = false;
   S.ext.down = false;
   SFX.stopSizzle();
@@ -2628,6 +2810,11 @@ export function debugToggleTopping(id) { return toggleTopping(id); }
 export function debugCinnaTap(via) { return cinnaTap(via || 'debug'); }
 export function debugCinnaDrop(target) { return cinnaDrop(target); }
 export function debugCinnaState() { return { cinna: Object.assign({}, S.cinna), log: (S.cinnaLog || []).slice(-12) }; }
+// v32: 🍯 꿀+ 즉시 토핑 · 쟁반→손님 드래그 서빙 테스트 훅
+export function debugHoneyTap(via) { return honeyTap(via || 'debug'); }
+export function debugHoneyDrop(target) { return honeyDrop(target); }
+export function debugHoneyState() { return { honey: Object.assign({}, S.honey), log: (S.honeyLog || []).slice(-12) }; }
+export function debugServeTraySlotTo(ci, slot) { return serveTraySlotTo(ci, slot); }
 export function debugSetMoney(n) { S.money = Math.max(0, Math.round(n)); if (net.publishScore) net.publishScore((S.mode === 'ai' || S.mode === 'multi') ? netProfit() : S.money); return S.money; }
 // 6차: 테스트 준비용 — 장부를 조정해 실시간 순수익을 n원으로 맞춘다
 export function debugSetNet(n) {

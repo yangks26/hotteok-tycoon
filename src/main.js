@@ -68,6 +68,13 @@ window.__ht = {
   get cinnaUi() { return render.G.cinnaUi || null; },
   get cinnaDrag() { return render.G.cinnaDrag || null; },
   get cinnaGhost() { return render.G.cinnaGhost || null; },
+  // v32: 🍯 꿀+ 즉시 토핑 기록
+  get honey() { return S.honey || null; },
+  get honeyLog() { return S.honeyLog || []; },
+  get honeyFx() { return render.G.honeyFx || null; },
+  get honeyUi() { return render.G.honeyUi || null; },
+  get honeyDrag() { return render.G.honeyDrag || null; },
+  get honeyGhost() { return render.G.honeyGhost || null; },
   get standLog() { return S.standLog || []; },
   get autoOilLog() { return S.autoOilLog || []; },
   get managerLog() { return S.managerLog || []; },
@@ -115,6 +122,11 @@ window.__ht = {
     cinnaDrop(target) { return engine.debugCinnaDrop(target); },
     cinnaState() { return engine.debugCinnaState(); },
     cinnaHit(x, y) { return render.cinnaHit(x, y); },
+    // v32: 🍯 꿀+ 즉시 토핑 · 쟁반→손님 드래그 서빙
+    honeyTap(via) { return engine.debugHoneyTap(via); },
+    honeyDrop(target) { return engine.debugHoneyDrop(target); },
+    honeyState() { return engine.debugHoneyState(); },
+    serveTraySlotTo(ci, slot) { return engine.debugServeTraySlotTo(ci, slot); },
     setSimRep(v) { S.sim.rep = Math.max(0, Math.round(Number(v) || 0)); return S.sim.rep; },
     setUpg(obj) {
       const o = obj || {};
@@ -200,7 +212,7 @@ window.__ht = {
     trayStrip() { return render.G.trayStrip; },
     trayInfo() {
       const G = render.G, W = G.three && G.three.world;
-      const minis = W && W.trayMini ? W.trayMini.map((m, i) => ({ i, visible: !!m.visible, ing: m.visible && S.tray[i] ? S.tray[i].ing : null, crispy: m.visible && S.tray[i] ? !!S.tray[i].crispy : false, golden: m.visible && S.tray[i] ? !!S.tray[i].perfect : false, cinna: m.visible ? !!(m.userData.cinna && m.userData.cinna.visible) : false, halo: !!(m.userData.halo && m.userData.halo.visible), emissive: m.userData.mat.emissive ? m.userData.mat.emissive.getHexString() : '', emissiveI: m.userData.mat.emissiveIntensity != null ? +m.userData.mat.emissiveIntensity.toFixed(2) : 0, scale: +m.scale.x.toFixed(3), tops: m.visible ? Object.keys(m.userData.tops).filter((k) => m.userData.tops[k].visible) : [], flame: m.visible ? !!m.userData.flame.visible : false, color: m.userData.mat.color.getHexString() })) : [];
+      const minis = W && W.trayMini ? W.trayMini.map((m, i) => ({ i, visible: !!m.visible, ing: m.visible && S.tray[i] ? S.tray[i].ing : null, crispy: m.visible && S.tray[i] ? !!S.tray[i].crispy : false, golden: m.visible && S.tray[i] ? !!S.tray[i].perfect : false, cinna: m.visible ? !!(m.userData.cinna && m.userData.cinna.visible) : false, honeyPlus: m.visible ? !!(m.userData.honeyPlus && m.userData.honeyPlus.visible) : false, halo: !!(m.userData.halo && m.userData.halo.visible), emissive: m.userData.mat.emissive ? m.userData.mat.emissive.getHexString() : '', emissiveI: m.userData.mat.emissiveIntensity != null ? +m.userData.mat.emissiveIntensity.toFixed(2) : 0, scale: +m.scale.x.toFixed(3), tops: m.visible ? Object.keys(m.userData.tops).filter((k) => m.userData.tops[k].visible) : [], flame: m.visible ? !!m.userData.flame.visible : false, color: m.userData.mat.color.getHexString() })) : [];
       return { tray3d: G.tray3d, benchTray: G.bench && G.bench.tray, strip: G.trayStrip, hover: G.hover, minis, trayProp: !!(W && W.trayProp), trayShadow: !!(W && W.trayShadow), staffVisible: !!(W && W.staff && W.staff.visible) };
     },
     hoverBench(key) { const G = render.G; G.hover = { bench: key || null, tray: key === 'tray' }; return G.hover; },

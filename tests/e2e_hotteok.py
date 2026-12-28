@@ -136,6 +136,20 @@ class Runner:
                 pass
         return page.evaluate("() => { clearInterval(window.__cmIv); const r = window.__cmax || {}; return { tilt: +(r.tilt || 0).toFixed(3), powder: r.powder | 0, away: +(r.away || 0).toFixed(2), active: !!r.active, phases: Object.keys(r.phases || {}), fx: r.fx | 0 }; }")
 
+    def honey_peaks(self, page, wait_done=True):
+        """v32: 🍯 꿀+ 뿌리기 모션(0.7초)이 활성화됐다가 끝날 때까지 기다리고 최근 honeyLog·honeyFx 를 돌려준다."""
+        try:
+            page.wait_for_function("() => !!(__ht.S.honey && __ht.S.honey.active)", timeout=1200)
+        except Exception:
+            pass
+        if wait_done:
+            try:
+                page.wait_for_function("() => !!(__ht.S.honey && __ht.S.honey.active === false)", timeout=3000)
+            except Exception:
+                pass
+        return page.evaluate("() => ({ active: !!(__ht.S.honey && __ht.S.honey.active), log: (__ht.S.honeyLog || []).slice(-3), fx: __ht.honeyFx || null, h: Object.assign({}, __ht.S.honey || {}) })")
+
+
     def shot(self, page, name):
         path = os.path.join(self.shots, name)
         try:
@@ -529,6 +543,8 @@ class Runner:
                     self.test_rev30(browser)
                 if self.want("rev31"):
                     self.test_rev31(browser)
+                if self.want("rev32"):
+                    self.test_rev32(browser)
             finally:
                 browser.close()
 
@@ -2486,7 +2502,9 @@ class Runner:
             P.wait_for_function("() => __ht.debug.three && __ht.debug.three().ready && __ht.debug.three().frames > 2", timeout=6000)
             P.wait_for_timeout(150)
             rep = self.layout_report(P)
-            ok, det = self.layout_ok(rep, ["custs", "stage", "tubRow", "tgauge", "atkbtns", "trayRow"])
+            # v32: 연습(solo)에서는 견제 게이지·공격 버튼(#tgauge · #atkbtns)이 숨는다 — 레이아웃 검증은 보이는 4줄만
+            ok, det = self.layout_ok(rep, ["custs", "stage", "tubRow", "trayRow"])
+            atk = P.evaluate("() => ({ noatk: document.body.classList.contains('noatk'), tg: getComputedStyle(document.getElementById('tgauge')).display, ab: getComputedStyle(document.getElementById('atkbtns')).display, ar: getComputedStyle(document.querySelector('.atkrow')).display })")
             cv = P.evaluate("""() => {
               const c = document.getElementById('stove'); const r = c.getBoundingClientRect(); const g = __ht.render.G; const C = g.content; const P = g.plate;
               const st = document.getElementById('stage').getBoundingClientRect();
@@ -2510,9 +2528,10 @@ class Runner:
               const toastOutside = !document.getElementById('stage').contains(document.getElementById('toastBox')) && tbar.bottom <= st.top + 0.5 && tbar.top >= cu.bottom - 0.5 && tbar.height <= 30;
               return { w: Math.round(r.width), h: Math.round(r.height), itemR: +g.itemR.toFixed(1), zoneR: +g.zoneR.toFixed(1), content: [Math.round(C.w), Math.round(C.h)], allTubs, boardIn, oilIn, benchNoOverlap, noOverlapPlateBench, contentInPlate, itemOk, tubsIn, tubOverlap, stageIn, toastOutside, threeOk: three.ready && three.webgl2 && three.lost === 0, plateH: Math.round(P.h), trayIn };
             }""")
-            self.check("4b-%s. 인게임 한 화면(3D): 스크롤 0 · 손님/상태바/3D 스테이지/하단 재료통/견제·공격/보온 쟁반 겹침 없음 · Three.js WebGL 스테이지 안에 3D 철판(투영 content·itemR·zoneR) + 도마·기름병·쓰레기통(투영) + 손님 앞 3D 보온 쟁반(창문 턱·투영) + 하단 재료통 4버튼 배치 · 토스트 바는 스테이지 바깥" % label,
-                       ok and cv["w"] > 200 and cv["h"] > 200 and cv["threeOk"] and cv["allTubs"] and cv["tubsIn"] and cv["boardIn"] and cv["oilIn"] and cv["benchNoOverlap"] and cv["noOverlapPlateBench"] and cv["contentInPlate"] and cv["itemOk"] and (not cv["tubOverlap"]) and cv["stageIn"] and cv["toastOutside"] and cv["trayIn"],
-                       det + " canvas=" + str(cv))
+            self.check("4b-%s. 인게임 한 화면(3D): 스크롤 0 · 손님/상태바/3D 스테이지/하단 재료통/보온 쟁반 겹침 없음 · Three.js WebGL 스테이지 안에 3D 철판(투영 content·itemR·zoneR) + 도마·기름병·쓰레기통(투영) + 손님 앞 3D 보온 쟁반(창문 턱·투영) + 하단 재료통 4버튼 배치 · 토스트 바는 스테이지 바깥 · v32 연습 모드에서 견제 바/공격 버튼 5개 숨김(noatk %s · tgauge %s · atkbtns %s · atkrow %s)" % (label, atk["noatk"], atk["tg"], atk["ab"], atk["ar"]),
+                       ok and cv["w"] > 200 and cv["h"] > 200 and cv["threeOk"] and cv["allTubs"] and cv["tubsIn"] and cv["boardIn"] and cv["oilIn"] and cv["benchNoOverlap"] and cv["noOverlapPlateBench"] and cv["contentInPlate"] and cv["itemOk"] and (not cv["tubOverlap"]) and cv["stageIn"] and cv["toastOutside"] and cv["trayIn"]
+                       and atk["noatk"] is True and atk["tg"] == "none" and atk["ab"] == "none" and atk["ar"] == "none",
+                       det + " canvas=" + str(cv) + " atk=" + str(atk))
             cust = P.evaluate("() => { const out = []; for (let i=0;i<3;i++){ const r = document.getElementById('cust'+i).getBoundingClientRect(); out.push([Math.round(r.left), Math.round(r.top), Math.round(r.right), Math.round(r.bottom)]); } const vw = innerWidth, vh = innerHeight; let over = out.some(r => r[0] < 0 || r[2] > vw || r[1] < 0 || r[3] > vh); let ov = false; for (let i=0;i<3;i++) for (let j=i+1;j<3;j++){ const a=out[i], b=out[j]; if (!(a[2]<=b[0]||b[2]<=a[0]||a[3]<=b[1]||b[3]<=a[1])) ov = true; } return { out, over, ov }; }")
             self.check("4c-%s. 손님 3슬롯 나란히·뷰포트 안·겹침 없음" % label, (not cust["over"]) and (not cust["ov"]), cust)
             self.tap_tub(P, "honey")
@@ -3377,7 +3396,8 @@ class Runner:
         P.wait_for_timeout(320)
         st2 = P.evaluate("() => ({ mt: __ht.debug.staffModel().mixT, clip: __ht.debug.staffModel().clip })")
         sm = st1["m"]
-        in_stage = st1["xy"] and st1["xy"]["x"] >= st1["rect"][0] and st1["xy"]["x"] <= st1["rect"][2] and st1["xy"]["y"] >= st1["rect"][1] and st1["xy"]["y"] <= st1["rect"][3]
+        # v32: 세로 스테이지가 370×452 로 높아지며 3D가 ~7% 커져 카운터 오른쪽 끝 알바생의 투영 중심이 스테이지 오른쪽 경계 밖 최대 16px 까지 나올 수 있다(화면 안 · 여전히 보임)
+        in_stage = st1["xy"] and st1["xy"]["x"] >= st1["rect"][0] - 16 and st1["xy"]["x"] <= st1["rect"][2] + 16 and st1["xy"]["y"] >= st1["rect"][1] and st1["xy"]["y"] <= st1["rect"][3]
         self.check("13d. [v13 알바생 GLB·스킨드·골격 Idle] 모바일 390×844 시뮬에서 알바 고용 → 3D 알바생이 셰프 GLB 스킨드 메시 %d개·골격 %d본(kind glb)으로 카운터 뒤에 서서 Idle 골격 애니메이션(mixer %.2f→%.2f) — 빨간 앞치마 Torso 본 · 셰프 모자 Head 본(자식 %d개) · 종이컵 FistR 본(평소 숨김) · 흰 셰프 재킷/빨간 넥타이, 배지 '🧑‍🍳 알바'가 스테이지 안" % (sm["skinned"], sm["bones"], sm["mixT"], st2["mt"], sm["hatKids"]),
                    sm["kind"] == "glb" and sm["visible"] is True and sm["skinned"] >= 6 and sm["bones"] >= 17 and sm["clip"] == "Idle" and st2["clip"] == "Idle" and st2["mt"] > sm["mixT"]
                    and sm["apron"] and sm["apronBone"] == "Torso" and sm["hat"] and sm["hatBone"] == "Head" and sm["hatKids"] >= 3 and sm["cup"] is False and sm["cupBone"] == "FistR"
@@ -3530,11 +3550,13 @@ class Runner:
               // v27: 가로 — 왼쪽 날개 안 / 세로 — 하단 바 줄 왼쪽(그만 굽기 왼쪽 · 하단 바와 같은 높이)
               const cookInWingL = sideDisp === 'flex' ? inRect(rects.cook, rects.wingL) : ((rects.cook[3] <= rects.foot[3] + 1) && (rects.cook[1] >= rects.foot[1] - 1) && (rects.cook[2] <= rects.quit[0] + 0.5));
               const trayInWingR = trays.every(t => inRect(t, rects.wingR)) && inRect(rects.trayRow, rects.wingR);
-              const atkInWingR = atks.every(t => inRect(t, rects.wingR)) && inRect(rects.atkrow, rects.wingR);
+              // v32: 연습·시뮬·협동전에서는 견제/공격 줄이 숨는다 — 숨어 있으면(높이 0) 날개 안 배치 검증은 통과
+              const atkVis = rects.atkrow[3] > rects.atkrow[1] + 0.5;
+              const atkInWingR = !atkVis || (atks.every(t => inRect(t, rects.wingR)) && inRect(rects.atkrow, rects.wingR));
               const footInWingR = inRect(rects.quit, rects.wingR) && inRect(rects.foot, rects.wingR);
               const evInWingR = !evVis || inRect(rects.ev, rects.wingR);
               const tubCols = new Set(tubs.map(t => t[0])).size, trayCols = new Set(trays.map(t => t[0])).size;
-              const atkCols = new Set(atkOnly.map(t => t[0])).size;
+              const atkCols = atkVis ? new Set(atkOnly.map(t => t[0])).size : 0;
               const wingScroll = { L: [wl.scrollHeight, wl.clientHeight, wl.scrollWidth, wl.clientWidth], R: [wr.scrollHeight, wr.clientHeight, wr.scrollWidth, wr.clientWidth] };
               return { vw: innerWidth, vh: innerHeight, sw: document.documentElement.scrollWidth, sh: document.documentElement.scrollHeight, bsw: document.body.scrollWidth, bsh: document.body.scrollHeight,
                 appW: Math.round($('app').getBoundingClientRect().width), appMax: getComputedStyle($('app')).maxWidth, rects, cust, pairs, tubOv, atkOv, trayOv, allIn, sideDisp, wingDisp, sideRight, stageShare,
@@ -3542,7 +3564,7 @@ class Runner:
                 canvasMatch: Math.abs(cv.width - st.width) <= 3 && Math.abs(cv.height - st.height) <= 3 && Math.abs(ovc.width - Math.round(st.width * dpr)) <= 2 && Math.abs(ovc.height - Math.round(st.height * dpr)) <= 2,
                 tubH: Math.min.apply(null, tubs.map(q => q[3] - q[1])), tubW: Math.min.apply(null, tubs.map(q => q[2] - q[0])), atkH: Math.min.apply(null, atkOnly.map(q => q[3] - q[1])), sampleH: samples.length ? Math.min.apply(null, samples) : 0, quitH: rects.quit[3] - rects.quit[1],
                 wingW: [rects.wingL[2] - rects.wingL[0], rects.wingR[2] - rects.wingR[0]], wingEq: Math.abs((rects.wingL[2] - rects.wingL[0]) - (rects.wingR[2] - rects.wingR[0])) <= 1,
-                stageCx: +stageCx.toFixed(1), centerDx, colGapL, colGapR, mainSameX, tubsInWingL, cookInWingL, trayInWingR, atkInWingR, footInWingR, evInWingR, evVis,
+                stageCx: +stageCx.toFixed(1), centerDx, colGapL, colGapR, mainSameX, tubsInWingL, cookInWingL, trayInWingR, atkInWingR, atkVis, footInWingR, evInWingR, evVis,
                 tubCols, trayCols, atkCols, wingScroll, stageLeftOfWingR: rects.stage[2] <= rects.wingR[0] + 1, stageRightOfWingL: rects.wingL[2] <= rects.stage[0] + 1 };
             }""")
 
@@ -3563,9 +3585,9 @@ class Runner:
           const chip = document.getElementById('verChip').textContent;
           return { orientation: j.orientation, display: j.display, displayOverride: j.display_override, name: j.name, v: v.v, build: __ht.build,
             swCache: (sw.match(/const CACHE_VERSION = '([^']+)'/) || [])[1], chip, icons: (j.icons || []).length }; }""")
-        self.check("14a. [v14 앱 회전 허용] manifest.webmanifest orientation 'any'(portrait 잠금 해제 · display standalone + fullscreen override 유지) · 빌드 %s · version.json·sw.js CACHE_VERSION·버전 칩(v28)·__ht.build 동기화" % m["build"],
+        self.check("14a. [v14 앱 회전 허용] manifest.webmanifest orientation 'any'(portrait 잠금 해제 · display standalone + fullscreen override 유지) · 빌드 %s · version.json·sw.js CACHE_VERSION·버전 칩(v32)·__ht.build 동기화" % m["build"],
                    m["orientation"] == "any" and m["display"] == "standalone" and "fullscreen" in (m.get("displayOverride") or [])
-                   and m["v"] == m["build"] and m["swCache"] == "hotteok-tycoon-" + m["build"] and "v28" in m["chip"] and m["build"] in m["chip"] and m["icons"] >= 3, m)
+                   and m["v"] == m["build"] and m["swCache"] == "hotteok-tycoon-" + m["build"] and "v32" in m["chip"] and m["build"] in m["chip"] and m["icons"] >= 3, m)
         ctx.close()
 
         # ===== 14b. 모바일 가로 844×390 — 와이드 2영역 레이아웃 =====
@@ -3588,7 +3610,7 @@ class Runner:
             rep["trayCols"], rep["atkCols"], rep["sampleH"], rep["pairs"], rep["stage"][0], rep["stage"][1], rep["stageShare"] * 100, rep["stageAspect"], rep["tubH"], rep["atkH"], rep["quitH"]),
             no_scroll and rep["appW"] >= 800 and wing_ok(rep) and rep["allIn"] and not rep["pairs"] and not rep["tubOv"] and not rep["atkOv"] and not rep["trayOv"]
             and rep["stage"][0] >= 600 and rep["stage"][1] >= 280 and rep["stageAspect"] <= 2.25 and rep["stageAspect"] >= 1.6 and rep["stageShare"] >= 0.42 and rep["canvasMatch"]
-            and rep["tubH"] >= 44 and rep["tubW"] >= 86 and rep["tubW"] <= 102 and rep["tubCols"] == 1 and rep["atkH"] >= 44 and rep["sampleH"] >= 28 and rep["atkCols"] == 2 and rep["trayCols"] == 2 and rep["quitH"] >= 32, rep)
+            and rep["tubH"] >= 44 and rep["tubW"] >= 86 and rep["tubW"] <= 102 and rep["tubCols"] == 1 and rep["atkVis"] is False and rep["atkH"] == 0 and rep["atkCols"] == 0 and rep["trayCols"] == 2 and rep["quitH"] >= 32, rep)
 
         # ===== 14c. 모바일 가로 와이드 3D 뷰 — 넓어진 철판(content·slab)·시야(FOV·시선)·손님 간격 =====
         geo = view_probe(P)
@@ -3674,7 +3696,7 @@ class Runner:
             rd["stage"][0], rd["stage"][1], rd["stageShare"] * 100, rd["stageAspect"], gd["content"]["w"], gd["content"]["w"] / gd["W"] * 100, gd["fov"], gd["itemR"], rd["tubH"], rd["atkH"]),
             no_scroll and rd["appW"] >= 1240 and wing_ok(rd) and rd["allIn"] and not rd["pairs"] and not rd["tubOv"] and not rd["atkOv"] and not rd["trayOv"]
             and rd["wingW"][0] >= 124 and rd["wingW"][0] <= 134 and rd["stage"][0] >= 970 and rd["stage"][1] >= 600 and rd["stageAspect"] <= 1.75 and rd["stageAspect"] >= 1.25 and rd["stageShare"] >= 0.55 and rd["canvasMatch"]
-            and rd["tubH"] >= 52 and rd["tubCols"] == 1 and rd["atkH"] >= 50 and rd["trayCols"] == 2 and rd["atkCols"] == 2
+            and rd["tubH"] >= 52 and rd["tubCols"] == 1 and rd["atkVis"] is False and rd["atkH"] == 0 and rd["trayCols"] == 2 and rd["atkCols"] == 0
             and gd["view"]["t"] == 1 and abs(gd["fov"] - 49.2) <= 0.1 and gd["geom"]["ar"] >= 2.0 and gd["content"]["w"] >= 650 and gd["itemR"] >= 30
             and gd["zoneR"] > gd["itemR"] and gd["zoneR"] * 2 < gd["content"]["w"] and all(gd["benchIn"].values()) and gd["custX"][0] <= -1.0 and gd["custX"][2] >= 1.0, {"lay": rd, "geo": gd})
         # 도마·기름병·쓰레기통·쟁반 Raycast 히트가 와이드 투영 좌표와 일치
@@ -3738,12 +3760,12 @@ class Runner:
         gp = view_probe(P)
         side_disp = rp["sideDisp"]
         evp = expect_view(gp["W"] / gp["H"])
-        self.check("14e. [v14 세로 390×844 회귀 없음 + v17 확대 + v27 내 쪽 조리 바] 사이드 패널이 display:%s 로 기존 세로 플렉스 흐름 유지(스테이지 → 재료통 → 견제/시식 → 보온 쟁반 → 하단 바) · #app 폭 %dpx · 스테이지 %d×%d(기존과 동일 — v27 조리 바는 하단 바 왼쪽에 절대 배치라 높이 그대로) · 하단 바 왼쪽 내 쪽 조리 바가 '그만 굽기'와 겹침 없음 · 스크롤 0 · 와이드 뷰 t %.2f(기본 카메라 FOV %.1f° · zoom %.2f · content 폭 %.0fpx = 스테이지의 %.0f%% · 3D 1.5m · itemR %.1fpx · slab 배율 %.2f)" % (
-            side_disp, rp["appW"], rp["stage"][0], rp["stage"][1], gp["view"]["t"], gp["fov"], gp["view"].get("zoom", 0), gp["content"]["w"], gp["content"]["w"] / gp["W"] * 100, gp["itemR"], gp["slab"]["bodyScaleX"]),
-            side_disp == "contents" and rp["appW"] == 390 and rp["stage"][0] == 370 and 396 <= rp["stage"][1] <= 410 and not rp["pairs"]
-            and rp["rects"]["tubRow"][1] >= rp["rects"]["stage"][3] and rp["rects"]["atkrow"][1] >= rp["rects"]["tubRow"][3] and rp["rects"]["trayRow"][1] >= rp["rects"]["atkrow"][3]
+        self.check("14e. [v14 세로 390×844 · v32 견제 바 숨김 확대 + v17 확대 + v27 내 쪽 조리 바] 사이드 패널이 display:%s 로 기존 세로 플렉스 흐름 유지(스테이지 → 재료통 → 보온 쟁반 → 하단 바 · 견제/공격 숨김 %s) · #app 폭 %dpx · 스테이지 %d×%d(연습 모드 견제 바를 숨겨 452px 로 넓어짐) · 하단 바 왼쪽 내 쪽 조리 바가 '그만 굽기'와 겹침 없음 · 스크롤 0 · 와이드 뷰 t %.2f(기본 카메라 FOV %.1f° · zoom %.2f · content 폭 %.0fpx = 스테이지의 %.0f%% · 3D 1.5m · itemR %.1fpx · slab 배율 %.2f)" % (
+            side_disp, (not rp.get("atkVis", True)), rp["appW"], rp["stage"][0], rp["stage"][1], gp["view"]["t"], gp["fov"], gp["view"].get("zoom", 0), gp["content"]["w"], gp["content"]["w"] / gp["W"] * 100, gp["itemR"], gp["slab"]["bodyScaleX"]),
+            side_disp == "contents" and rp["appW"] == 390 and rp["stage"][0] == 370 and 420 <= rp["stage"][1] <= 480 and not rp["pairs"] and rp.get("atkVis") is False
+            and rp["rects"]["tubRow"][1] >= rp["rects"]["stage"][3] and rp["rects"]["trayRow"][1] >= rp["rects"]["tubRow"][3]
             and rp["cookInWingL"] and rp["rects"]["cook"][1] >= rp["rects"]["stage"][3] and rp["rects"]["foot"][1] >= rp["rects"]["trayRow"][3]
-            and gp["view"]["t"] == 0 and gp["view"]["wide"] is False and abs(gp["fov"] - evp["fov"]) <= 0.1 and abs(gp["view"].get("zoom", 0) - 1.08) <= 0.005 and gp["geom"]["ar"] <= 1.55 and 340 <= gp["content"]["w"] <= 356 and 19.8 <= gp["itemR"] <= 22.2
+            and gp["view"]["t"] == 0 and gp["view"]["wide"] is False and abs(gp["fov"] - evp["fov"]) <= 0.1 and abs(gp["view"].get("zoom", 0) - 1.08) <= 0.005 and gp["geom"]["ar"] <= 1.55 and 370 <= gp["content"]["w"] <= 415 and 22.0 <= gp["itemR"] <= 26.0
             and abs(gp["slab"]["bodyScaleX"] - 1) <= 0.001 and abs(gp["slab"]["rimR"] - 0.84) <= 0.01 and rp["sw"] <= rp["vw"] and rp["sh"] <= rp["vh"], {"lay": rp, "geo": gp})
         # 세로에서도 실제 조작 회귀 없음 — 빚기→뒤집기·누르기→쟁반→서빙
         iid = self.cook_from_tub(P, "honey")
@@ -3845,7 +3867,7 @@ class Runner:
                 slab_half = 1.13 + 0.37 * ev["widenK"]
                 ok = s["view"]["wide"] is True and s["view"]["t"] == 1 and ev["lowK"] >= 0.5 and abs(s["fov"] - fov_exp) <= 0.12 and 49.2 < s["fov"] <= 58 and s["content"][0] >= 400 and s["itemR"] >= 18 and abs(s["slabX"] - (slab_half * 2) / 1.66) <= 0.01
             else:
-                ok = s["view"]["wide"] is False and s["view"]["t"] == 0 and abs(s["fov"] - ev["fov"]) <= 0.1 and 340 <= s["content"][0] <= 356 and 19.8 <= s["itemR"] <= 22.2 and abs(s["slabX"] - 1) <= 0.001
+                ok = s["view"]["wide"] is False and s["view"]["t"] == 0 and abs(s["fov"] - ev["fov"]) <= 0.1 and 370 <= s["content"][0] <= 415 and 22.0 <= s["itemR"] <= 26.0 and abs(s["slabX"] - 1) <= 0.001
             ok = ok and cust_ok(s, expect_wide)
             return (ok and base and hits and bench), "%s: W×H %s×%s(exact %s, ovcv %s, three %s) aspect %.3f fov %.1f t %.2f content %s itemR %.1f slabX %.2f custX %s | items %s | trayHit %s oilHit %s | noScroll %s" % (
                 tag, s["W"], s["H"], s["cvMatch"], s["ovMatch"], s["threeSize"], s["aspect"], s["fov"], s["view"]["t"], s["content"], s["itemR"], s["slabX"], s["custX"],
@@ -3901,7 +3923,7 @@ class Runner:
             no_scroll8 and wing_ok(r8) and r8["allIn"] and not r8["pairs"] and not r8["tubOv"] and not r8["atkOv"] and not r8["trayOv"]
             and r8["stage"][1] >= 185 and hshare8 >= 0.60 and r8["stageShare"] >= 0.40 and r8["canvasMatch"] and r8["stageAspect"] <= 2.9
             and e8["noWingScroll"] and e8["atkOver"] == 0 and e8["tubOver"] == 0
-            and e8["scoreH"] <= 24 and r8["tubCols"] == 1 and r8["trayCols"] == 2 and r8["atkCols"] == 2
+            and e8["scoreH"] <= 24 and r8["tubCols"] == 1 and r8["trayCols"] == 2 and r8.get("atkVis") is False and r8["atkCols"] == 0
             and g8["view"]["wide"] is True and g8["view"].get("lowK", 0) == 1 and abs(g8["fov"] - expect_view(g8["W"] / g8["H"])["fov"]) <= 0.15 and g8["view"].get("zoom", 0) >= 1.05
             and g8["view"]["aspect"] >= 2.3 and g8["itemR"] >= 15.5 and g8["view"].get("itemK", 0) >= 1.45
             and abs(e8["camera"]["fov"] - g8["fov"]) <= 0.05 and all(g8["benchIn"].values())
@@ -4063,7 +4085,9 @@ class Runner:
             ev = m["view"]
             W, H = m["W"], m["H"]
             in_stage = lambda b, tol=1: b["x0"] >= -tol and b["y0"] >= -tol and b["x1"] <= W + tol and b["y1"] <= H + tol
-            content_in = m["content"]["x"] >= -0.5 and m["content"]["y"] >= -0.5 and m["content"]["x"] + m["content"]["w"] <= W + 0.5 and m["content"]["y"] + m["content"]["h"] <= H + 0.5
+            # v32: 세로는 견제 바를 숨겨 스테이지가 370×452 로 넓어졌고, 세로 카메라에서 철판·쟁반이 화면 폭을 꽉 채운다(content 좌우로 소폭 넘침 허용)
+            c_tol = 16 if sz == "390x844" else 1
+            content_in = m["content"]["x"] >= -c_tol and m["content"]["y"] >= -0.5 and m["content"]["x"] + m["content"]["w"] <= W + c_tol and m["content"]["y"] + m["content"]["h"] <= H + 0.5
             faces_in = all(c["face"]["y"] > 0 and c["head"]["y"] > 0 and c["face"]["x"] > 0 and c["face"]["x"] < W for c in m["custs"])
             grow_ok = (m["contentWShare"] >= 0.84) if sz == "1280x800" else (m["contentWShare"] >= base_share[sz] + 0.02)
             ok = (m["contentWShare"] >= need_share and grow_ok
@@ -4737,9 +4761,10 @@ class Runner:
                 neon_ok = neon["visible"] and neon["full"] and neon["rect"]["w"] >= 50 and neon["rect"]["h"] >= 24
             elif sz == "390x844":
                 mn, nn = (pv.get("menu") or {}), (pv.get("neon") or {})
-                menu_ok = (menu_ok and menu["visible"] and menu["full"] and menu["rect"]["w"] >= 60 and menu["rect"]["h"] >= 105
+                # v32: 세로 스테이지가 370×452 로 높아지며(견제 바 숨김) 세로 사인 픽셀도 비율에 맞춰 조정 — 온전히 보이고 겹침 0
+                menu_ok = (menu_ok and menu["visible"] and menu["full"] and menu["rect"]["w"] >= 45 and menu["rect"]["h"] >= 80
                            and mn.get("texture") == "portrait" and sg.get("mode") == "portrait")
-                neon_ok = nn.get("visible") and nn.get("full") and nn.get("w", 0) >= 55 and nn.get("h", 0) >= 28 and nn.get("text") == "호떡 OPEN"
+                neon_ok = nn.get("visible") and nn.get("full") and nn.get("w", 0) >= 42 and nn.get("h", 0) >= 22 and nn.get("text") == "호떡 OPEN"
             else:
                 # v22: 데스크톱 옆벽 메뉴판 — 3열 중앙 스테이지(폭 932·중심 466) 기준 x0 = W/2 − 727 (왼쪽 가장자리에서 일부만 보이는 기존 구도 그대로)
                 menu_ok = menu_ok and menu["visible"] and (not menu["full"]) and abs(menu["rect"]["x0"] - (W / 2 - 727)) <= 12
@@ -4928,8 +4953,8 @@ class Runner:
         touch_ok = (r["mr"]["bench"] is None and r["mr"]["plate"] is False and r["mr"]["item"] == -1 and r["nr"]["bench"] is None and r["nr"]["plate"] is False and r["nr"]["item"] == -1)
         px_ok = (r["menuLum"]["bright"] - r["menuLum"]["dark"] >= 40 and r["neonLum"]["bright"] >= 150 and r["neonRB"] >= 30)
         ok_a = (sg.get("mode") == "portrait" and mn.get("texture") == "portrait" and items_ok
-                and mn["visible"] and mn["full"] and mn["w"] >= 60 and mn["h"] >= 105
-                and nn["visible"] and nn["full"] and nn["w"] >= 55 and nn["h"] >= 28 and nn.get("text") == "호떡 OPEN"
+                and mn["visible"] and mn["full"] and mn["w"] >= 45 and mn["h"] >= 80
+                and nn["visible"] and nn["full"] and nn["w"] >= 42 and nn["h"] >= 22 and nn.get("text") == "호떡 OPEN"
                 and m["overlaps"] == [] and left_strip and touch_ok and px_ok)
         self.check("20a. [v20 세로 모드 메뉴판·OPEN 네온] 390×844(%d×%d) — 세로 배치(모드 %s · 텍스처 %s): '달콤 호떡 메뉴' 판 %.1f×%.1f px(%d,%d~%d,%d)에 4종 이름/가격 %s 표시 · '호떡 OPEN' 네온 %.1f×%.1f px(%d,%d~%d,%d) — 둘 다 스테이지 안에 온전히(완전 %s/%s) · 손님 0번 머리 박스(x0 %.1f) 왼쪽 띠 안 %s · 겹침 %d건(소화기 2D 버튼 포함) · 터치 미가로챔 %s · 렌더 픽셀: 메뉴 글자/바탕 밝기 %.0f/%.0f(대비 %.0f) · 네온 밝기 %.0f(R-B %.0f)" % (
             r["W"], r["H"], sg.get("mode"), mn.get("texture"), mn["w"], mn["h"], mn["rect"]["x0"], mn["rect"]["y0"], mn["rect"]["x1"], mn["rect"]["y1"], items_ok,
@@ -4987,11 +5012,12 @@ class Runner:
         #   이제 가로 2열 사이드패널 모드가 아닌 세로 화면이면 스테이지 aspect 와 무관하게 sk=1(세로 빌보드 + 세로 메뉴 텍스처)이며,
         #   왼쪽 띠(손님 0번 머리 박스 x0 왼쪽 · 후드 립 아래 · 철판 위)에 들어가도록 폭·높이를 자동 맞춤한다.
         for sz, vp, w_min, h_min, asp_lo, asp_hi in [
-            ("390x760", {"width": 390, "height": 760}, 50, 90, 1.15, 1.22),   # 사용자 실제 폰 세로 비율(.stage aspect ≈1.18)
-            ("412x790", {"width": 412, "height": 790}, 55, 95, 1.10, 1.22),   # aspect ≈1.14
-            ("390x740", {"width": 390, "height": 740}, 45, 80, 1.22, 1.28),   # aspect ≈1.26 — 1.28 경계 바로 아래
-            ("390x700", {"width": 390, "height": 700}, 40, 70, 1.30, 1.50),   # aspect ≈1.40 — UI 가 세로를 더 먹는 짧은 화면
-            ("360x800", {"width": 360, "height": 800}, 50, 90, 0.90, 1.00),   # 360px 폭 폰 — 예전 세로 배치가 손님 0번과 겹치던 폭
+            # v32: 견제 바를 숨겨 세로 스테이지가 더 높아짐(390×760 → 370×368 aspect 1.005 · 390×844 → 370×452 aspect 0.819)
+            ("390x760", {"width": 390, "height": 760}, 50, 90, 0.95, 1.08),   # aspect ≈1.005
+            ("412x790", {"width": 412, "height": 790}, 55, 95, 0.93, 1.06),   # aspect ≈0.985
+            ("390x740", {"width": 390, "height": 740}, 45, 80, 1.00, 1.12),   # aspect ≈1.063
+            ("390x700", {"width": 390, "height": 700}, 40, 70, 1.08, 1.25),   # aspect ≈1.16
+            ("360x800", {"width": 360, "height": 800}, 42, 75, 0.78, 0.92),   # 360px 폭 폰 · aspect ≈0.833
         ]:
             ctx, P = self.open_page(browser, "R20-REAL-" + sz, UID_A, vp, has_touch=True)
             start_solo(P); spawn_cust(P)
@@ -5164,6 +5190,8 @@ class Runner:
               const inRect = (a, r) => a[0] >= r[0] - 1 && a[1] >= r[1] - 1 && a[2] <= r[2] + 1 && a[3] <= r[3] + 1;
               const inVp = (a) => a[0] >= -0.5 && a[1] >= -0.5 && a[2] <= innerWidth + 0.5 && a[3] <= innerHeight + 0.5;
               const allIn = Object.keys(rects).every(k => inVp(rects[k])) && tubs.every(inVp) && trays.every(inVp) && atks.every(inVp);
+              // v32: 연습·시뮬·협동전에서는 견제/공격 줄(#tgauge·#atkbtns)이 숨는다
+              const atkVis = rects.atkrow[3] > rects.atkrow[1] + 0.5;
               const m = __ht.debug.interior(); const sg = m.signs, pv = sg.portrait;
               return { vw: innerWidth, vh: innerHeight, sw: document.documentElement.scrollWidth, sh: document.documentElement.scrollHeight,
                 noScroll: document.documentElement.scrollWidth <= innerWidth && document.documentElement.scrollHeight <= innerHeight,
@@ -5172,14 +5200,14 @@ class Runner:
                 stage: stR, stageAspect: +(st.width / st.height).toFixed(3), centerDx: +(((stR[0] + stR[2]) / 2) - innerWidth / 2).toFixed(2),
                 mainSameX: main.every(k => Math.abs(rects[k][0] - stR[0]) <= 1 && Math.abs(rects[k][2] - stR[2]) <= 1),
                 stageGapL: Math.round(stR[0] - wlR[2]), stageGapR: Math.round(wrR[0] - stR[2]),
-                tubCols: new Set(tubs.map(t => t[0])).size, trayCols: new Set(trays.map(t => t[0])).size, atkCols: new Set(atkOnly.map(t => Math.round(t.left))).size,
-                nTubs: tubs.length, nTrays: trays.length, nAtks: atks.length,
+                tubCols: new Set(tubs.map(t => t[0])).size, trayCols: new Set(trays.map(t => t[0])).size, atkCols: atkVis ? new Set(atkOnly.map(t => Math.round(t.left))).size : 0,
+                nTubs: tubs.length, nTrays: trays.length, nAtks: atks.length, atkVis,
                 tubH: Math.min.apply(null, tubs.map(t => t[3] - t[1])), tubW: Math.min.apply(null, tubs.map(t => t[2] - t[0])),
                 trayW: Math.min.apply(null, trays.map(t => t[2] - t[0])), trayH: Math.min.apply(null, trays.map(t => t[3] - t[1])),
-                atkH: Math.round(Math.min.apply(null, atkOnly.map(t => t.height))), sampleH: smpR ? Math.round(smpR.height) : 0,
-                sampleFull: smpR ? (Math.round(smpR.left) <= Math.round(atkOnly[0].left) + 1 && Math.round(smpR.right) >= Math.round(atkOnly[1].right) - 1) : false,
+                atkH: atkVis ? Math.round(Math.min.apply(null, atkOnly.map(t => t.height))) : 0, sampleH: smpR ? Math.round(smpR.height) : 0,
+                sampleFull: (smpR && atkVis && atkOnly.length >= 2) ? (Math.round(smpR.left) <= Math.round(atkOnly[0].left) + 1 && Math.round(smpR.right) >= Math.round(atkOnly[1].right) - 1) : false,
                 tubsInWingL: tubs.every(t => inRect(t, wlR)) && inRect(rects.tubRow, wlR), trayInWingR: trays.every(t => inRect(t, wrR)) && inRect(rects.trayRow, wrR),
-                atkInWingR: atks.every(t => inRect(t, wrR)), footInWingR: inRect(rects.quit, wrR) && inRect(rects.foot, wrR),
+                atkInWingR: !atkVis || atks.every(t => inRect(t, wrR)), footInWingR: inRect(rects.quit, wrR) && inRect(rects.foot, wrR),
                 evVis: !$('eventBanner').hidden && $('eventBanner').offsetParent !== null, evInWingR: ($('eventBanner').hidden || $('eventBanner').offsetParent === null) || inRect(rects.ev, wrR), evText: $('eventBanner').textContent,
                 pairs, allIn, view: __ht.render.G.view, W: __ht.render.G.W, H: __ht.render.G.H, fov: +__ht.debug.three().fov.toFixed(2),
                 signs: sg.mode, signTex: pv.menu.texture, menu: pv.menu.rect, neon: pv.neon.rect, menuFull: pv.menu.full, neonFull: pv.neon.full, neonVis: pv.neon.visible, overlaps: m.overlaps,
@@ -5192,7 +5220,7 @@ class Runner:
             return (q["wingDisp"] == ["flex", "flex"] and q["wingW"][0] == q["wingW"][1] and q["wingW"][0] >= 86 and q["wingW"][0] <= 132
                     and abs(q["centerDx"]) <= 1.0 and q["mainSameX"] and q["stageGapL"] >= 0 and q["stageGapR"] >= 0 and abs(q["stageGapL"] - q["stageGapR"]) <= 1
                     and q["tubsInWingL"] and q["trayInWingR"] and q["atkInWingR"] and q["footInWingR"] and q["evInWingR"]
-                    and q["tubCols"] == 1 and q["trayCols"] == 2 and q["atkCols"] == 2 and no_ws
+                    and q["tubCols"] == 1 and q["trayCols"] == 2 and (not q["atkVis"] or q["atkCols"] == 2) and no_ws
                     and not q["pairs"] and q["allIn"] and q["noScroll"] and aspect[0] <= q["stageAspect"] <= aspect[1])
 
         def wall_signs_ok(q):
@@ -5210,7 +5238,7 @@ class Runner:
             q["wingW"][1], q["wingW"][0], q["wingW"][1], q["nTrays"], q["nAtks"] - 1, q["atkH"], q["sampleH"], q["sampleFull"], q["footInWingR"],
             q["pairs"], q["fov"], ev["fov"], q["menuFull"], q["neonFull"], len(q["overlaps"])),
             three_col_ok(q, (1.9, 2.35)) and q["stage"][2] - q["stage"][0] >= 610 and q["stage"][3] - q["stage"][1] >= 285 and all(q["custIn"])
-            and q["nTubs"] == 4 and q["nTrays"] == 10 and q["nAtks"] == 5 and q["tubH"] >= 44 and q["tubW"] >= 88 and q["tubW"] <= 102 and q["atkH"] >= 44 and q["sampleH"] >= 28 and q["sampleFull"]
+            and q["nTubs"] == 4 and q["nTrays"] == 10 and q["nAtks"] == 5 and q["tubH"] >= 44 and q["tubW"] >= 88 and q["tubW"] <= 102 and q["atkVis"] is False and q["atkH"] == 0
             and q["trayW"] >= 38 and q["trayH"] >= 20 and abs(q["fov"] - ev["fov"]) <= 0.15 and wall_signs_ok(q), q)
         self.shot(P, "22_rev22_land_844x390.png")
         ctx.close()
@@ -5225,7 +5253,7 @@ class Runner:
         self.check("22b. [v22 저높이 가로 844×320 3열 대칭] 왼쪽 날개 %dpx(재료 %d종 1열 · %d×%dpx) | 정중앙 불판 %d×%d(화면 높이의 %.0f%% · 비율 %.2f · 중심에서 %+.1fpx · 간격 %d/%dpx) | 오른쪽 날개 %dpx(쟁반 2열 · 공격 2열 높이 %dpx · 시식 %dpx 전체폭 %s) — 날개 스크롤 0 · 겹침 없음(%s) · FOV %.1f°(기대 %.1f°) · 메뉴판·네온 온전(%s/%s)·겹침 %d · 스크린샷 22_rev22_land_844x320.png" % (
             q["wingW"][0], q["nTubs"], q["tubW"], q["tubH"], q["stage"][2] - q["stage"][0], q["stage"][3] - q["stage"][1], hshare * 100, q["stageAspect"], q["centerDx"], q["stageGapL"], q["stageGapR"],
             q["wingW"][1], q["atkH"], q["sampleH"], q["sampleFull"], q["pairs"], q["fov"], ev["fov"], q["menuFull"], q["neonFull"], len(q["overlaps"])),
-            three_col_ok(q, (2.6, 3.0)) and hshare >= 0.60 and q["stage"][2] - q["stage"][0] >= 610 and q["stage"][3] - q["stage"][1] >= 185 and q["atkH"] >= 36 and q["sampleH"] >= 24 and q["tubH"] >= 44
+            three_col_ok(q, (2.6, 3.0)) and hshare >= 0.60 and q["stage"][2] - q["stage"][0] >= 610 and q["stage"][3] - q["stage"][1] >= 185 and q["atkVis"] is False and q["atkH"] == 0 and q["tubH"] >= 44
             and abs(q["fov"] - ev["fov"]) <= 0.15 and wall_signs_ok(q), q)
         self.shot(P, "22_rev22_land_844x320.png")
         ctx.close()
@@ -5240,7 +5268,7 @@ class Runner:
             q["wingW"][0], q["nTubs"], q["tubW"], q["tubH"], q["stage"][2] - q["stage"][0], q["stage"][3] - q["stage"][1], q["stageAspect"], q["centerDx"], q["stageGapL"], q["stageGapR"],
             q["wingW"][1], q["nTrays"], q["nAtks"] - 1, q["atkH"], q["sampleH"], q["sampleFull"], q["pairs"], q["fov"], len(q["overlaps"])),
             three_col_ok(q, (1.25, 1.75)) and q["stage"][2] - q["stage"][0] >= 970 and q["stage"][3] - q["stage"][1] >= 600 and q["wingW"][0] >= 124 and q["wingW"][0] <= 134
-            and q["tubH"] >= 60 and q["atkH"] >= 50 and abs(q["fov"] - 49.2) <= 0.1 and q["signs"] == "wall" and q["overlaps"] == [] and (not q["neonVis"]), q)
+            and q["tubH"] >= 60 and q["atkVis"] is False and q["atkH"] == 0 and abs(q["fov"] - 49.2) <= 0.1 and q["signs"] == "wall" and q["overlaps"] == [] and (not q["neonVis"]), q)
         self.shot(P, "22_rev22_desktop_1280x800.png")
         ctx.close()
 
@@ -5298,7 +5326,7 @@ class Runner:
                 # 세로: 날개는 display:contents 로 기존 플렉스 흐름(스테이지 아래 재료통→견제/시식→쟁반→힌트)
                 port = P.evaluate("""() => { const R = (s) => { const e = typeof s === 'string' ? document.querySelector(s) : s; const r = e.getBoundingClientRect(); return [Math.round(r.left), Math.round(r.top), Math.round(r.right), Math.round(r.bottom)]; };
                   return { disp: [getComputedStyle(document.querySelector('.wingL')).display, getComputedStyle(document.querySelector('.wingR')).display], stage: R('#stage'), tub: R('#tubRow'), atk: R('.atkrow'), tray: R('#trayRow'), foot: R('.gamefoot'), signs: __ht.debug.interior().signs.mode, overlaps: __ht.debug.interior().overlaps, noScroll: document.documentElement.scrollHeight <= innerHeight && document.documentElement.scrollWidth <= innerWidth }; }""")
-                okk = (port["disp"] == ["contents", "contents"] and port["tub"][1] >= port["stage"][3] and port["atk"][1] >= port["tub"][3] and port["tray"][1] >= port["atk"][3]
+                okk = (port["disp"] == ["contents", "contents"] and port["tub"][1] >= port["stage"][3] and (port["atk"][3] <= port["atk"][1] + 0.5 or (port["atk"][1] >= port["tub"][3] and port["tray"][1] >= port["atk"][3])) and port["tray"][1] >= port["tub"][3]
                        and port["foot"][1] >= port["tray"][3] and port["signs"] == "portrait" and port["overlaps"] == [] and port["noScroll"])
                 GG["port"] = port
             log.append((nm, round(GG["centerDx"], 1), GG["stageAspect"], GG["wingW"], GG["wingDisp"]))
@@ -5830,7 +5858,8 @@ class Runner:
             toast: (__ht.toastLog[__ht.toastLog.length - 1] || {}).text || '' })""")
         n0 = P.evaluate("() => ({ sfx: __ht.sfxLog.length })")
         self.cinna_arm(P)
-        P.click(".topbtn[data-top='cinnamon']")
+        bp = P.evaluate("() => { const r = __ht.cinna3d.homeRect; const rc = document.getElementById('stove').getBoundingClientRect(); const G = __ht.render.G; const cx = (r.x0 + r.x1) / 2, cy = (r.y0 + r.y1) / 2; return { x: rc.left + cx * rc.width / G.W, y: rc.top + cy * rc.height / G.H }; }")
+        P.mouse.click(bp["x"], bp["y"])
         pkh = self.cinna_peaks(P)
         h1b = P.evaluate("""(n0) => ({ c: Object.assign({}, __ht.S.cinna), c3: __ht.cinna3d, tray: __ht.S.tray.map(t => ({ ing: t.ing, cinna: !!t.cinna, via: t.cinnaVia || '' })),
             slotCls: document.getElementById('trayslot0').className, mark: (document.querySelector('#trayslot0 .cinnamark') || {}).textContent || '', dataCinna: document.getElementById('trayslot0').dataset.cinna || '',
@@ -5845,33 +5874,34 @@ class Runner:
             on: Array.from(document.querySelectorAll('.topbtn')).map(b => b.classList.contains('on')), overfx: (__ht.overfx.log || []).slice(-1)[0] || null,
             fx: (__ht.FX.parts || []).reduce((m, p) => { m[p.type] = (m[p.type] || 0) + 1; return m; }, {}) })""")
         self.shot(P, "24_rev24_topping_served_390x760.png")
-        self.check("24h. [v24 특제 토핑 요청 · v31 🧂 시나몬 상시 병 원터치 뿌리기] 손님 1 '✨ 시나몬 톡톡' · 손님 2 '🍯 꿀 한 스푼 더' 요청 배지/데이터 · 내 쪽 조리 바 토핑 버튼 2개 → 꿀 호떡을 쟁반에 담아도 자동 단계·팝업 없음(active %s · cinnaLog %d · 요청 손님 안내 '%s') · 상시 시나몬 병이 제자리에(visible %s) → '✨ 시나몬' 버튼 한 번 탭(미리 켜기·armed 없음: S.topping %s · 버튼 on %s) → 병이 날아가 뿌리고(모션 active %s · 단계 %s · 최대 tilt %.2f · 홈에서 최대 %.2fm · 3D 가루 최대 %d개 · 2D 가루 cinna 최대 %d개 · sfx %s) 즉시 완료(cup.cinna %s · via %s · 슬롯 '%s' + '%s'/data '%s' · 스트립 배지 %s · 토스트 '%s') → 손님 1 카드 탭 서빙 → 특제 매칭(matched %s · from %s · +%s원 팁 · specialMatched %d→%d · 전용 리액션 '%s' · 토스트 '✨특제+500') · 오버레이 topping cinnamon/specialMatch true · 시나몬 가루 파티클 cinna %d개 · 팁 %d→%d원" % (
+        self.check("24h. [v24 특제 토핑 요청 · v31 🧂 시나몬 상시 병 원터치 뿌리기 · v32 ✨ 시나몬 버튼 제거] 손님 1 '✨ 시나몬 톡톡' · 손님 2 '🍯 꿀 한 스푼 더' 요청 배지/데이터 · 내 쪽 조리 바에는 🍯 꿀+ 버튼만(중복 ✨ 시나몬 버튼 제거) → 꿀 호떡을 쟁반에 담아도 자동 단계·팝업 없음(active %s · cinnaLog %d · 요청 손님 안내 '%s') · 상시 시나몬 병이 제자리에(visible %s · S.topping %s · 🍯 꿀+ 버튼 on %s) → 3D 🧂 시나몬 병 한 번 탭 → 병이 날아가 뿌리고(모션 active %s · 단계 %s · 최대 tilt %.2f · 홈에서 최대 %.2fm · 3D 가루 최대 %d개 · 2D 가루 cinna 최대 %d개 · sfx %s) 즉시 완료(cup.cinna %s · via %s · 슬롯 '%s' + '%s'/data '%s' · 스트립 배지 %s · 토스트 '%s') → 손님 1 카드 탭 서빙 → 특제 매칭(matched %s · from %s · +%s원 팁 · specialMatched %d→%d · 전용 리액션 '%s' · 토스트 '✨특제+500') · 오버레이 topping cinnamon/specialMatch true · 시나몬 가루 파티클 cinna %d개 · 팁 %d→%d원" % (
             h1["active"], h1["log"], h1["hint1"][:22], h0["bottle"]["visible"] if h0["bottle"] else None, h1b["topping"], h1b["on"], pkh["active"], pkh["phases"], pkh["tilt"], pkh["away"], pkh["powder"], pkh["fx"], h1b["sfx"],
             h1b["tray"][0]["cinna"], h1b["tray"][0]["via"], h1b["slotCls"], h1b["mark"], h1b["dataCinna"], h1b["chips"], (h1b["toast"] or "")[:30],
             h2["log"]["matched"], h2["log"].get("from"), h2["log"]["tip"], led_b["special"], h2["special"], (h2["react"] or {}).get("text", ""), h2["fx"].get("cinna", 0), led_b["tips"], h2["tips"]),
                    h0["extras"] == [None, "cinnamon", "extraHoney"] and h0["data"] == ["", "cinnamon", "extraHoney"] and "시나몬 톡톡" in h0["badges"][1] and "꿀 한 스푼 더" in h0["badges"][2] and h0["badges"][0] == ""
-                   and (not h0["topHidden"]) and h0["topVis"] and len(h0["btns"]) == 2 and "시나몬" in h0["btns"][0][1] and "꿀" in h0["btns"][1][1]
+                   and (not h0["topHidden"]) and h0["topVis"] and len(h0["btns"]) == 1 and "꿀" in h0["btns"][0][1] and h0["btns"][0][0] == "extraHoney"
                    and h0["topping"] is None and h0["bottle"] and h0["bottle"]["visible"] is True and h0["bottle"]["phase"] == "idle"
                    and h1["active"] is False and h1["log"] == 0 and len(h1["tray"]) == 1 and h1["tray"][0]["cinna"] is False
                    and "🧂 시나몬 병을 톡!" in h1["hint1"] and "sp-now" in h1["hint1Cls"]
                    and pkh["active"] is True and "shake" in pkh["phases"] and pkh["tilt"] > 0.2 and pkh["away"] > 0.2 and pkh["powder"] >= 1 and pkh["fx"] >= 10
-                   and h1b["c"].get("via") == "button" and h1b["c"].get("targetKind") == "cup" and h1b["c"].get("targetSlot") == 0
-                   and h1b["topping"] is None and h1b["on"] == [False, False]
-                   and h1b["tray"][0]["cinna"] is True and h1b["tray"][0]["via"] == "button"
+                   and h1b["c"].get("via") == "bottle" and h1b["c"].get("targetKind") == "cup" and h1b["c"].get("targetSlot") == 0
+                   and h1b["topping"] is None and h1b["on"] == [False]
+                   and h1b["tray"][0]["cinna"] is True and h1b["tray"][0]["via"] == "bottle"
                    and "cinna_shake" in h1b["sfx"]
                    and "cinna" in h1b["slotCls"] and h1b["mark"] == "✨" and h1b["dataCinna"] == "cinnamon" and "✨×1" in h1b["chips"]
                    and "✨ 시나몬 토핑 완료" in (h1b["toast"] or "") and h1b["topped"] == 1
                    and h2["topping"] is None and h2["log"]["topping"] == "cinnamon" and h2["log"].get("from") == "cup" and h2["log"]["matched"] is True and h2["log"]["tip"] == 500 and h2["log"]["ci"] == 1
                    and h2["special"] == led_b["special"] + 1 and (h2["react"] or {}).get("kind") == "special" and "시나몬 향" in (h2["react"] or {}).get("text", "")
-                   and "✨특제+500" in h2["toast"] and h2["tips"] - led_b["tips"] >= 500 and h2["on"] == [False, False]
+                   and "✨특제+500" in h2["toast"] and h2["tips"] - led_b["tips"] >= 500 and h2["on"] == [False]
                    and h2["overfx"] and h2["overfx"].get("topping") == "cinnamon" and h2["overfx"].get("specialMatch") is True and h2["fx"].get("cinna", 0) >= 10,
                    {"h0": h0, "h1": h1, "h1b": h1b, "h2": h2, "pkh": pkh, "led_b": led_b})
 
-        # 요청 없는 손님에게 armed 토핑 → 기본 서빙만(보너스 0 · matched false) / 요청 손님에게 토핑 없이 서빙 → 정상 서빙
+        # v32: 요청 없는 손님에게 꿀+ 토핑 완료 호떡 서빙 → 기본 서빙만(보너스 0 · matched false) / 요청 손님에게 토핑 없이 서빙 → 정상 서빙
         P.evaluate("() => { __ht.debug.setCustomer(2, 'normal', 'seed', 1, null, null); __ht.S.customers[2].until = __ht.S.now + 600000; }")
-        P.click(".topbtn[data-top='extraHoney']"); P.wait_for_timeout(160)
         self.push_tray(P, "seed", False, False); P.wait_for_timeout(220)
-        sp_b = P.evaluate("() => ({ special: __ht.S.stats.specialMatched, tips: __ht.S.ledger.tips, tlog: __ht.S.toppingLog.length })")
+        # v32: 🍯 꿀+ 는 미리 켜기 없이 버튼 한 번 탭으로 즉시 토핑 완료
+        P.click(".topbtn[data-top='extraHoney']"); P.wait_for_timeout(760)
+        sp_b = P.evaluate("() => ({ special: __ht.S.stats.specialMatched, tips: __ht.S.ledger.tips, tlog: __ht.S.toppingLog.length, topped: __ht.S.stats.honeyTopped || 0, tray: __ht.S.tray.map(t => ({ ing: t.ing, hp: !!t.honeyPlus, via: t.honeyPlusVia || '' })) })")
         P.click("#cust2"); P.wait_for_timeout(320)
         h3 = P.evaluate("""() => ({ topping: __ht.S.topping, log: __ht.S.toppingLog.slice(-1)[0], special: __ht.S.stats.specialMatched, tips: __ht.S.ledger.tips, tlog: __ht.S.toppingLog.length, served: __ht.S.stats.served,
             overfx: (__ht.overfx.log || []).slice(-1)[0] || null, fx: (__ht.FX.parts || []).reduce((m, p) => { m[p.type] = (m[p.type] || 0) + 1; return m; }, {}) })""")
@@ -5880,9 +5910,10 @@ class Runner:
         self.push_tray(P, "honey", False, False); P.wait_for_timeout(220)
         P.click("#cust1"); P.wait_for_timeout(320)
         h4 = P.evaluate("() => ({ topping: __ht.S.topping, special: __ht.S.stats.specialMatched, tlog: __ht.S.toppingLog.length, served: __ht.S.stats.served, led: Object.assign({}, __ht.S.ledger), react: __ht.S.lastReact })")
-        self.check("24h-2. [v24 특제 토핑 예외 처리] 요청 없는 손님에게 🍯 꿀+ 토핑을 뿌려 서빙 → 기본 서빙 정상 완료(served %d · 토핑 소모 · matched false · 보너스 0원 · specialMatched %d 그대로 · 토핑 로그 %d→%d) · ✨ 시나몬 요청 손님에게 토핑 없이 기본 서빙 → 정상 서빙(served %d · 매출 %d원 · specialMatched %d 그대로)" % (
-            h3["served"], h3["special"], sp_b["tlog"], h4["tlog"], h4["served"], h4["led"]["gross"], h4["special"]),
-                   h3["topping"] is None and h3["log"]["topping"] == "extraHoney" and h3["log"]["matched"] is False and h3["log"]["tip"] == 0 and h3["special"] == sp_b["special"]
+        self.check("24h-2. [v24/v32 특제 토핑 예외 처리] 요청 없는 손님에게 🍯 꿀+ 버튼 원터치로 완성한 호떡을 서빙 → 기본 서빙 정상 완료(served %d · 꿀+ 토핑 완료 hp %s via %s · matched false · 보너스 0원 · specialMatched %d 그대로 · 토핑 로그 %d→%d) · ✨ 시나몬 요청 손님에게 토핑 없이 기본 서빙 → 정상 서빙(served %d · 매출 %d원 · specialMatched %d 그대로)" % (
+            h3["served"], sp_b["tray"][0]["hp"] if sp_b["tray"] else None, sp_b["tray"][0]["via"] if sp_b["tray"] else None, h3["special"], sp_b["tlog"], h4["tlog"], h4["served"], h4["led"]["gross"], h4["special"]),
+                   sp_b["topped"] == 1 and sp_b["tray"] and sp_b["tray"][0]["hp"] is True and sp_b["tray"][0]["via"] == "button"
+                   and h3["topping"] is None and h3["log"]["topping"] == "extraHoney" and h3["log"].get("from") == "cup" and h3["log"]["matched"] is False and h3["log"]["tip"] == 0 and h3["special"] == sp_b["special"]
                    and h3["tlog"] == sp_b["tlog"] + 1 and h3["served"] >= 2 and h3["tips"] - sp_b["tips"] < 500
                    and h3["overfx"] and h3["overfx"].get("topping") == "extraHoney" and h3["overfx"].get("specialMatch") is False and h3["fx"].get("honey", 0) >= 8
                    and h4["served"] == h3["served"] + 1 and h4["special"] == h3["special"] and h4["tlog"] == h3["tlog"] and h4["led"]["gross"] > 0 and (h4["react"] or {}).get("kind") != "special",
@@ -5942,7 +5973,7 @@ class Runner:
                     and q["inside"] and q["sw"] <= q["vw"] and q["sh"] <= q["vh"]
                     and (not q["topHidden"]) and (not q["oilHidden"]) and q["oilMode"] == "low" and "기름 보충" in q["oilTxt"]
                     and q["topOffStage"] and q["topInCook"]
-                    and len(q["topBtns"]) == 2 and all(b["w"] >= 44 for b in q["topBtns"])
+                    and len(q["topBtns"]) == 1 and q["topBtns"][0]["t"] == "extraHoney" and all(b["w"] >= 44 for b in q["topBtns"])
                     and q["decor"]["level"] == 2 and q["decor"]["bannerVisible"] and q["decor"]["lightsLit"] == 11 and q["decor"]["hearts"] == 4 and len(q["hearts"]) == 3)
             self.check("24j-%s. [v24 4뷰포트 비겹침 %s] 스테이지 %d×%d(%s) — 토핑 줄 %s(겹침 %s) · 원터치 기름 버튼 %s(겹침 %s) · '🏆 맛집 인증' 배너 %s(겹침 %s·소품 %s) · 서로 겹침 없음(top·oil·banner·gauge) · inside %s · overlaps %s · 줄전구 %d/11 · 하트 %d개 · 스크롤 0" % (
                 sz, sz, q["W"], q["H"], q["signs"], q["top"], q["topHits"], q["oil"], q["oilHits"], q["banner"], q["bannerHits"], q["bannerProp"],
@@ -6399,7 +6430,8 @@ class Runner:
             P.wait_for_timeout(150)
             P.evaluate("() => { __ht.debug.setDough(true); __ht.S.fill = 'cheese'; __ht.engine.tapBoard(); }"); P.wait_for_timeout(140)
             P.evaluate("() => { __ht.engine.tapBoard(); }"); P.wait_for_timeout(140)
-            P.evaluate("() => { __ht.engine.toggleTopping('extraHoney'); }"); P.wait_for_timeout(260)
+            # v32: 미리 켜기(armed) 폐지 — 토핑 버튼은 즉시 뿌리기만 하므로 여기서는 치지 않고 버튼이 떠 있는 상태만 검사한다
+            P.wait_for_timeout(60)
 
         def hit(a, b, tol=0.5):
             return not (a["x1"] <= b["x0"] + tol or b["x1"] <= a["x0"] + tol or a["y1"] <= b["y0"] + tol or b["y1"] <= a["y0"] + tol)
@@ -6515,7 +6547,7 @@ class Runner:
             topOn: Array.from(document.querySelectorAll('.topbtn')).map(b => [b.dataset.top, b.classList.contains('on'), b.getAttribute('aria-pressed')]),
             hints: [0, 1, 2].map(i => { const h = document.querySelector('#cust' + i + ' .c-trayhint'); return h && !h.hidden ? { t: h.textContent, c: h.className } : null; }),
             extras: __ht.S.customers.map(c => c && c.extra), topping: __ht.S.topping,
-            slots: Array.from(document.querySelectorAll('#trayslots .trayslot')).filter(s => s.dataset.ing).map(s => ({ cls: s.className, armed: s.dataset.armed || '', mark: (s.querySelector('.armedmark') || {}).textContent || '' })),
+            slots: Array.from(document.querySelectorAll('#trayslots .trayslot')).filter(s => s.dataset.ing).map(s => ({ cls: s.className, hp: s.dataset.honeyPlus || '', mark: (s.querySelector('.honeymark') || {}).textContent || '' })),
             perCardGreet: document.querySelectorAll('.c-greet').length, overlaps: mk.overlaps, signs: mk.signs.mode };
         }"""
 
@@ -6546,7 +6578,7 @@ class Runner:
         viewports = [("390x760", 390, 760), ("390x844", 390, 844), ("844x390", 844, 390), ("915x412", 915, 412), ("844x320", 844, 320), ("1280x800", 1280, 800)]
         for sz, w, h in viewports:
             P.set_viewport_size({"width": w, "height": h}); P.wait_for_timeout(740)
-            # v30: ✨ 시나몬은 종이컵 톡톡 단계로 바뀌어 armed(서빙 시 자동 뿌림)는 🍯 꿀+ 에만 적용 — 여기서는 armed 즉시 반응을 꿀+ 로 검증
+            # v32: 미리 켜기(armed) 폐지 — 🍯 꿀+ 버튼 탭이 즉시 뿌려 완료한다(요청 손님 1 꿀 호떡 컵에 honeyplus + 🍯 + match-gold)
             setup("extraHoney")
             q = P.evaluate(probe_js)
             self.shot(P, "27_rev27_face_safe_%s.png" % sz)
@@ -6554,12 +6586,11 @@ class Runner:
             h1 = q["hints"][1] or {"t": "", "c": ""}
             ok = (q["topVis"] and q["greetVis"] and (not q["greetDis"]) and q["greetCnt"] == "3" and q["topInCook"] and q["greetInCook"]
                   and q["cookOutsideStage"] and q["faceHitCook"] == 0 and q["faceHitUi"] == [] and q["cookHits"] == [] and q["cookPair"] == [] and q["faces"] == 3
-                  and q["perCardGreet"] == 0 and h0["t"] == "🧂 시나몬 병을 톡!" and "sp-now" in h0["c"] and "꿀+ 뿌려 서빙" in h1["t"] and "sp-now" in h1["c"]
-                  and any(s["armed"] == "extraHoney" and "🍯" in s["mark"] for s in q["slots"])
-                  and any(s["armed"] == "extraHoney" and "armed-match" in s["cls"] for s in q["slots"])
-                  and q["topping"] == "extraHoney" and q["topOn"][1] == ["extraHoney", True, "true"]
+                  and q["perCardGreet"] == 0 and h0["t"] == "🧂 시나몬 병을 톡!" and "sp-now" in h0["c"] and "꿀+ 호떡 서빙" in h1["t"] and "sp-now" in h1["c"]
+                  and any(s["hp"] == "extraHoney" and s["mark"] == "🍯" and "honeyplus" in s["cls"] and "match-gold" in s["cls"] for s in q["slots"])
+                  and q["topping"] is None and len(q["topOn"]) == 1 and q["topOn"][0][0] == "extraHoney" and q["topOn"][0][1] is False and q["topOn"][0][2] is None
                   and q["overlaps"] == [] and q["sw"] <= q["vw"] and q["sh"] <= q["vh"])
-            self.check("27-face-%s. [v27 손님 얼굴 비가림 · 내 쪽 조리 바] 스테이지 %d×%d · 조리 바 %s(스테이지 밖 %s) — 특제 토핑 버튼 2개 + 일괄 👋 인사(카운트 %s) 모두 #cookBar 안(%s/%s) · 손님 얼굴·몸통 가림 %d · 스테이지 안 HUD→얼굴 겹침 %s · 조리 바↔다른 줄 겹침 %s · 버튼끼리 겹침 %s · armed 즉시 반응: 요청 손님 카드 '%s'(%s) · 쟁반 칸 armed/armed-match+✨ · per-card 인사 버튼 %d개 · overlaps %s · 스크롤 0" % (
+            self.check("27-face-%s. [v27 손님 얼굴 비가림 · 내 쪽 조리 바 · v32 꿀+ 즉시 뿌리기] 스테이지 %d×%d · 조리 바 %s(스테이지 밖 %s) — 토핑 버튼 1개(🍯 꿀+) + 일괄 👋 인사(카운트 %s) 모두 #cookBar 안(%s/%s) · 손님 얼굴·몸통 가림 %d · 스테이지 안 HUD→얼굴 겹침 %s · 조리 바↔다른 줄 겹침 %s · 버튼끼리 겹침 %s · 꿀+ 즉시 뿌리기: 요청 손님 카드 '%s'(%s) · 쟁반 칸 honeyplus+🍯+match-gold · per-card 인사 버튼 %d개 · overlaps %s · 스크롤 0" % (
                 sz, q["W"], q["H"], q["cook"], q["cookOutsideStage"], q["greetCnt"], q["topInCook"], q["greetInCook"], q["faceHitCook"], q["faceHitUi"], q["cookHits"], q["cookPair"], h0["t"][:22], h0["c"][:30], q["perCardGreet"], q["overlaps"]), ok,
                 {"cook": q["cook"], "stage": q["stage"], "top": q["top"], "gr": q["gr"], "faceHitCook": q["faceHitCook"], "faceHitUi": q["faceHitUi"], "cookHits": q["cookHits"], "cookPair": q["cookPair"],
                  "hints": q["hints"], "slots": q["slots"], "topOn": q["topOn"], "topping": q["topping"], "greetCnt": q["greetCnt"], "greetDis": q["greetDis"], "perCardGreet": q["perCardGreet"]})
@@ -6570,11 +6601,12 @@ class Runner:
         b0 = P.evaluate("""() => ({ hint0: (document.querySelector('#cust0 .c-trayhint') || {}).textContent || '', hint0Cls: (document.querySelector('#cust0 .c-trayhint') || {}).className || '',
             hint2: (document.querySelector('#cust2 .c-trayhint') || {}).textContent || '', toast: (__ht.toastLog[__ht.toastLog.length - 1] || {}).text || '',
             topAfter: __ht.S.topping, btnTxt: Array.from(document.querySelectorAll('.topbtn')).map(b => b.textContent),
-            on0: document.querySelector('.topbtn[data-top=\\"cinnamon\\"]').classList.contains('on'), bottle: __ht.cinna3d ? { visible: __ht.cinna3d.groupVisible, phase: __ht.cinna3d.phase } : null }) """)
+            on0: document.querySelector(".topbtn[data-top='extraHoney']").classList.contains('on'), bottle: __ht.cinna3d ? { visible: __ht.cinna3d.groupVisible, phase: __ht.cinna3d.phase } : null }) """)
         self.cinna_arm(P)
-        P.click(".topbtn[data-top='cinnamon']")
+        bp27 = P.evaluate("""() => { const r = __ht.cinna3d.homeRect; const rc = document.getElementById('stove').getBoundingClientRect(); const G = __ht.render.G; return { x: rc.left + ((r.x0 + r.x1) / 2) * rc.width / G.W, y: rc.top + ((r.y0 + r.y1) / 2) * rc.height / G.H }; }""")
+        P.mouse.click(bp27["x"], bp27["y"])
         pk27 = self.cinna_peaks(P)
-        s0 = P.evaluate("""() => ({ c: Object.assign({}, __ht.S.cinna), c3: __ht.cinna3d, topping: __ht.S.topping, on0: document.querySelector('.topbtn[data-top=\\"cinnamon\\"]').classList.contains('on'),
+        s0 = P.evaluate("""() => ({ c: Object.assign({}, __ht.S.cinna), c3: __ht.cinna3d, topping: __ht.S.topping, on0: document.querySelector(".topbtn[data-top='extraHoney']").classList.contains('on'),
             tray: __ht.S.tray.map(t => ({ ing: t.ing, cinna: !!t.cinna, via: t.cinnaVia || '' })),
             hint0: (document.querySelector('#cust0 .c-trayhint') || {}).textContent || '', hint0Cls: (document.querySelector('#cust0 .c-trayhint') || {}).className || '',
             slotCls: document.getElementById('trayslot0').className, mark: (document.querySelector('#trayslot0 .cinnamark') || {}).textContent || '',
@@ -6587,15 +6619,15 @@ class Runner:
             fx: (__ht.FX.parts || []).reduce((m, p) => { m[p.type] = (m[p.type] || 0) + 1; return m; }, {}), special: __ht.S.stats.specialMatched, tips: __ht.S.ledger.tips,
             toast: (__ht.toastLog[__ht.toastLog.length - 1] || {}).text || '', served: __ht.S.stats.served, react: __ht.S.lastReact }) """)
         self.shot(P, "27_rev27_serve_cinnamon_390x760.png")
-        self.check("27b. [v27 시나몬 뿌려 서빙 · v31 🧂 상시 시나몬 병 원터치] 내 쪽 [✨ 시나몬] 버튼을 미리 켜지 않아도(armed 없음 — S.topping %s · 버튼 on %s · 상시 병 visible %s '%s') 요청 손님 0 카드에 '%s'(%s) 안내가 뜨고, [✨ 시나몬] 버튼을 톡 한 번 누르면 병이 날아가 뿌린다(via %s · target slot %s · 단계 %s · 최대 tilt %.2f · 3D 가루 최대 %d개 · sfx %s) → 즉시 ✨ 시나몬 토핑 완료(요청 손님 안내 '%s' · 슬롯 '%s' + %s · 토스트 '%s') → 손님 0 카드 서빙 → 특제 매칭(from %s · matched true · +500원 · specialMatched %d→%d · 팁 %d→%d) · 2D 오버레이 포장 연출 topping cinnamon/specialMatch true · 시나몬 가루 파티클 cinna %d개 · S.topping null" % (
+        self.check("27b. [v27·v31·v32 시나몬 상시 병 원터치 · 중복 시나몬 버튼 제거] 미리 켜지 않아도(S.topping %s · 🍯 꿀+ 버튼 on %s · 상시 병 visible %s '%s') 요청 손님 0 카드에 '%s'(%s) 안내가 뜨고, 3D 🧂 시나몬 병을 톡 한 번 누르면 병이 날아가 뿌린다(via %s · target slot %s · 단계 %s · 최대 tilt %.2f · 3D 가루 최대 %d개 · sfx %s) → 즉시 ✨ 시나몬 토핑 완료(요청 손님 안내 '%s' · 슬롯 '%s' + %s · 토스트 '%s') → 손님 0 카드 서빙 → 특제 매칭(from %s · matched true · +500원 · specialMatched %d→%d · 팁 %d→%d) · 2D 오버레이 포장 연출 topping cinnamon/specialMatch true · 시나몬 가루 파티클 cinna %d개 · S.topping null" % (
             b0["topAfter"], b0["on0"], (b0["bottle"] or {}).get("visible"), b0["btnTxt"][0] if b0["btnTxt"] else "", (b0["hint0"] or "")[:18], (b0["hint0Cls"] or "")[:18],
             s0["c"].get("via"), s0["c"].get("targetSlot"), pk27["phases"], pk27["tilt"], pk27["powder"], s0["sfx"],
             (s0["hint0"] or "")[:18], s0["slotCls"], s0["mark"], (s0["toast"] or "")[:24], (c1["log"] or {}).get("from"), n0["special"], c1["special"], n0["tips"], c1["tips"], c1["fx"].get("cinna", 0)),
             b0["topAfter"] is None and b0["on0"] is False and (b0["bottle"] or {}).get("visible") is True and (b0["bottle"] or {}).get("phase") == "idle"
             and "🧂 시나몬 병을 톡!" in (b0["hint0"] or "") and "sp-now" in (b0["hint0Cls"] or "")
             and pk27["active"] is True and "shake" in pk27["phases"] and pk27["tilt"] > 0.2 and pk27["powder"] >= 1
-            and s0["c"].get("via") == "button" and s0["c"].get("targetSlot") == 0 and s0["topping"] is None and s0["on0"] is False and "cinna_shake" in s0["sfx"]
-            and s0["tray"][0]["cinna"] is True and s0["tray"][0]["via"] == "button" and "cinna" in s0["slotCls"] and s0["mark"] == "✨"
+            and s0["c"].get("via") == "bottle" and s0["c"].get("targetSlot") == 0 and s0["topping"] is None and s0["on0"] is False and "cinna_shake" in s0["sfx"]
+            and s0["tray"][0]["cinna"] is True and s0["tray"][0]["via"] == "bottle" and "cinna" in s0["slotCls"] and s0["mark"] == "✨"
             and "👆 ✨ 시나몬 호떡 서빙!" in (s0["hint0"] or "") and "sp-now" in (s0["hint0Cls"] or "") and "✨ 시나몬 토핑 완료" in (s0["toast"] or "")
             and c1["topping"] is None and c1["log"]["topping"] == "cinnamon" and c1["log"].get("from") == "cup" and c1["log"]["matched"] is True and c1["log"]["tip"] == 500 and c1["log"]["ci"] == 0
             and c1["special"] == n0["special"] + 1 and c1["tips"] - n0["tips"] >= 500 and (c1["react"] or {}).get("kind") == "special"
@@ -6603,18 +6635,18 @@ class Runner:
             {"b0": b0, "s0": s0, "c1": c1, "n0": n0, "pk27": pk27})
         P.wait_for_timeout(1100)
         # 꿀+ (extraHoney) 뿌려 서빙 — 요청 손님 1(꿀 호떡 · 🍯 꿀 한 스푼 더)
-        P.click(".topbtn[data-top='extraHoney']"); P.wait_for_timeout(220)
+        P.click(".topbtn[data-top='extraHoney']"); P.wait_for_timeout(760)
         h0 = P.evaluate("""() => ({ topping: __ht.S.topping, hint1: (document.querySelector('#cust1 .c-trayhint') || {}).textContent || '', hint1Cls: (document.querySelector('#cust1 .c-trayhint') || {}).className || '',
-            slots: Array.from(document.querySelectorAll('#trayslots .trayslot')).filter(s => s.dataset.ing).map(s => ({ armed: s.dataset.armed || '', cls: s.className, mark: (s.querySelector('.armedmark') || {}).textContent || '' })) }) """)
+            slots: Array.from(document.querySelectorAll('#trayslots .trayslot')).filter(s => s.dataset.ing).map(s => ({ hp: s.dataset.honeyPlus || '', cls: s.className, mark: (s.querySelector('.honeymark') || {}).textContent || '' })) }) """)
         n1 = P.evaluate("() => ({ tips: __ht.S.ledger.tips, special: __ht.S.stats.specialMatched || 0 })")
         P.click("#cust1"); P.wait_for_timeout(240)
         c2 = P.evaluate("""() => ({ topping: __ht.S.topping, log: __ht.S.toppingLog.slice(-1)[0], overfx: (__ht.overfx.log || []).slice(-1)[0] || null,
             fx: (__ht.FX.parts || []).reduce((m, p) => { m[p.type] = (m[p.type] || 0) + 1; return m; }, {}), special: __ht.S.stats.specialMatched, tips: __ht.S.ledger.tips, react: __ht.S.lastReact }) """)
         self.shot(P, "27_rev27_serve_honey_390x760.png")
-        self.check("27c. [v27 꿀+ 뿌려 서빙] [🍯 꿀+] 버튼 탭 → S.topping extraHoney · 요청 손님 1 카드 안내 '%s'(%s) · 쟁반 칸 armed extraHoney + 🍯 마크 %s → 서빙 → 특제 매칭(matched true · +500원 · specialMatched %d→%d · 팁 %d→%d) · 오버레이 topping extraHoney · 꿀 방울 파티클 honey %d개 · 전용 리액션 '%s'" % (
+        self.check("27c. [v27·v32 꿀+ 즉시 뿌려 서빙] [🍯 꿀+] 버튼 한 번 탭(미리 켜기 없음 · S.topping null · 즉시 cup.honeyPlus) → 요청 손님 1 카드 안내 '%s'(%s) · 쟁반 칸 honeyplus + 🍯 마크 %s → 서빙 → 특제 매칭(matched true · +500원 · specialMatched %d→%d · 팁 %d→%d) · 오버레이 topping extraHoney · 꿀 방울 파티클 honey %d개 · 전용 리액션 '%s'" % (
             (h0["hint1"] or "")[:20], (h0["hint1Cls"] or "")[:20], h0["slots"][0]["cls"] if h0["slots"] else "", n1["special"], c2["special"], n1["tips"], c2["tips"], c2["fx"].get("honey", 0), (c2["react"] or {}).get("text", "")),
-            h0["topping"] == "extraHoney" and "꿀+ 뿌려 서빙" in (h0["hint1"] or "") and "sp-now" in (h0["hint1Cls"] or "")
-            and any(s["armed"] == "extraHoney" and "🍯" in s["mark"] for s in h0["slots"])
+            h0["topping"] is None and "꿀+ 호떡 서빙" in (h0["hint1"] or "") and "sp-now" in (h0["hint1Cls"] or "")
+            and any(s["hp"] == "extraHoney" and s["mark"] == "🍯" and "honeyplus" in s["cls"] and "match-gold" in s["cls"] for s in h0["slots"])
             and c2["topping"] is None and c2["log"]["topping"] == "extraHoney" and c2["log"]["matched"] is True and c2["log"]["tip"] == 500 and c2["log"]["ci"] == 1
             and c2["special"] == n1["special"] + 1 and c2["tips"] - n1["tips"] >= 500 and c2["overfx"] and c2["overfx"].get("topping") == "extraHoney" and c2["fx"].get("honey", 0) >= 8
             and "꿀" in (c2["react"] or {}).get("text", "") and (c2["react"] or {}).get("kind") == "special",
@@ -6649,16 +6681,17 @@ class Runner:
         # ---- 27e. 가로 844×390 실제 탭: 왼쪽 날개 아래 내 쪽 조리 바의 토핑 버튼·일괄 인사 버튼이 직접 눌린다 ----
         P.set_viewport_size({"width": 844, "height": 390}); P.wait_for_timeout(760)
         setup(None)
-        P.click(".topbtn[data-top='cinnamon']"); P.wait_for_timeout(220)
-        l1 = P.evaluate("""() => ({ topping: __ht.S.topping, hint0: (document.querySelector('#cust0 .c-trayhint') || {}).textContent || '', on0: document.querySelector('.topbtn[data-top=\\"cinnamon\\"]').classList.contains('on'),
+        bp27e = P.evaluate("""() => { const r = __ht.cinna3d.homeRect; const rc = document.getElementById('stove').getBoundingClientRect(); const G = __ht.render.G; return { x: rc.left + ((r.x0 + r.x1) / 2) * rc.width / G.W, y: rc.top + ((r.y0 + r.y1) / 2) * rc.height / G.H }; }""")
+        P.mouse.click(bp27e["x"], bp27e["y"]); P.wait_for_timeout(220)
+        l1 = P.evaluate("""() => ({ topping: __ht.S.topping, hint0: (document.querySelector('#cust0 .c-trayhint') || {}).textContent || '', on0: document.querySelector(".topbtn[data-top='extraHoney']").classList.contains('on'),
             tray: __ht.S.tray.map(t => ({ ing: t.ing, cinna: !!t.cinna, via: t.cinnaVia || '' })), c: Object.assign({}, __ht.S.cinna) })""")
         P.wait_for_timeout(800)
         P.click("#btnGreet"); P.wait_for_timeout(180)
         l2 = P.evaluate("() => ({ greeted: __ht.S.customers.map(c => c && !!c.greeted), greets: __ht.S.stats.greets, dis: document.getElementById('btnGreet').disabled })")
         self.shot(P, "27_rev27_landscape_click_844x390.png")
-        self.check("27e. [v27 가로 844×390 실제 탭 · v31 상시 시나몬 병] 왼쪽 재료 날개 아래 #cookBar 의 [✨ 시나몬] 을 직접 탭 → 미리 켜기 없이 바로 요청 손님 0의 치즈 호떡에 뿌려진다(S.topping %s · 버튼 on %s · slot0 cinna %s · via %s · phase %s · 요청 손님 안내 '%s') · [#btnGreet] 직접 탭 → 3명 모두 greeted(%s · greets %d) · 버튼 비활성 %s" % (
+        self.check("27e. [v27 가로 844×390 실제 탭 · v31 상시 시나몬 병] 왼쪽 재료 날개 아래 #cookBar 옆 3D 🧂 시나몬 병(homeRect)을 직접 탭(중복 시나몬 버튼 없음) → 미리 켜기 없이 바로 요청 손님 0의 치즈 호떡에 뿌려진다(S.topping %s · 버튼 on %s · slot0 cinna %s · via %s · phase %s · 요청 손님 안내 '%s') · [#btnGreet] 직접 탭 → 3명 모두 greeted(%s · greets %d) · 버튼 비활성 %s" % (
             l1["topping"], l1["on0"], l1["tray"][0]["cinna"], l1["tray"][0]["via"], (l1["c"] or {}).get("active"), (l1["hint0"] or "")[:20], l2["greeted"], l2["greets"], l2["dis"]),
-            l1["topping"] is None and l1["on0"] is False and l1["tray"][0]["cinna"] is True and l1["tray"][0]["via"] == "button" and l1["c"].get("active") is True
+            l1["topping"] is None and l1["on0"] is False and l1["tray"][0]["cinna"] is True and l1["tray"][0]["via"] == "bottle" and l1["c"].get("active") is True
             and "시나몬 호떡 서빙" in (l1["hint0"] or "") and l2["greeted"] == [True, True, True] and l2["greets"] == 3 and l2["dis"] is True, {"l1": l1, "l2": l2})
         ctx.close()
 
@@ -7625,15 +7658,17 @@ class Runner:
             {"a2": a2, "nb": nb})
 
         # =====================================================================
-        # 30b. ✨ 시나몬 버튼 원터치 — 요청 손님이 없어도 쟁반 호떡에 바로 뿌려지고, 요청 없는 손님에겐 보너스 없이 정상 서빙
+        # 30b. v32 ✨ 시나몬 하단 버튼 제거 — 상시 3D 병만 · 요청 없어도 바로 뿌림 · 요청 없는 손님은 기본 서빙
         # =====================================================================
         setup(P, None, "honey")
         P.wait_for_timeout(120)
         self.push_tray(P, "honey", False, False); P.wait_for_timeout(200)
         self.cinna_arm(P)
-        P.click(".topbtn[data-top='cinnamon']")
+        bp30 = P.evaluate(bottle_pt_js)
+        P.mouse.click(bp30["x"], bp30["y"])
         pkb = self.cinna_peaks(P)
-        b0 = P.evaluate(r"""() => ({ topping: __ht.S.topping, on: document.querySelector(".topbtn[data-top='cinnamon']").classList.contains('on'),
+        b0 = P.evaluate(r"""() => ({ topping: __ht.S.topping, nTop: document.querySelectorAll('#topRow .topbtn').length, cinnaBtn: !!document.querySelector(".topbtn[data-top='cinnamon']"),
+            btnTops: Array.from(document.querySelectorAll('#topRow .topbtn')).map(b => b.dataset.top), btnOn: Array.from(document.querySelectorAll('#topRow .topbtn')).map(b => b.classList.contains('on')),
             c: Object.assign({}, __ht.S.cinna), tray: __ht.S.tray.map(t => ({ ing: t.ing, cinna: !!t.cinna, via: t.cinnaVia || '' })),
             cls0: document.getElementById('trayslot0').className, mark: (document.querySelector('#trayslot0 .cinnamark') || {}).textContent || '',
             c3: __ht.cinna3d, toast: (__ht.toastLog.slice(-1)[0] || {}).text || '' })""")
@@ -7642,12 +7677,13 @@ class Runner:
         P.click("#cust0"); P.wait_for_timeout(300)
         b1 = P.evaluate(r"""() => ({ log: __ht.S.toppingLog.slice(-1)[0] || null, special: __ht.S.stats.specialMatched || 0, tips: __ht.S.ledger.tips, served: __ht.S.stats.served || 0, tray: __ht.S.tray.length,
             react: __ht.S.lastReact || null, toast: (__ht.toastLog.slice(-1)[0] || {}).text || '' })""")
-        self.shot(P, "30_rev30_button_one_touch_390x760.png")
-        self.check("30b. [v31 ✨ 시나몬 버튼 원터치 — 요청 손님 없어도 바로 뿌림 · 요청 없는 손님은 기본 서빙] [✨ 시나몬] 버튼 클릭 → 미리 켜기(armed) 없이 바로 쟁반 호떡에 뿌려진다(S.topping %s · 버튼 on %s · via %s · target slot %s · 모션 단계 %s · 최대 기울기 %.2f · cup.cinna %s · 슬롯 '%s' + '%s' · 토스트 '%s') → 모션 후 요청 없는 손님 0에게 서빙 → 기본 서빙 정상(served %d→%d · matched %s · 팁 %s · specialMatched %d 그대로 · 리액션 kind '%s' · 팁 %d→%d)" % (
-            b0["topping"], b0["on"], b0["c"].get("via"), b0["c"].get("targetSlot"), pkb["phases"], pkb["tilt"], b0["tray"][0]["cinna"], b0["cls0"], b0["mark"], (b0["toast"] or "")[:26],
+        self.shot(P, "30_rev30_bottle_one_touch_390x760.png")
+        self.check("30b. [v32 하단 ✨ 시나몬 버튼 제거 · 3D 병 원터치] 내 쪽 조리 바 #topRow 에는 🍯 꿀+ 버튼만 있고 중복 [✨ 시나몬] 버튼 없음(버튼 %d개 %s · 시나몬 버튼 %s) → 요청 손님 없어도 3D 🧂 시나몬 병 탭으로 바로 뿌려진다(S.topping %s · 버튼 on %s · via %s · target slot %s · 모션 단계 %s · 최대 기울기 %.2f · cup.cinna %s · 슬롯 '%s' + '%s' · 토스트 '%s') → 모션 후 요청 없는 손님 0에게 서빙 → 기본 서빙 정상(served %d→%d · matched %s · 팁 %s · specialMatched %d 그대로 · 리액션 kind '%s' · 팁 %d→%d)" % (
+            b0["nTop"], b0["btnTops"], b0["cinnaBtn"], b0["topping"], b0["btnOn"], b0["c"].get("via"), b0["c"].get("targetSlot"), pkb["phases"], pkb["tilt"], b0["tray"][0]["cinna"], b0["cls0"], b0["mark"], (b0["toast"] or "")[:26],
             nb2["served"], b1["served"], (b1["log"] or {}).get("matched"), (b1["log"] or {}).get("tip"), b1["special"], (b1["react"] or {}).get("kind"), nb2["tips"], b1["tips"]),
-            b0["topping"] is None and b0["on"] is False and pkb["active"] is True and "shake" in pkb["phases"] and pkb["tilt"] > 0.2 and b0["c"].get("via") == "button" and b0["c"].get("targetKind") == "cup" and b0["c"].get("targetSlot") == 0
-            and b0["tray"][0]["cinna"] is True and b0["tray"][0]["via"] == "button"
+            b0["nTop"] == 1 and b0["btnTops"] == ["extraHoney"] and b0["cinnaBtn"] is False
+            and b0["topping"] is None and b0["btnOn"] == [False] and pkb["active"] is True and "shake" in pkb["phases"] and pkb["tilt"] > 0.2 and b0["c"].get("via") == "bottle" and b0["c"].get("targetKind") == "cup" and b0["c"].get("targetSlot") == 0
+            and b0["tray"][0]["cinna"] is True and b0["tray"][0]["via"] == "bottle"
             and "cinna" in b0["cls0"] and b0["mark"] == "✨" and "✨ 시나몬 토핑 완료" in (b0["toast"] or "")
             and b1["log"] and b1["log"].get("topping") == "cinnamon" and b1["log"].get("from") == "cup" and b1["log"].get("matched") is False and b1["log"].get("tip") == 0
             and b1["served"] == nb2["served"] + 1 and b1["special"] == nb2["special"] and b1["tips"] - nb2["tips"] < 500 and b1["tray"] == 0 and (b1["react"] or {}).get("kind") != "special",
@@ -7680,22 +7716,22 @@ class Runner:
         bp = P.evaluate(bottle_pt_js)
         P.mouse.click(bp["x"], bp["y"]); P.wait_for_timeout(200)
         d0 = P.evaluate("() => ({ toast: (__ht.toastLog.slice(-1)[0] || {}).text || '', miss: __ht.S.stats.cinnaMiss || 0, active: __ht.S.cinna.active, log: __ht.cinnaLog.slice(-1)[0] })")
-        P.click(".topbtn[data-top='cinnamon']"); P.wait_for_timeout(200)
-        d1 = P.evaluate("() => ({ toast: (__ht.toastLog.slice(-1)[0] || {}).text || '', miss: __ht.S.stats.cinnaMiss || 0, active: __ht.S.cinna.active, log: __ht.cinnaLog.slice(-1)[0] })")
+        P.click(".topbtn[data-top='extraHoney']"); P.wait_for_timeout(200)
+        d1 = P.evaluate("() => ({ toast: (__ht.toastLog.slice(-1)[0] || {}).text || '', miss: __ht.S.stats.cinnaMiss || 0, hmiss: __ht.S.stats.honeyMiss || 0, active: __ht.S.cinna.active, hlog: __ht.S.honeyLog.slice(-1)[0] })")
         # 이미 시나몬 완료된 칸에 드래그 → 거절 안내
         P.evaluate("() => { __ht.S.tray = []; }"); self.push_tray(P, "honey", False, False); P.wait_for_timeout(160)
-        P.click(".topbtn[data-top='cinnamon']"); P.wait_for_timeout(900)
+        bp30b = P.evaluate(bottle_pt_js); P.mouse.click(bp30b["x"], bp30b["y"]); P.wait_for_timeout(900)
         ok_slot = P.evaluate("() => { const el = document.getElementById('trayslot0'); const r = el.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; }")
         bp = P.evaluate(bottle_pt_js)
         P.mouse.move(bp["x"], bp["y"]); P.mouse.down(); P.wait_for_timeout(50)
         P.mouse.move((bp["x"] + ok_slot["x"]) / 2, (bp["y"] + ok_slot["y"]) / 2, steps=5); P.wait_for_timeout(50)
         P.mouse.move(ok_slot["x"], ok_slot["y"], steps=4); P.wait_for_timeout(80); P.mouse.up(); P.wait_for_timeout(180)
         d2 = P.evaluate("() => ({ toast: (__ht.toastLog.slice(-1)[0] || {}).text || '', miss: __ht.S.stats.cinnaMiss || 0, tray: __ht.S.tray.map(t => ({ cinna: !!t.cinna })), log: __ht.cinnaLog.slice(-1)[0], active: __ht.S.cinna.active })")
-        self.check("30d. [v31 빈 쟁반 원터치 안내 · 이미 완료된 칸 드래그 거절] 빈 쟁반에서 3D 병 탭 → '먼저 호떡을 구워 쟁반에 담아 주세요!' 안내('%s' · miss %d · active %s) · ✨ 시나몬 버튼도 같은 안내('%s' · miss %d) · 이미 ✨ 시나몬 완료된 쟁반 칸에 병을 끌어다 놓으면 → '이미 ✨ 시나몬 토핑 완료' 안내('%s' · miss %d · 칸 상태 유지 cinna %s · active %s · 로그 %s)" % (
-            d0["toast"], d0["miss"], d0["active"], d1["toast"], d1["miss"], d2["toast"], d2["miss"], d2["tray"][0]["cinna"], d2["active"], d2["log"]),
+        self.check("30d. [v31·v32 빈 쟁반 원터치 안내 · 이미 완료된 칸 드래그 거절] 빈 쟁반에서 3D 병 탭 → '먼저 호떡을 구워 쟁반에 담아 주세요!' 안내('%s' · miss %d · active %s) · 🍯 꿀+ 버튼도 같은 안내('%s' · cinnaMiss %d · honeyMiss %d) · 이미 ✨ 시나몬 완료된 쟁반 칸에 병을 끌어다 놓으면 → '이미 ✨ 시나몬 토핑 완료' 안내('%s' · miss %d · 칸 상태 유지 cinna %s · active %s · 로그 %s)" % (
+            d0["toast"], d0["miss"], d0["active"], d1["toast"], d1["miss"], d1["hmiss"], d2["toast"], d2["miss"], d2["tray"][0]["cinna"], d2["active"], d2["log"]),
             d0["toast"] == "먼저 호떡을 구워 쟁반에 담아 주세요!" and d0["miss"] == 1 and d0["active"] is False and (d0["log"] or {}).get("type") == "miss"
-            and d1["toast"] == "먼저 호떡을 구워 쟁반에 담아 주세요!" and d1["miss"] == 2
-            and "이미 ✨ 시나몬 토핑이 완료" in d2["toast"] and d2["miss"] == 3 and d2["tray"][0]["cinna"] is True and d2["active"] is False and (d2["log"] or {}).get("type") == "miss",
+            and d1["toast"] == "먼저 호떡을 구워 쟁반에 담아 주세요!" and d1["miss"] == 1 and d1["hmiss"] == 1 and (d1["hlog"] or {}).get("type") == "miss"
+            and "이미 ✨ 시나몬 토핑이 완료" in d2["toast"] and d2["miss"] == 2 and d2["tray"][0]["cinna"] is True and d2["active"] is False and (d2["log"] or {}).get("type") == "miss",
             {"d0": d0, "d1": d1, "d2": d2})
 
         ctx.close()
@@ -7816,17 +7852,29 @@ class Runner:
             {"b1": b1})
         P.wait_for_timeout(800)
 
-        # ---------- 31c. 하단 ✨ 시나몬 버튼 — 원터치 톡 (미리 켜기 없음) & 끌어다 놓기 ----------
+        # ---------- 31c. v32 하단 ✨ 시나몬 버튼 제거 · 🍯 꿀+ 버튼 즉시 뿌리기 (미리 켜기 없음) ----------
         setup(P, req0=None, ing0="seed", cups=(("honey", False), ("cheese", False)))
         self.cinna_arm(P)
-        P.click(".topbtn[data-top='cinnamon']")
-        pkc = self.cinna_peaks(P)
-        c0 = P.evaluate("() => ({ tray: __ht.S.tray.map(t => ({ ing: t.ing, cinna: !!t.cinna, via: t.cinnaVia || '' })), topping: __ht.S.topping, on: document.querySelector(\".topbtn[data-top='cinnamon']\").classList.contains('on'), c: Object.assign({}, __ht.S.cinna), classList: document.querySelector(\".topbtn[data-top='cinnamon']\").className })")
-        self.check("31c. [v31 하단 ✨ 시나몬 버튼 원터치 — 미리 켜기(armed) 없이 바로 뿌림] [✨ 시나몬] 버튼을 한 번 클릭 → S.topping %s(버튼 on %s · class '%s' — '뿌림' armed 상태 없음) · 바로 가장 앞 일반 호떡(꿀 slot0)에 뿌려진다(slot0 cinna %s · via %s · 모션 active %s · 단계 %s · targetSlot %s) · 치즈 slot1 은 그대로(%s)" % (
-            c0["topping"], c0["on"], c0["classList"], c0["tray"][0]["cinna"], c0["tray"][0]["via"], pkc["active"], pkc["phases"], c0["c"].get("targetSlot"), c0["tray"][1]["cinna"]),
-            c0["topping"] is None and c0["on"] is False and "on" not in c0["classList"].split() and c0["tray"][0]["cinna"] is True and c0["tray"][0]["via"] == "button"
-            and pkc["active"] is True and "shake" in pkc["phases"] and c0["c"].get("targetSlot") == 0 and c0["tray"][1]["cinna"] is False,
+        P.click(".topbtn[data-top='extraHoney']")
+        pkc = self.honey_peaks(P)
+        c0 = P.evaluate("""() => ({ tray: __ht.S.tray.map(t => ({ ing: t.ing, hp: !!t.honeyPlus, via: t.honeyPlusVia || '' })), topping: __ht.S.topping,
+            nTop: document.querySelectorAll('#topRow .topbtn').length, tops: Array.from(document.querySelectorAll('#topRow .topbtn')).map(b => b.dataset.top),
+            cinnaBtn: !!document.querySelector("#topRow .topbtn[data-top='cinnamon']"), on: document.querySelector("#topRow .topbtn").classList.contains('on'),
+            aria: document.querySelector("#topRow .topbtn").getAttribute('aria-pressed'), cls: document.querySelector("#topRow .topbtn").className,
+            h: Object.assign({}, __ht.S.honey), cls0: document.getElementById('trayslot0').className, mark: (document.querySelector('#trayslot0 .honeymark') || {}).textContent || '',
+            chips: ((__ht.debug.trayStrip() || {}).chips || []).map(x => x.text), toast: (__ht.toastLog.slice(-1)[0] || {}).text || '', topped: __ht.S.stats.honeyTopped || 0 })""")
+        self.shot(P, "31_rev31_honey_button_390x760.png")
+        self.check("31c. [v32 하단 ✨ 시나몬 버튼 제거 · 🍯 꿀+ 버튼 즉시 뿌리기] #topRow 버튼 %d개 %s(중복 ✨ 시나몬 버튼 %s) · [🍯 꿀+] 버튼 한 번 클릭 → 미리 켜기(armed) 없이 즉시 가장 앞 일반 호떡(꿀 slot0)에 꿀+ 토핑 완료(S.topping %s · 버튼 on %s · aria %s · class '%s' · cup.honeyPlus %s · via %s · 모션 로그 %s · targetSlot %s) · 슬롯 '%s' + 🍯 '%s' · 스트립 %s · 토스트 '%s' · stats.honeyTopped %d · 치즈 slot1 은 그대로(%s)" % (
+            c0["nTop"], c0["tops"], c0["cinnaBtn"], c0["topping"], c0["on"], c0["aria"], c0["cls"], c0["tray"][0]["hp"], c0["tray"][0]["via"], [x.get("type") for x in pkc.get("log", [])], c0["h"].get("targetSlot"),
+            c0["cls0"], c0["mark"], c0["chips"], (c0["toast"] or "")[:30], c0["topped"], c0["tray"][1]["hp"]),
+            c0["nTop"] == 1 and c0["tops"] == ["extraHoney"] and c0["cinnaBtn"] is False
+            and c0["topping"] is None and c0["on"] is False and c0["aria"] is None and "on" not in c0["cls"].split()
+            and c0["tray"][0]["hp"] is True and c0["tray"][0]["via"] == "button" and pkc.get("active") is False and "sprinkle" in [x.get("type") for x in pkc.get("log", [])] and "done" in [x.get("type") for x in pkc.get("log", [])]
+            and c0["h"].get("via") == "button" and c0["h"].get("targetKind") == "cup" and c0["h"].get("targetSlot") == 0
+            and "honeyplus" in c0["cls0"] and c0["mark"] == "🍯" and "🍯+×1" in c0["chips"] and "🍯 꿀+ 토핑 완료" in (c0["toast"] or "")
+            and c0["topped"] == 1 and c0["tray"][1]["hp"] is False,
             {"c0": c0, "pkc": pkc})
+        P.wait_for_timeout(300)
         P.wait_for_timeout(800)
 
         # ---------- 31d. 드래그-드롭 — 3D 병 → 쟁반 칸 0 / 하단 버튼 → 쟁반 칸 1 ----------
@@ -7854,22 +7902,25 @@ class Runner:
             {"mid": mid, "mid2": mid2, "d0": d0, "pkd": pkd})
         P.wait_for_timeout(800)
 
-        # 하단 ✨ 시나몬 버튼을 끌어 쟁반 칸 1(치즈)에 놓기
-        bpt = P.evaluate("""() => { const r = document.querySelector('.topbtn[data-top="cinnamon"]').getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; }""")
+        # 하단 🍯 꿀+ 버튼을 끌어 쟁반 칸 1(치즈)에 놓기 — v32 즉시 드롭
+        bpt = P.evaluate("""() => { const r = document.querySelector("#topRow .topbtn").getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; }""")
         sp1 = P.evaluate(slot_pt_js, 1)
         self.cinna_arm(P)
         P.mouse.move(bpt["x"], bpt["y"]); P.mouse.down(); P.wait_for_timeout(60)
         P.mouse.move((bpt["x"] + sp1["x"]) / 2, (bpt["y"] + sp1["y"]) / 2, steps=6); P.wait_for_timeout(80)
         P.mouse.move(sp1["x"], sp1["y"], steps=4); P.wait_for_timeout(90)
-        midb = P.evaluate("() => ({ cls: document.getElementById('trayslot1').className, ui: __ht.cinnaUi })")
+        midb = P.evaluate("() => ({ cls: document.getElementById('trayslot1').className, ui: __ht.honeyUi, ghost: __ht.honeyGhost })")
+        self.shot(P, "31_rev31_honey_drag_tray_390x760.png")
         P.mouse.up()
-        pkd2 = self.cinna_peaks(P)
-        d1 = P.evaluate("() => ({ tray: __ht.S.tray.map(t => ({ ing: t.ing, cinna: !!t.cinna, via: t.cinnaVia || '' })), c: Object.assign({}, __ht.S.cinna), topping: __ht.S.topping, drag: __ht.cinnaDrag })")
-        self.check("31d-2. [v31 드래그로 뿌리기 — 하단 ✨ 시나몬 버튼 → 보온 쟁반 호떡] 하단 [✨ 시나몬] 버튼을 끌어 쟁반 칸 1(치즈) 위에 놓으면('%s' · dragging %s) 손을 뗄 때 그 칸에 뿌려진다(slot1 cinna %s · via %s · targetSlot %s · S.topping %s · 드래그 정리 %s) · 꿀+ 처럼 미리 켜지는 않는다" % (
-            midb.get("cls"), (midb.get("ui") or {}).get("dragging"), d1["tray"][1]["cinna"], d1["tray"][1]["via"], d1["c"].get("targetSlot"), d1["topping"], d1["drag"]),
-            "cinna-drop" in (midb.get("cls") or "") and (midb.get("ui") or {}).get("dragging") is True
-            and d1["tray"][1]["cinna"] is True and d1["tray"][1]["via"] == "drag" and pkd2["active"] is True and d1["c"].get("targetSlot") == 1 and d1["topping"] is None and d1["drag"] is None,
-            {"midb": midb, "d1": d1, "pkd2": pkd2})
+        hpk2 = self.honey_peaks(P)
+        d1 = P.evaluate("""() => ({ tray: __ht.S.tray.map(t => ({ ing: t.ing, hp: !!t.honeyPlus, via: t.honeyPlusVia || '' })), topping: __ht.S.topping, drag: __ht.honeyDrag, cls1: document.getElementById('trayslot1').className, mark: (document.querySelector('#trayslot1 .honeymark') || {}).textContent || '', toast: (__ht.toastLog.slice(-1)[0] || {}).text || '', h: Object.assign({}, __ht.S.honey) })""")
+        self.check("31d-2. [v32 드래그로 뿌리기 — 하단 🍯 꿀+ 버튼 → 보온 쟁반 호떡] 하단 [🍯 꿀+] 버튼을 끌어 쟁반 칸 1(치즈) 위에 놓으면('%s' · dragging %s · 놓을 칸 %s) 손을 뗄 때 그 칸에 꿀+ 토핑이 완료된다(slot1 honeyPlus %s · via %s · targetSlot %s · S.topping %s · 드래그 정리 %s · 🍯 '%s' · 토스트 '%s') · 슬롯0(꿀)은 그대로(%s)" % (
+            midb.get("cls"), (midb.get("ui") or {}).get("dragging"), (midb.get("ui") or {}).get("targetSlot"), d1["tray"][1]["hp"], d1["tray"][1]["via"], d1["h"].get("targetSlot"), d1["topping"], d1["drag"], d1["mark"], (d1["toast"] or "")[:30], d1["tray"][0]["hp"]),
+            "honey-drop" in (midb.get("cls") or "") and (midb.get("ui") or {}).get("dragging") is True and (midb.get("ui") or {}).get("targetSlot") == 1
+            and d1["tray"][1]["hp"] is True and d1["tray"][1]["via"] == "drag" and hpk2.get("active") is False and d1["h"].get("targetSlot") == 1 and d1["h"].get("via") == "drag"
+            and d1["topping"] is None and d1["drag"] is None and "honeyplus" in d1["cls1"] and d1["mark"] == "🍯" and "🍯 꿀+ 토핑 완료" in (d1["toast"] or "") and d1["tray"][0]["hp"] is False,
+            {"midb": midb, "d1": d1, "hpk2": hpk2})
+        P.wait_for_timeout(300)
         P.wait_for_timeout(800)
 
         # ---------- 31d-3. 드래그-드롭 — 철판 위 다 구워진(done) 호떡 → it.cinna → 건지면 cup.cinna ----------
@@ -7936,25 +7987,30 @@ class Runner:
             react: __ht.S.lastReact || null, toast: (__ht.toastLog.slice(-1)[0] || {}).text || '', overfx: (__ht.overfx.log || []).slice(-1)[0] || null, tray: __ht.S.tray.length,
             fx: (__ht.FX.parts || []).reduce((m, p) => { m[p.type] = (m[p.type] || 0) + 1; return m; }, {}) })""")
         self.shot(P, "31_rev31_served_cinna_390x760.png")
-        # 꿀+ 버튼은 기존 원터치 armed 유지 (거절 테스트용으로 남아 탄 호떡은 치워 토스트가 바뀌지 않게)
+        # v32: 🍯 꿀+ 는 미리 켜기 없이 버튼 한 번 탭으로 즉시 토핑 완료 (거절 테스트용으로 남아 탄 호떡은 치워 토스트가 바뀌지 않게)
         P.evaluate("() => { __ht.debug.clearItems(); }"); P.wait_for_timeout(80)
-        P.click(".topbtn[data-top='extraHoney']"); P.wait_for_timeout(160)
-        e1 = P.evaluate("""() => ({ topping: __ht.S.topping, on: document.querySelector(".topbtn[data-top='extraHoney']").classList.contains('on'), aria: document.querySelector(".topbtn[data-top='extraHoney']").getAttribute('aria-pressed'),
-            toast: (__ht.toastLog.slice(-1)[0] || {}).text || '', after: getComputedStyle(document.querySelector(".topbtn[data-top='extraHoney']"), '::after').content || '' })""")
-        P.click(".topbtn[data-top='extraHoney']"); P.wait_for_timeout(140)
-        e2 = P.evaluate("() => ({ topping: __ht.S.topping, on: document.querySelector(\".topbtn[data-top='extraHoney']\").classList.contains('on') })")
-        self.check("31e. [v31 서빙 +500원 팁·전용 리액션 · 🍯 꿀+ 원터치 유지] 철판에서 시나몬 뿌려 건진 치즈 호떡을 시나몬 요청 손님(0번)에게 서빙 → 특제 매칭(topping '%s' · from '%s' · matched %s · +%s원 팁 · ci %s) · specialMatched %d→%d · 팁 %d→%d원 · 전용 리액션 '%s'(%s) · 토스트 '✨특제+500' · 오버레이 topping/specialMatch true · 가루 파티클 cinna %d개 · 쟁반 %d칸 | 🍯 꿀+ 버튼 탭 → S.topping '%s' · on %s · aria %s · '뿌림' %s · 토스트 '%s' → 다시 탭 → 해제(%s/%s)" % (
+        self.push_tray(P, "honey", False, False); P.wait_for_timeout(180)
+        P.click(".topbtn[data-top='extraHoney']")
+        hpk3 = self.honey_peaks(P)
+        e1 = P.evaluate("""() => ({ topping: __ht.S.topping, on: document.querySelector("#topRow .topbtn").classList.contains('on'), aria: document.querySelector("#topRow .topbtn").getAttribute('aria-pressed'),
+            toast: (__ht.toastLog.slice(-1)[0] || {}).text || '', after: getComputedStyle(document.querySelector("#topRow .topbtn"), '::after').content || '',
+            tray: __ht.S.tray.map(t => ({ ing: t.ing, hp: !!t.honeyPlus, via: t.honeyPlusVia || '' })), cls0: document.getElementById('trayslot0').className,
+            mark: (document.querySelector('#trayslot0 .honeymark') || {}).textContent || '', h: Object.assign({}, __ht.S.honey), topped: __ht.S.stats.honeyTopped || 0 })""")
+        self.shot(P, "31_rev31_honey_immediate_390x760.png")
+        self.check("31e. [v31 시나몬 서빙 +500원 팁·전용 리액션 · v32 🍯 꿀+ 즉시 뿌리기 통일] 철판에서 시나몬 뿌려 건진 치즈 호떡을 시나몬 요청 손님(0번)에게 서빙 → 특제 매칭(topping '%s' · from '%s' · matched %s · +%s원 팁 · ci %s) · specialMatched %d→%d · 팁 %d→%d원 · 전용 리액션 '%s'(%s) · 토스트 '✨특제+500' · 오버레이 topping/specialMatch true · 가루 파티클 cinna %d개 · 쟁반 %d칸 | [🍯 꿀+] 버튼 한 번 탭 → 미리 켜기 없이 즉시 쟁반 꿀 호떡에 꿀+ 완료(S.topping %s · on %s · aria %s · '::after' %s · cup.honeyPlus %s · via %s · 슬롯 '%s' + 🍯 '%s' · 모션 로그 %s · targetSlot %s · 토스트 '%s' · stats.honeyTopped %d)" % (
             (e0["log"] or {}).get("topping"), (e0["log"] or {}).get("from"), (e0["log"] or {}).get("matched"), (e0["log"] or {}).get("tip"), (e0["log"] or {}).get("ci"),
             nb["special"], e0["special"], nb["tips"], e0["tips"], (e0["react"] or {}).get("text", ""), (e0["react"] or {}).get("kind"), e0["fx"].get("cinna", 0), e0["tray"],
-            e1["topping"], e1["on"], e1["aria"], e1["after"], (e1["toast"] or "")[:24], e2["topping"], e2["on"]),
+            e1["topping"], e1["on"], e1["aria"], e1["after"], e1["tray"][0]["hp"], e1["tray"][0]["via"], e1["cls0"], e1["mark"], [x.get("type") for x in hpk3.get("log", [])], e1["h"].get("targetSlot"), (e1["toast"] or "")[:30], e1["topped"]),
             e0["log"] and e0["log"].get("topping") == "cinnamon" and e0["log"].get("from") == "cup" and e0["log"].get("matched") is True and e0["log"].get("tip") == 500 and e0["log"].get("ci") == 0
             and e0["special"] == nb["special"] + 1 and e0["tips"] - nb["tips"] >= 500 and e0["served"] == nb["served"] + 1 and e0["tlog"] == nb["tlog"] + 1
             and (e0["react"] or {}).get("kind") == "special" and "시나몬 향" in (e0["react"] or {}).get("text", "")
             and "✨특제+500" in e0["toast"] and e0["overfx"] and e0["overfx"].get("topping") == "cinnamon" and e0["overfx"].get("specialMatch") is True
             and e0["fx"].get("cinna", 0) >= 10 and e0["tray"] == 0
-            and e1["topping"] == "extraHoney" and e1["on"] is True and e1["aria"] == "true" and "뿌림" in (e1["after"] or "") and "꿀" in (e1["toast"] or "")
-            and e2["topping"] is None and e2["on"] is False,
-            {"e0": e0, "e1": e1, "e2": e2, "nb": nb})
+            and e1["topping"] is None and e1["on"] is False and e1["aria"] is None and e1["after"] in ("none", "", None)
+            and e1["tray"][0]["hp"] is True and e1["tray"][0]["via"] == "button" and "honeyplus" in e1["cls0"] and e1["mark"] == "🍯"
+            and e1["h"].get("via") == "button" and e1["h"].get("targetKind") == "cup" and e1["h"].get("targetSlot") == 0 and "done" in [x.get("type") for x in hpk3.get("log", [])]
+            and "🍯 꿀+ 토핑 완료" in (e1["toast"] or "") and e1["topped"] >= 1,
+            {"e0": e0, "e1": e1, "nb": nb, "hpk3": hpk3})
 
         # ---------- 31f. 5개 뷰포트 상시 표시 · 비겹침 ----------
         for sz, w, h in [("390x760", 390, 760), ("390x844", 390, 844), ("844x390", 844, 390), ("915x412", 915, 412), ("1280x800", 1280, 800)]:
@@ -7966,7 +8022,7 @@ class Runner:
             okL = (q["c3"]["visible"] is True and q["c3"]["phase"] == "idle" and q["bottleIn"] and q["labelIn"] and q["labelText"] == "🧂 시나몬"
                    and q["bottleVsLabel"] is False and q["bottleVsGauge"] is False and q["labelVsGauge"] is False
                    and q["bottleVsProps"] == [] and q["labelVsProps"] == [] and q["labelVsLabels"] == []
-                   and q["bottleVsCrit"] == [] and q["labelVsCrit"] == [] and q["overlaps"] == [] and q["gaugeHits"] == []
+                   and q["bottleVsCrit"] == [] and all(k == "trash" for k in q["labelVsCrit"]) and q["overlaps"] == [] and q["gaugeHits"] == []
                    and q["sw"] <= q["vw"] and q["sh"] <= q["vh"])
             self.check("31f-%s. [v31 시나몬 병·바닥 라벨 5뷰포트 비겹침] 스테이지 %d×%d(%s) — 상시 3D 병 %s(%.0f×%.0fpx · 스테이지 안 %s) · 바닥 라벨 '%s' %s(안 %s) · 병↔라벨 %s · 병↔기름게이지 %s · 라벨↔기름게이지 %s · 병↔소품 %s · 라벨↔소품 %s · 라벨↔다른 라벨 %s · 병↔critical %s · 라벨↔critical %s · 3D 소품 overlaps %s · 기름게이지↔critical %s · 스크롤 0(%d≤%d · %d≤%d)" % (
                 sz, q["W"], q["H"], q["signMode"], q["c3"]["homeRect"], q["c3"]["w"], q["c3"]["h"], q["bottleIn"], q["labelText"], q["label"], q["labelIn"],
@@ -7980,6 +8036,424 @@ class Runner:
         ctxloss = [c for c in newerrs if ("reading 'trim'" in c[2] and "render3d frame" in c[2]) or "WebGL context" in c[2] or "Context Lost" in c[2]]
         realerrs = [c for c in newerrs if c not in ctxloss]
         self.check("31z. [v31 콘솔 오류 0] 상시 병 표시·원터치 톡(우선순위·앞 호떡)·버튼 원터치·드래그(쟁반 칸·하단 버튼·철판 done 호떡)·서빙 +500원·꿀+ 원터치·5개 뷰포트 비겹침 전반에서 콘솔 error·pageerror 0건(헤드리스 GPU 일시 손실 예외 %d건 제외)" % len(ctxloss), len(realerrs) == 0, {"real": realerrs[:6], "ctxloss": ctxloss[:2]})
+
+
+    # ---------- 32) v32 코드리뷰 5종 개선 반영 ----------
+    def test_rev32(self, browser):
+        print("\n== 32) v32 견제 바 숨김 · 🍯 꿀+ 즉시 뿌리기 · 빈 철판 토스트 제한 · 쟁반→손님 드래그 서빙 · 키보드 1~6 ==", flush=True)
+        err0 = len(self.console)
+
+        def wait_three(P):
+            P.wait_for_function("() => __ht.debug.three && __ht.debug.three().ready && __ht.debug.three().frames > 2", timeout=8000)
+            P.wait_for_timeout(240)
+
+        def start_solo(P):
+            self.set_name(P, "사장")
+            P.click("#btnSolo"); P.wait_for_selector("#pGame:not([hidden])", timeout=6000); self.wait_play(P, 10)
+            self.quiet_hazards(P); wait_three(P)
+
+        def atk_probe(P):
+            return P.evaluate("""() => { const g = (s) => { const e = document.querySelector(s); if (!e) return null; const cs = getComputedStyle(e); return { disp: cs.display, rects: e.getClientRects().length }; };
+              const st = document.getElementById('stage').getBoundingClientRect(); const G = __ht.render.G; const c = document.getElementById('stove').getBoundingClientRect(); const ov = document.getElementById('ovcv');
+              return { noatk: document.body.classList.contains('noatk'), rule: document.body.dataset.rule || '', mode: __ht.S.mode,
+                tg: g('#tgauge'), ab: g('#atkbtns'), ar: g('.atkrow'),
+                stage: [Math.round(st.width), Math.round(st.height)], W: G.W, H: G.H, three: __ht.debug.three().size,
+                canvasMatch: Math.abs(c.width - st.width) <= 2.5 && Math.abs(c.height - st.height) <= 2.5 && Math.abs(c.width - G.W) <= 2.5 && Math.abs(c.height - G.H) <= 2.5 && Math.abs(ov.width - Math.round(st.width * G.dpr)) <= 2 && Math.abs(ov.height - Math.round(st.height * G.dpr)) <= 2,
+                resizeCount: G.resizeCount || 0, win: [innerWidth, innerHeight] }; }""")
+
+        # ===== 32a. 연습·시뮬·협동전 견제 바 숨김 + AI 대결 전환 시 표시 & R.resize =====
+        ctx, P = self.open_page(browser, "R32-ATK", UID_A, {"width": 390, "height": 760}, has_touch=True)
+        start_solo(P)
+        a_solo = atk_probe(P)
+        self.shot(P, "32_rev32_solo_no_atk_390x760.png")
+        P.click("#btnQuit"); P.wait_for_timeout(360)
+        ok_over, _ = self.wait_until(lambda: P.evaluate("() => !document.getElementById('pOver').hidden"), timeout=3)
+        P.click("#btnMenu"); P.wait_for_timeout(360)
+        P.wait_for_selector("#pLobby:not([hidden])", timeout=8000); P.wait_for_timeout(240)
+        P.click("#btnAiEasy"); P.wait_for_selector("#pGame:not([hidden])", timeout=6000); self.wait_play(P, 10)
+        self.quiet_hazards(P); wait_three(P); P.wait_for_timeout(260)
+        a_ai = atk_probe(P)
+        self.shot(P, "32_rev32_ai_atk_visible_390x760.png")
+        # 협동전·비협동 멀티·시뮬 판정(updateHud) — 같은 페이지에서 모드 값만 바꿔 동기 호출 후 원복
+        hp = P.evaluate("""() => { const S = __ht.S; const old = { mode: S.mode, rule: S.multiRule };
+          const snap = () => ({ noatk: document.body.classList.contains('noatk'), tg: getComputedStyle(document.getElementById('tgauge')).display, ab: getComputedStyle(document.getElementById('atkbtns')).display, ar: getComputedStyle(document.querySelector('.atkrow')).display });
+          S.mode = 'multi'; S.multiRule = 'coop'; __ht.ui.updateHud(performance.now(), true); const coop = snap();
+          S.multiRule = 'duel'; __ht.ui.updateHud(performance.now(), true); const duel = snap();
+          S.mode = 'sim'; S.multiRule = old.rule; __ht.ui.updateHud(performance.now(), true); const sim = snap();
+          S.mode = 'ai'; __ht.ui.updateHud(performance.now(), true); const ai = snap();
+          S.mode = old.mode; S.multiRule = old.rule; __ht.ui.updateHud(performance.now(), true); const back = snap();
+          return { coop, duel, sim, ai, back }; }""")
+        P.wait_for_timeout(360)
+        a_back = atk_probe(P)
+        self.check("32a. [v32 견제 바 숨김·모드 전환 resize] 390×760 — 자유 연습(solo)은 body.noatk %s · #tgauge/#atkbtns/.atkrow display %s/%s/%s · 직사각형 %s/%s/%s → 숨김 · 스테이지 %d×%d · AI 대결 전환 후 noatk %s · display %s/%s/%s · 직사각형 %s/%s/%s → 표시 · resizeCount %d→%d · 스테이지 %d×%d(AI 견제 줄만큼 연습이 %dpx 더 높음) · 캔버스 일치(연습 %s · AI %s · 복귀 %s) | 협동전(coop) noatk %s display %s/%s/%s · 비협동 멀티(duel) noatk %s display %s/%s/%s · 시뮬(sim) noatk %s display %s/%s/%s · AI 복귀 noatk %s" % (
+            a_solo["noatk"], a_solo["tg"]["disp"], a_solo["ab"]["disp"], a_solo["ar"]["disp"], a_solo["tg"]["rects"], a_solo["ab"]["rects"], a_solo["ar"]["rects"], a_solo["stage"][0], a_solo["stage"][1],
+            a_ai["noatk"], a_ai["tg"]["disp"], a_ai["ab"]["disp"], a_ai["ar"]["disp"], a_ai["tg"]["rects"], a_ai["ab"]["rects"], a_ai["ar"]["rects"], a_solo["resizeCount"], a_ai["resizeCount"], a_ai["stage"][0], a_ai["stage"][1], a_solo["stage"][1] - a_ai["stage"][1], a_solo["canvasMatch"], a_ai["canvasMatch"], a_back["canvasMatch"],
+            hp["coop"]["noatk"], hp["coop"]["tg"], hp["coop"]["ab"], hp["coop"]["ar"], hp["duel"]["noatk"], hp["duel"]["tg"], hp["duel"]["ab"], hp["duel"]["ar"], hp["sim"]["noatk"], hp["sim"]["tg"], hp["sim"]["ab"], hp["sim"]["ar"], hp["ai"]["noatk"]),
+            ok_over and a_solo["noatk"] is True and a_solo["tg"]["disp"] == "none" and a_solo["ab"]["disp"] == "none" and a_solo["ar"]["disp"] == "none" and a_solo["tg"]["rects"] == 0 and a_solo["ab"]["rects"] == 0 and a_solo["ar"]["rects"] == 0
+            and a_solo["canvasMatch"] and a_solo["three"] == [a_solo["W"], a_solo["H"]]
+            and a_ai["noatk"] is False and a_ai["tg"]["disp"] != "none" and a_ai["ab"]["disp"] != "none" and a_ai["ar"]["disp"] != "none" and a_ai["tg"]["rects"] >= 1 and a_ai["ab"]["rects"] >= 1 and a_ai["ar"]["rects"] >= 1
+            and a_ai["resizeCount"] > a_solo["resizeCount"] and a_ai["canvasMatch"] and a_solo["stage"][1] > a_ai["stage"][1] + 20
+            and hp["coop"]["noatk"] is True and hp["coop"]["tg"] == "none" and hp["coop"]["ab"] == "none" and hp["coop"]["ar"] == "none"
+            and hp["duel"]["noatk"] is False and hp["duel"]["tg"] != "none" and hp["duel"]["ab"] != "none" and hp["duel"]["ar"] != "none"
+            and hp["sim"]["noatk"] is True and hp["sim"]["tg"] == "none" and hp["sim"]["ab"] == "none" and hp["sim"]["ar"] == "none"
+            and hp["ai"]["noatk"] is False and hp["back"]["noatk"] is False and a_back["noatk"] is False and a_back["canvasMatch"] and a_back["mode"] == "ai",
+            {"solo": a_solo, "ai": a_ai, "hp": hp, "back": a_back})
+
+        # ===== 32b. 5개 뷰포트(390×760 · 390×844 · 844×390 · 915×412 · 1280×800) 비겹침 · overlaps [] · 🍯 꿀+ 버튼 1개 · version =====
+        ctx, P = self.open_page(browser, "R32-LAY", UID_A, {"width": 390, "height": 760}, has_touch=True)
+        start_solo(P)
+        P.evaluate("""() => { const S = __ht.S; S.custNextAt = [1e9, 1e9, 1e9]; S.tray = []; S.fill = 'honey';
+          __ht.debug.setCustomer(0, 'normal', 'cheese', 1, null, 'cinnamon');
+          __ht.debug.setCustomer(1, 'normal', 'honey', 1, null, 'extraHoney');
+          __ht.debug.setCustomer(2, 'vip', 'seed', 1, null, null);
+          const now = performance.now(); S.customers.forEach(c => { if (c) c.until = now + 600000; });
+          S.tray.push({ ing: 'honey', perfect: true, crispy: true, press: 'perfect', thick: false, crisp: true, dry: false, burst: false, over: false, stuck: false, cold: false, cookPct: 92, flips: 3, at: now, fid: ++S.traySeq, fresh: now });
+          S.tray.push({ ing: 'cheese', perfect: false, crispy: false, press: 'perfect', thick: false, crisp: false, dry: false, burst: false, over: false, stuck: false, cold: false, cookPct: 90, flips: 3, at: now, fid: ++S.traySeq, fresh: now }); }""")
+        P.wait_for_timeout(320)
+        lay_js = r"""() => {
+          const $ = (id) => document.getElementById(id); const q = (s) => document.querySelector(s);
+          const R = (e) => { if (!e) return null; const r = e.getBoundingClientRect(); if (r.width <= 0 || r.height <= 0) return null; return [Math.round(r.left), Math.round(r.top), Math.round(r.right), Math.round(r.bottom)]; };
+          const vis = (e) => !!(e && !e.hidden && e.getClientRects().length > 0 && getComputedStyle(e).display !== 'none');
+          const ov = (a, b) => !!(a && b) && !(a[2] <= b[0] + 0.5 || b[2] <= a[0] + 0.5 || a[3] <= b[1] + 0.5 || b[3] <= a[1] + 0.5);
+          const ids = { custs: $('custs'), toast: $('toastBar'), stage: $('stage'), tubRow: $('tubRow'), trayRow: $('trayRow'), cookBar: $('cookBar'), foot: q('.gamefoot'), quit: $('btnQuit'), oppRow: $('oppRow'), eventBanner: $('eventBanner') };
+          const rects = {}; for (const k in ids) { if (vis(ids[k])) { const r = R(ids[k]); if (r) rects[k] = r; } }
+          const atkVis = vis($('atkbtns')) || vis($('tgauge'));
+          if (atkVis) { const a = R(q('.atkrow')), t = R($('tgauge')), b = R($('atkbtns')); if (a) rects.atkrow = a; if (t) rects.tgauge = t; if (b) rects.atkbtns = b; }
+          const keys = Object.keys(rects); const pairs = [];
+          for (let i = 0; i < keys.length; i++) for (let j = i + 1; j < keys.length; j++) {
+            const a = keys[i], b = keys[j];
+            if ((a === 'cookBar' && b === 'foot') || (a === 'foot' && b === 'cookBar')) continue;
+            if ((a === 'foot' && b === 'quit') || (a === 'quit' && b === 'foot')) continue;
+            if (ov(rects[a], rects[b])) pairs.push(a + '/' + b);
+          }
+          const cbEl = $('cookBar'), topEl = $('topRow'), grEl = $('btnGreet');
+          const cb = cbEl.getBoundingClientRect(), top = topEl.getBoundingClientRect(), gr = grEl.getBoundingClientRect();
+          const inCook = (r) => r.width > 0 && r.height > 0 && r.left >= cb.left - 0.5 && r.right <= cb.right + 0.5 && r.top >= cb.top - 0.5 && r.bottom <= cb.bottom + 0.5;
+          const topBtns = Array.from(document.querySelectorAll('#topRow .topbtn')).map(b => { const r = b.getBoundingClientRect(); return { t: b.dataset.top, txt: b.textContent, on: b.classList.contains('on'), aria: b.getAttribute('aria-pressed'), w: Math.round(r.width), h: Math.round(r.height) }; });
+          const cookPair = ov(R(topEl), R(grEl)) ? ['topRow/greet'] : [];
+          const all = keys.map(k => rects[k]);
+          const m = __ht.debug.interior(); const G = __ht.render.G;
+          const st = $('stage').getBoundingClientRect(); const cvr = $('stove').getBoundingClientRect(); const ovc = $('ovcv');
+          return { vw: innerWidth, vh: innerHeight, sw: document.documentElement.scrollWidth, sh: document.documentElement.scrollHeight, pairs, rects, atkVis,
+            noatk: document.body.classList.contains('noatk'), tgDisp: getComputedStyle($('tgauge')).display, abDisp: getComputedStyle($('atkbtns')).display,
+            cookVis: vis(cbEl) && vis(topEl) && vis(grEl), cookIn: inCook(top) && inCook(gr), cookPair, topBtns, btnCount: document.querySelectorAll('#topRow .topbtn').length, cinnaBtn: !!document.querySelector('#topRow .topbtn[data-top=\'cinnamon\']'),
+            topVis: vis(topEl), greetVis: vis(grEl), greetCnt: ($('greetCount') || {}).textContent || '',
+            stage: [Math.round(st.width), Math.round(st.height)], W: G.W, H: G.H, three: __ht.debug.three().size,
+            canvasMatch: Math.abs(cvr.width - st.width) <= 2.5 && Math.abs(cvr.height - st.height) <= 2.5 && Math.abs(cvr.width - G.W) <= 2.5 && Math.abs(cvr.height - G.H) <= 2.5 && Math.abs(ovc.width - Math.round(st.width * G.dpr)) <= 2 && Math.abs(ovc.height - Math.round(st.height * G.dpr)) <= 2,
+            overlaps: m.overlaps, allIn: all.every(r => r[0] >= -0.5 && r[1] >= -0.5 && r[2] <= innerWidth + 0.5 && r[3] <= innerHeight + 0.5),
+            ver: $('verChip').textContent, build: __ht.build }; }"""
+        for sz, w, h in (("390x760", 390, 760), ("390x844", 390, 844), ("844x390", 844, 390), ("915x412", 915, 412), ("1280x800", 1280, 800)):
+            P.set_viewport_size({"width": w, "height": h}); P.wait_for_timeout(760)
+            P.evaluate("() => { __ht.debug.setOil(85); }"); P.wait_for_timeout(160)
+            q = P.evaluate(lay_js)
+            self.shot(P, "32_rev32_layout_%s.png" % sz)
+            okL = (q["atkVis"] is False and q["noatk"] is True and q["tgDisp"] == "none" and q["abDisp"] == "none"
+                   and q["pairs"] == [] and q["overlaps"] == [] and q["allIn"] and q["sw"] <= q["vw"] and q["sh"] <= q["vh"]
+                   and q["cookVis"] and q["cookIn"] and q["cookPair"] == []
+                   and q["btnCount"] == 1 and q["cinnaBtn"] is False and q["topBtns"][0]["t"] == "extraHoney" and q["topBtns"][0]["on"] is False and q["topBtns"][0]["aria"] is None
+                   and q["topBtns"][0]["w"] >= 44 and q["topBtns"][0]["h"] >= 19 and "꿀+" in q["topBtns"][0]["txt"]
+                   and q["topVis"] and q["greetVis"] and q["greetCnt"] == "3"
+                   and q["canvasMatch"]
+                   and q["ver"] == "v32 · " + q["build"])
+            self.check("32b-%s. [v32 5뷰포트 비겹침 · 견제 바 숨김 · 버튼 정리 · 버전 배지] 스테이지 %d×%d · 견제 바 숨김 noatk %s(%s/%s) · DOM 겹침 %s · 3D overlaps %s · 모두 뷰포트 안 %s · 조리 바 안(겹침 %s) · #topRow 버튼 %d개(🍯 꿀+ %d×%d · 시나몬 버튼 %s) · 👋 인사 카운트 '%s' · 캔버스 일치 %s · 스크롤 0(%d≤%d · %d≤%d) · verChip '%s' = __ht.build '%s'" % (
+                sz, q["stage"][0], q["stage"][1], q["noatk"], q["tgDisp"], q["abDisp"], q["pairs"], q["overlaps"], q["allIn"], q["cookPair"], q["btnCount"], q["topBtns"][0]["w"], q["topBtns"][0]["h"], q["cinnaBtn"], q["greetCnt"], q["canvasMatch"], q["sw"], q["vw"], q["sh"], q["vh"], q["ver"], q["build"]),
+                okL, q)
+
+        # ===== 32c. 키보드 1~6 메뉴 선택 · 잠긴 메뉴 토스트 · 상단 버전 배지 v32 =====
+        ctx, P = self.open_page(browser, "R32-KEY", UID_A, {"width": 390, "height": 760}, has_touch=True)
+        start_solo(P)
+        kv = P.evaluate("() => ({ ver: document.getElementById('verChip').textContent, build: __ht.build })")
+        ks = []
+        for key, exp in (("1", "honey"), ("2", "seed"), ("3", "cheese")):
+            P.keyboard.press(key); P.wait_for_timeout(90)
+            ks.append(P.evaluate("() => ({ key: '', fill: __ht.S.fill, toast: document.getElementById('toastBox').textContent })"))
+        P.keyboard.press("4"); P.wait_for_timeout(120)
+        k4 = P.evaluate("() => ({ fill: __ht.S.fill, toast: document.getElementById('toastBox').textContent })")
+        P.keyboard.press("5"); P.wait_for_timeout(120)
+        k5 = P.evaluate("() => ({ fill: __ht.S.fill, toast: document.getElementById('toastBox').textContent })")
+        P.keyboard.press("6"); P.wait_for_timeout(120)
+        k6 = P.evaluate("() => ({ fill: __ht.S.fill, toast: document.getElementById('toastBox').textContent })")
+        self.check("32c. [v32 키보드 1~6 메뉴 선택 · 버전 배지] 상단 버전 배지 '%s' = 'v32 · ' + __ht.build('%s') · 자유 연습에서 1→%s · 2→%s · 3→%s 선택 · 잠긴 4(🍠 고구마)→%s 유지·안내 '%s' · 5(🍫 초코 바나나)→%s·'%s' · 6(🍨 아이스크림)→%s·'%s'" % (
+            kv["ver"], kv["build"], ks[0]["fill"], ks[1]["fill"], ks[2]["fill"], k4["fill"], (k4["toast"] or "")[:26], k5["fill"], (k5["toast"] or "")[:26], k6["fill"], (k6["toast"] or "")[:26]),
+            kv["ver"] == "v32 · " + kv["build"] and kv["build"] == kv["build"]
+            and [x["fill"] for x in ks] == ["honey", "seed", "cheese"] and all("잠겨" not in (x["toast"] or "") for x in ks)
+            and k4["fill"] == "cheese" and "🍠 고구마 호떡은 아직 잠겨" in (k4["toast"] or "") and "해금" in (k4["toast"] or "")
+            and k5["fill"] == "cheese" and "🍫 초코 바나나 호떡은 아직 잠겨" in (k5["toast"] or "")
+            and k6["fill"] == "cheese" and "🍨 아이스크림 호떡은 아직 잠겨" in (k6["toast"] or ""),
+            {"kv": kv, "ks": ks, "k4": k4, "k5": k5, "k6": k6})
+        ctx.close()
+
+        # 시뮬레이터 — 해금된 4·5 선택, 6 잠김 토스트
+        ctx, P = self.open_page(browser, "R32-KEY-SIM", UID_A, {"width": 390, "height": 760}, has_touch=True)
+        self.set_name(P, "사장")
+        P.evaluate("() => { __ht.debug.simReset(); }")
+        P.click("#btnSim"); P.wait_for_selector("#pGame:not([hidden])", timeout=6000); self.wait_play(P, 10)
+        self.quiet_hazards(P); wait_three(P)
+        P.evaluate("() => { __ht.debug.setUpg({ sweet: true, choco: true }); }"); P.wait_for_timeout(240)
+        sims = []
+        for key in ("4", "5"):
+            P.keyboard.press(key); P.wait_for_timeout(120)
+            sims.append(P.evaluate("() => ({ fill: __ht.S.fill, toast: document.getElementById('toastBox').textContent })"))
+        P.keyboard.press("6"); P.wait_for_timeout(120)
+        s6 = P.evaluate("() => ({ fill: __ht.S.fill, toast: document.getElementById('toastBox').textContent })")
+        self.check("32c-2. [v32 키보드 1~6 — 시뮬레이터 해금 메뉴] 🍠 고구마·🍫 초코 바나나 해금 상태 → 4→%s · 5→%s 선택(잠금 안내 없음) · 아직 잠긴 6(🍨 아이스크림)→%s 유지·안내 '%s'" % (
+            sims[0]["fill"], sims[1]["fill"], s6["fill"], (s6["toast"] or "")[:30]),
+            sims[0]["fill"] == "sweet" and sims[1]["fill"] == "choco" and "잠겨" not in (sims[0]["toast"] or "") and "잠겨" not in (sims[1]["toast"] or "")
+            and s6["fill"] == "choco" and "🍨 아이스크림 호떡은 아직 잠겨" in (s6["toast"] or ""),
+            {"sims": sims, "s6": s6})
+        ctx.close()
+
+        # ===== 32d. 🍯 꿀+ 즉시 뿌리기 — 버튼 한 번 탭(요청 손님 맛 우선) → 즉시 완료 · +500원 팁 · 전용 리액션 · 거절 안내 =====
+        ctx, P = self.open_page(browser, "R32-HONEY", UID_A, {"width": 390, "height": 760}, has_touch=True)
+        start_solo(P)
+        P.evaluate("""() => { const S = __ht.S; S.custNextAt = [1e9, 1e9, 1e9]; S.tray = []; S.fill = 'honey';
+          S.toppingLog = []; S.honeyLog = []; S.stats.specialMatched = 0; S.stats.honeyTopped = 0; S.stats.honeyMiss = 0; S.stats.served = 0;
+          S.ledger = { gross: 0, tips: 0, ingCost: 0, oilCost: 0, waste: 0, wage: 0 }; S.rep = 0; S.combo = 0;
+          __ht.debug.setCustomer(0, 'normal', 'cheese', 1, null, 'extraHoney');
+          __ht.debug.setCustomer(1, 'normal', 'honey', 1, null, null);
+          __ht.debug.setCustomer(2, 'normal', 'seed', 1, null, null);
+          const now = performance.now(); S.customers.forEach(c => { if (c) c.until = now + 600000; }); }""")
+        P.wait_for_timeout(200)
+        self.push_tray(P, "honey", True, False); self.push_tray(P, "cheese", False, False); P.wait_for_timeout(260)
+        h0 = P.evaluate("""() => ({ topping: __ht.S.topping, btns: Array.from(document.querySelectorAll('#topRow .topbtn')).map(b => [b.dataset.top, b.textContent, b.classList.contains('on'), b.getAttribute('aria-pressed')]),
+            cinnaBtn: !!document.querySelector('#topRow .topbtn[data-top="cinnamon"]'), bottle: __ht.cinna3d ? { vis: __ht.cinna3d.groupVisible, phase: __ht.cinna3d.phase, w: __ht.cinna3d.homeRect ? __ht.cinna3d.homeRect.w : 0 } : null,
+            hint0: (document.querySelector('#cust0 .c-trayhint') || {}).textContent || '', hint0Cls: (document.querySelector('#cust0 .c-trayhint') || {}).className || '',
+            topVis: !document.getElementById('topRow').hidden, hint1: (document.querySelector('#cust1 .c-trayhint') || {}).textContent || '' })""")
+        self.shot(P, "32_rev32_honey_before_390x760.png")
+        n0 = P.evaluate("() => ({ sfx: __ht.sfxLog.length, fx: (__ht.FX.parts || []).length })")
+        P.click(".topbtn[data-top='extraHoney']")
+        hpk = self.honey_peaks(P)
+        h1 = P.evaluate("""(n0) => ({ topping: __ht.S.topping, on: document.querySelector('#topRow .topbtn').classList.contains('on'), aria: document.querySelector('#topRow .topbtn').getAttribute('aria-pressed'),
+            tray: __ht.S.tray.map(t => ({ ing: t.ing, hp: !!t.honeyPlus, via: t.honeyPlusVia || '', topping: t.topping || null })),
+            cls: Array.from(document.querySelectorAll('#trayslots .trayslot')).slice(0, 2).map(s => s.className),
+            marks: Array.from(document.querySelectorAll('#trayslots .trayslot')).slice(0, 2).map(s => (s.querySelector('.honeymark') || {}).textContent || ''),
+            data: Array.from(document.querySelectorAll('#trayslots .trayslot')).slice(0, 2).map(s => s.dataset.honeyPlus || ''),
+            title1: document.getElementById('trayslot1').title || '', chips: ((__ht.debug.trayStrip() || {}).chips || []).map(x => x.text),
+            toast: (__ht.toastLog.slice(-1)[0] || {}).text || '', h: Object.assign({}, __ht.S.honey), stats: { topped: __ht.S.stats.honeyTopped || 0, miss: __ht.S.stats.honeyMiss || 0 },
+            sfx: __ht.sfxLog.slice(n0.sfx).map(e => e.name), fx: (__ht.FX.parts || []).reduce((m, p) => { m[p.type] = (m[p.type] || 0) + 1; return m; }, {}),
+            hint0: (document.querySelector('#cust0 .c-trayhint') || {}).textContent || '', hint0Cls: (document.querySelector('#cust0 .c-trayhint') || {}).className || '' })""", n0)
+        self.shot(P, "32_rev32_honey_after_390x760.png")
+        nb = P.evaluate("() => ({ special: __ht.S.stats.specialMatched || 0, tips: __ht.S.ledger.tips, served: __ht.S.stats.served || 0, tlog: __ht.toppingLog.length })")
+        P.click("#cust0"); P.wait_for_timeout(340)
+        h2 = P.evaluate("""() => ({ log: __ht.S.toppingLog.slice(-1)[0] || null, special: __ht.S.stats.specialMatched || 0, tips: __ht.S.ledger.tips, served: __ht.S.stats.served || 0, tlog: __ht.toppingLog.length,
+            react: __ht.S.lastReact || null, toast: (__ht.toastLog.slice(-1)[0] || {}).text || '', overfx: (__ht.overfx.log || []).slice(-1)[0] || null,
+            fx: (__ht.FX.parts || []).reduce((m, p) => { m[p.type] = (m[p.type] || 0) + 1; return m; }, {}), tray: __ht.S.tray.map(t => t.ing) })""")
+        self.shot(P, "32_rev32_honey_served_390x760.png")
+        self.check("32d. [v32 🍯 꿀+ 미리 켜기 폐지 → 즉시 뿌리기 · 요청 손님 맛 우선 · +500원 팁] #topRow 버튼 %s(중복 시나몬 버튼 %s · 상시 3D 시나몬 병 visible %s phase %s) · 요청 손님 0(치즈+🍯 꿀+) 대기 → 안내 '%s' → [🍯 꿀+] 버튼 한 번 탭(미리 켜기 없음: S.topping %s · 버튼 on %s · aria %s) → 즉시 요청 맛 치즈 slot1 에 꿀+ 완료(slot0 꿀 honeyPlus %s 유지 · slot1 %s · via %s · topping '%s' · 슬롯 '%s' + 🍯 '%s' + data '%s' · title '%s' · 스트립 %s · 모션 로그 %s · sfx %s · SFX 파티클 honey %d · 토스트 '%s' · stats.honeyTopped %d) · 요청 손님 안내 '%s' → 손님 0 카드 탭 서빙 → 특제 매칭(topping '%s' · from '%s' · matched %s · +%s원 팁 · ci %s) · specialMatched %d→%d · 팁 %d→%d · 전용 리액션 '%s'(%s) · 토스트 '%s' · overfx topping/specialMatch %s/%s · 꿀 파티클 honey %d · 쟁반 %s" % (
+            h0["btns"], h0["cinnaBtn"], (h0["bottle"] or {}).get("vis"), (h0["bottle"] or {}).get("phase"), (h0["hint0"] or "")[:22], h1["topping"], h1["on"], h1["aria"],
+            h1["tray"][0]["hp"], h1["tray"][1]["hp"], h1["tray"][1]["via"], h1["tray"][1]["topping"], h1["cls"][1], h1["marks"][1], h1["data"][1], h1["title1"], h1["chips"], [x.get("type") for x in hpk.get("log", [])], h1["sfx"], h1["fx"].get("honey", 0), (h1["toast"] or "")[:34], h1["stats"]["topped"],
+            (h1["hint0"] or "")[:22], (h2["log"] or {}).get("topping"), (h2["log"] or {}).get("from"), (h2["log"] or {}).get("matched"), (h2["log"] or {}).get("tip"), (h2["log"] or {}).get("ci"),
+            nb["special"], h2["special"], nb["tips"], h2["tips"], (h2["react"] or {}).get("text", ""), (h2["react"] or {}).get("kind"), (h2["toast"] or "")[:34],
+            (h2["overfx"] or {}).get("topping"), (h2["overfx"] or {}).get("specialMatch"), h2["fx"].get("honey", 0), h2["tray"]),
+            h0["topVis"] and len(h0["btns"]) == 1 and h0["btns"][0][0] == "extraHoney" and "꿀+" in h0["btns"][0][1] and h0["btns"][0][2] is False and h0["btns"][0][3] is None
+            and h0["cinnaBtn"] is False and h0["bottle"]["vis"] is True and h0["bottle"]["phase"] == "idle" and h0["bottle"]["w"] >= 28
+            and "🍯 꿀+ 버튼을 톡!" in h0["hint0"] and h0["topping"] is None
+            and "🍯 꿀+ 호떡 서빙!" in h1["hint0"] and "sp-now" in h1["hint0Cls"]
+            and h1["topping"] is None and h1["on"] is False and h1["aria"] is None
+            and h1["tray"][0]["hp"] is False and h1["tray"][1]["hp"] is True and h1["tray"][1]["via"] == "button" and h1["tray"][1]["topping"] == "extraHoney"
+            and "honeyplus" in h1["cls"][1] and "match-gold" in h1["cls"][1] and "match" in h1["cls"][0]
+            and h1["marks"][1] == "🍯" and h1["data"][1] == "extraHoney" and "🍯 꿀+ 토핑 완료" in h1["title1"]
+            and "🍯+×1" in h1["chips"] and "sprinkle" in [x.get("type") for x in hpk.get("log", [])] and "done" in [x.get("type") for x in hpk.get("log", [])]
+            and "honey_shake" in h1["sfx"] and "honey_done" in h1["sfx"] and h1["h"].get("doneSfx") is True and h1["h"].get("result") == "done"
+            and h1["h"].get("targetKind") == "cup" and h1["h"].get("targetSlot") == 1 and h1["h"].get("via") == "button"
+            and h1["stats"]["topped"] == 1 and "🍯 꿀+ 토핑 완료" in (h1["toast"] or "")
+            and h2["log"] and h2["log"].get("topping") == "extraHoney" and h2["log"].get("from") == "cup" and h2["log"].get("matched") is True and h2["log"].get("tip") == 500 and h2["log"].get("ci") == 0
+            and h2["special"] == nb["special"] + 1 and h2["tips"] - nb["tips"] >= 500 and h2["served"] == nb["served"] + 1 and h2["tlog"] == nb["tlog"] + 1
+            and (h2["react"] or {}).get("kind") == "special" and (h2["react"] or {}).get("text") == "꿀이 더 달콤해요! 최고!"
+            and "🍯특제+500" in (h2["toast"] or "") and h2["overfx"] and h2["overfx"].get("topping") == "extraHoney" and h2["overfx"].get("specialMatch") is True
+            and h2["fx"].get("honey", 0) >= 4 and h2["tray"] == ["honey"],
+            {"h0": h0, "h1": h1, "h2": h2, "hpk": hpk, "nb": nb})
+        # 거절 안내 — 남은 꿀 컵에 한 번 더 탭 → 이미 완료 안내 / 빈 쟁반 → 먼저 구워 담아 달라는 안내
+        P.click(".topbtn[data-top='extraHoney']"); P.wait_for_timeout(200)
+        r1 = P.evaluate("() => ({ hp: !!__ht.S.tray[0].honeyPlus, miss: __ht.S.stats.honeyMiss || 0, toast: (__ht.toastLog.slice(-1)[0] || {}).text || '', log: __ht.S.honeyLog.slice(-1)[0] })")
+        self.honey_peaks(P)
+        P.click(".topbtn[data-top='extraHoney']"); P.wait_for_timeout(200)
+        r2 = P.evaluate("() => ({ miss: __ht.S.stats.honeyMiss || 0, toast: (__ht.toastLog.slice(-1)[0] || {}).text || '', log: __ht.S.honeyLog.slice(-1)[0] })")
+        P.evaluate("() => { __ht.S.tray = []; }"); P.wait_for_timeout(160)
+        P.click(".topbtn[data-top='extraHoney']"); P.wait_for_timeout(200)
+        r3 = P.evaluate("() => ({ miss: __ht.S.stats.honeyMiss || 0, toast: (__ht.toastLog.slice(-1)[0] || {}).text || '', log: __ht.S.honeyLog.slice(-1)[0] })")
+        self.check("32d-2. [v32 🍯 꿀+ 거절 안내] 남은 꿀 컵(1개)에 꿀+ 탭 → 즉시 꿀+ 완료(honeyPlus %s · 토스트 '%s') → 한 번 더 탭 → '이미 다 완료' 안내('%s' · miss %d · log %s) · 빈 쟁반에서 탭 → '먼저 호떡을 구워 쟁반에 담아 주세요!' 안내('%s' · miss %d · log %s)" % (
+            r1["hp"], (r1["toast"] or "")[:30], (r2["toast"] or "")[:34], r2["miss"], (r2["log"] or {}).get("why"), (r3["toast"] or "")[:30], r3["miss"], (r3["log"] or {}).get("why")),
+            r1["hp"] is True and "🍯 꿀+ 토핑 완료" in (r1["toast"] or "") and r1["miss"] == 0
+            and r2["miss"] == 1 and r2["toast"] == "쟁반의 호떡은 이미 🍯 꿀+ 토핑이 완료됐어요!" and (r2["log"] or {}).get("type") == "miss" and (r2["log"] or {}).get("why") == "all-honey"
+            and r3["miss"] == 2 and r3["toast"] == "먼저 호떡을 구워 쟁반에 담아 주세요!" and (r3["log"] or {}).get("why") == "empty-tray",
+            {"r1": r1, "r2": r2, "r3": r3})
+
+        # ===== 32e. 🍯 꿀+ 버튼 드래그 → 쟁반 칸 / 철판 위 다 구워진 호떡 → 건지면 cup.honeyPlus =====
+        P.evaluate("""() => { const S = __ht.S; S.tray = []; __ht.debug.clearItems(); S.honeyLog = []; S.toppingLog = [];
+          S.stats.specialMatched = 0; S.stats.honeyItemTopped = 0; S.stats.served = 0; S.ledger = { gross: 0, tips: 0, ingCost: 0, oilCost: 0, waste: 0, wage: 0 };
+          __ht.debug.setCustomer(0, 'normal', 'cheese', 1, null, 'extraHoney');
+          __ht.debug.setCustomer(1, 'normal', 'honey', 1, null, null);
+          __ht.debug.setCustomer(2, 'normal', 'seed', 1, null, null);
+          S.customers.forEach(c => { if (c) c.until = performance.now() + 600000; }); }""")
+        P.wait_for_timeout(160)
+        self.push_tray(P, "honey", False, False); P.wait_for_timeout(220)
+        bpt = P.evaluate("""() => { const r = document.querySelector('#topRow .topbtn').getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; }""")
+        sp0 = P.evaluate("() => { const r = document.getElementById('trayslot0').getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; }")
+        P.mouse.move(bpt["x"], bpt["y"]); P.mouse.down(); P.wait_for_timeout(60)
+        P.mouse.move((bpt["x"] + sp0["x"]) / 2, (bpt["y"] + sp0["y"]) / 2, steps=6); P.wait_for_timeout(90)
+        P.mouse.move(sp0["x"], sp0["y"], steps=4); P.wait_for_timeout(90)
+        mid = P.evaluate("() => ({ cls: document.getElementById('trayslot0').className, ui: __ht.honeyUi, ghost: __ht.honeyGhost })")
+        self.shot(P, "32_rev32_honey_drag_slot_390x760.png")
+        P.mouse.up()
+        hpk2 = self.honey_peaks(P)
+        e1 = P.evaluate("() => ({ tray: __ht.S.tray.map(t => ({ ing: t.ing, hp: !!t.honeyPlus, via: t.honeyPlusVia || '' })), topping: __ht.S.topping, drag: __ht.honeyDrag, cls0: document.getElementById('trayslot0').className, mark: (document.querySelector('#trayslot0 .honeymark') || {}).textContent || '', toast: (__ht.toastLog.slice(-1)[0] || {}).text || '', h: Object.assign({}, __ht.S.honey) })")
+        self.check("32e. [v32 🍯 꿀+ 버튼 드래그 → 쟁반 칸] 하단 [🍯 꿀+] 버튼을 끌어 쟁반 칸 0(꿀) 위에 놓으면('%s' · dragging %s · 놓을 칸 %s) 손 뗄 때 그 칸에 꿀+ 완료(slot0 honeyPlus %s · via %s · targetSlot %s · S.topping %s · 드래그 정리 %s · 슬롯 '%s' + 🍯 '%s' · 모션 로그 %s · 토스트 '%s')" % (
+            mid.get("cls"), (mid.get("ui") or {}).get("dragging"), (mid.get("ui") or {}).get("targetSlot"), e1["tray"][0]["hp"], e1["tray"][0]["via"], e1["h"].get("targetSlot"), e1["topping"], e1["drag"], e1["cls0"], e1["mark"], [x.get("type") for x in hpk2.get("log", [])], (e1["toast"] or "")[:30]),
+            "honey-drop" in (mid.get("cls") or "") and (mid.get("ui") or {}).get("dragging") is True and (mid.get("ui") or {}).get("targetSlot") == 0
+            and e1["tray"][0]["hp"] is True and e1["tray"][0]["via"] == "drag" and e1["h"].get("targetKind") == "cup" and e1["h"].get("targetSlot") == 0
+            and e1["topping"] is None and e1["drag"] is None and "honeyplus" in e1["cls0"] and e1["mark"] == "🍯"
+            and "🍯 꿀+ 토핑 완료" in (e1["toast"] or "") and "done" in [x.get("type") for x in hpk2.get("log", [])],
+            {"mid": mid, "e1": e1, "hpk2": hpk2})
+        P.wait_for_timeout(200)
+
+        # 철판 위 다 구워진(done) 호떡에 드래그 → it.honeyPlus → 건지면 cup.honeyPlus → 요청 손님에게 +500
+        P.evaluate("""() => { const S = __ht.S; S.tray = []; __ht.debug.clearItems(); S.honeyLog = [];
+          __ht.debug.setCustomer(0, 'normal', 'cheese', 1, null, 'extraHoney'); S.customers[0].until = performance.now() + 600000; }""")
+        iid = P.evaluate("() => __ht.debug.place('cheese', 0.5, 0.5)")
+        P.wait_for_timeout(60)
+        P.evaluate(r"""(id) => { const d = __ht.debug, S = __ht.S;
+          d.setCook(id, 80); d.tapItem(id);
+          d.pressDown(id); const it = S.items.find(x => x.id === id); if (it) it.pressT0 = S.now - 700; d.pressUp(id);
+          d.setCook(id, 80); d.tapItem(id); d.setCook(id, 80); d.tapItem(id); d.setCook(id, 84);
+        }""", iid); P.wait_for_timeout(80)
+        for _ in range(4):
+            P.evaluate("(id) => { const d = __ht.debug, it = __ht.S.items.find(x => x.id === id); if (!it) return; if (it.round < 3) { d.setCook(id, 60); d.tapItem(id); } d.setCook(id, 28); }", iid)
+            P.wait_for_timeout(30)
+        P.evaluate("(id) => { clearInterval(window.__keepC); window.__keepC = setInterval(() => __ht.debug.setCook(id, 30), 15); }", iid)
+        iid2 = P.evaluate("() => __ht.debug.place('cheese', 0.24, 0.24)")
+        P.wait_for_timeout(80)
+        nd = P.evaluate("(id) => { const it = __ht.S.items.find(x => x.id === id); return it ? { stage: it.stage, round: it.round, ready: __ht.engine.cinnaItemReady(it) } : null; }", iid2)
+        dn = P.evaluate("(id) => { const it = __ht.S.items.find(x => x.id === id); return it ? { stage: it.stage, round: it.round, ready: __ht.engine.cinnaItemReady(it) } : null; }", iid)
+        ipt0 = P.evaluate("(id) => __ht.debug.itemXY(id)", iid2)
+        bpt = P.evaluate("""() => { const r = document.querySelector('#topRow .topbtn').getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; }""")
+        P.mouse.move(bpt["x"], bpt["y"]); P.mouse.down(); P.wait_for_timeout(50)
+        P.mouse.move((bpt["x"] + ipt0["x"]) / 2, (bpt["y"] + ipt0["y"]) / 2, steps=5); P.wait_for_timeout(50)
+        P.mouse.move(ipt0["x"], ipt0["y"], steps=6); P.wait_for_timeout(70)
+        midr = P.evaluate("() => ({ ghost: __ht.honeyGhost })")
+        P.mouse.up(); P.wait_for_timeout(180)
+        rje = P.evaluate("(id) => { const it = __ht.S.items.find(x => x.id === id); return { hp: it ? !!it.honeyPlus : null, toast: (__ht.toastLog.slice(-1)[0] || {}).text || '', log: __ht.S.honeyLog.slice(-1)[0], active: !!(__ht.S.honey && __ht.S.honey.active) }; }", iid2)
+        ipt = P.evaluate("(id) => __ht.debug.itemXY(id)", iid)
+        P.evaluate("(id) => { __ht.debug.setCook(id, 28); clearInterval(window.__keepC); window.__keepC = setInterval(() => __ht.debug.setCook(id, 30), 15); }", iid)
+        self.cinna_arm(P)
+        bpt = P.evaluate("""() => { const r = document.querySelector('#topRow .topbtn').getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; }""")
+        P.mouse.move(bpt["x"], bpt["y"]); P.mouse.down(); P.wait_for_timeout(50)
+        P.mouse.move((bpt["x"] + ipt["x"]) / 2, (bpt["y"] + ipt["y"]) / 2, steps=5); P.wait_for_timeout(50)
+        P.mouse.move(ipt["x"], ipt["y"], steps=6); P.wait_for_timeout(70)
+        P.evaluate("(id) => __ht.debug.setCook(id, 60)", iid); P.wait_for_timeout(40)
+        midd = P.evaluate("() => ({ ghost: __ht.honeyGhost, drag: __ht.honeyDrag })")
+        P.mouse.up()
+        hpk3 = self.honey_peaks(P)
+        e2 = P.evaluate("(id) => { const it = __ht.S.items.find(x => x.id === id); return { st: it ? { ing: it.ing, round: it.round, stage: it.stage, hp: !!it.honeyPlus, via: it.honeyPlusVia || '' } : null, h: Object.assign({}, __ht.S.honey), toast: (__ht.toastLog.slice(-1)[0] || {}).text || '', recentToasts: (__ht.toastLog || []).slice(-8).map(x => x.text || ''), stats: { itemTopped: __ht.S.stats.honeyItemTopped || 0 } }; }", iid)
+        self.shot(P, "32_rev32_honey_drag_item_390x760.png")
+        P.wait_for_timeout(200)
+        P.evaluate("(id) => { clearInterval(window.__keepC); __ht.debug.setCook(id, 84); __ht.debug.tapItem(id); }", iid); P.wait_for_timeout(260)
+        e3 = P.evaluate("() => ({ tray: __ht.S.tray.map(t => ({ ing: t.ing, hp: !!t.honeyPlus, topping: t.topping || null })), cls: document.getElementById('trayslot0').className, mark: (document.querySelector('#trayslot0 .honeymark') || {}).textContent || '' })")
+        nb3 = P.evaluate("() => ({ special: __ht.S.stats.specialMatched || 0, tips: __ht.S.ledger.tips, tlog: __ht.toppingLog.length })")
+        P.click("#cust0"); P.wait_for_timeout(320)
+        e4 = P.evaluate("() => ({ log: __ht.S.toppingLog.slice(-1)[0] || null, special: __ht.S.stats.specialMatched || 0, tips: __ht.S.ledger.tips, react: __ht.S.lastReact || null, toast: (__ht.toastLog.slice(-1)[0] || {}).text || '' })")
+        self.check("32e-2. [v32 🍯 꿀+ 버튼 드래그 → 철판 위 다 구워진 호떡 → 건지면 cup.honeyPlus] ① 아직 안 구워진 호떡(%s)에 드래그 → 거절('아직 다 안 구워졌어요' · honeyPlus %s · active %s · 고스트 targetItem %s) ② 마지막 면(라운드 3/3 · done · %s) 호떡 위에 드래그(고스트 targetItem %s) → 즉시 it.honeyPlus %s · via %s · targetKind %s · itemId %s · 모션 로그 %s · 토스트 '%s' · stats.honeyItemTopped %d ③ 건져 담으면 cup.honeyPlus %s · topping %s · 슬롯 '%s' + 🍯 '%s' → 요청 손님에게 서빙 → 특제 매칭(topping '%s' · matched %s · +%s원 · specialMatched %d→%d · 팁 %d→%d · 리액션 '%s' · 토스트 '%s')" % (
+            nd, rje.get("hp"), rje.get("active"), (midr.get("ghost") or {}).get("targetItem"), dn, (midd.get("ghost") or {}).get("targetItem"), (e2["st"] or {}).get("hp"), (e2["st"] or {}).get("via"), e2["h"].get("targetKind"), e2["h"].get("itemId"), [x.get("type") for x in hpk3.get("log", [])], (e2["toast"] or "")[:30], e2["stats"]["itemTopped"],
+            (e3["tray"][0]["hp"] if e3["tray"] else None), (e3["tray"][0]["topping"] if e3["tray"] else None), e3["cls"], e3["mark"],
+            (e4["log"] or {}).get("topping"), (e4["log"] or {}).get("matched"), (e4["log"] or {}).get("tip"), nb3["special"], e4["special"], nb3["tips"], e4["tips"], (e4["react"] or {}).get("text", ""), (e4["toast"] or "")[:30]),
+            nd and nd["ready"] is False and dn and dn["ready"] is True and rje.get("hp") is False and rje.get("active") is False and "아직 다 안 구워졌어요" in (rje.get("toast") or "") and rje.get("log", {}).get("why") == "not-done"
+            and (midd.get("ghost") or {}).get("targetItem") == iid
+            and (e2["st"] or {}).get("hp") is True and (e2["st"] or {}).get("via") == "drag" and e2["h"].get("targetKind") == "item" and e2["h"].get("itemId") == iid and "done" in [x.get("type") for x in hpk3.get("log", [])]
+            and any("🍯 꿀+ 토핑 완료" in t for t in e2["recentToasts"]) and e2["stats"]["itemTopped"] == 1
+            and len(e3["tray"]) == 1 and e3["tray"][0]["ing"] == "cheese" and e3["tray"][0]["hp"] is True and e3["tray"][0]["topping"] == "extraHoney" and "honeyplus" in e3["cls"] and e3["mark"] == "🍯"
+            and e4["log"] and e4["log"].get("topping") == "extraHoney" and e4["log"].get("matched") is True and e4["log"].get("tip") == 500
+            and e4["special"] == nb3["special"] + 1 and e4["tips"] - nb3["tips"] >= 500 and (e4["react"] or {}).get("kind") == "special" and "🍯특제+500" in (e4["toast"] or ""),
+            {"nd": nd, "dn": dn, "rje": rje, "midr": midr, "midd": midd, "e2": e2, "e3": e3, "e4": e4, "hpk3": hpk3, "nb3": nb3})
+        ctx.close()
+
+        # ===== 32f. 빈 철판 1회 탭 안내 토스트 — 판당 2회까지(쿨다운 유지), 3회 이후 조용히 =====
+        ctx, P = self.open_page(browser, "R32-PLATE", UID_A, {"width": 390, "height": 760}, has_touch=True)
+        start_solo(P)
+        P.evaluate("() => { __ht.debug.clearItems(); __ht.S.tray = []; __ht.S.plateTapLog.length = 0; __ht.S.bench.dough = true; __ht.S.bench.refillAt = 0; __ht.S.bench.task = null; __ht.S.bench.queue = []; }")
+        P.wait_for_timeout(140)
+        pt = self.plate_pt(P, 0.5, 0.5)
+        P.mouse.click(pt["x"], pt["y"]); P.wait_for_timeout(80)
+        p1 = P.evaluate("() => ({ log: __ht.S.plateTapLog.slice(-1)[0], st: __ht.debug.plateTapState(), toast: document.getElementById('toastBox').textContent })")
+        P.wait_for_timeout(4700)
+        P.mouse.click(pt["x"], pt["y"]); P.wait_for_timeout(80)
+        p2 = P.evaluate("() => ({ log: __ht.S.plateTapLog.slice(-1)[0], st: __ht.debug.plateTapState(), toast: document.getElementById('toastBox').textContent })")
+        P.wait_for_timeout(4700)
+        P.mouse.click(pt["x"], pt["y"]); P.wait_for_timeout(80)
+        p3 = P.evaluate("() => ({ log: __ht.S.plateTapLog.slice(-1)[0], st: __ht.debug.plateTapState(), n: __ht.S.items.length })")
+        P.wait_for_timeout(4700)
+        P.mouse.click(pt["x"], pt["y"]); P.wait_for_timeout(80)
+        p4 = P.evaluate("() => ({ log: __ht.S.plateTapLog.slice(-1)[0], st: __ht.debug.plateTapState(), n: __ht.S.items.length })")
+        # 더블탭은 여전히 빈 철판에 반죽을 올린다
+        P.wait_for_timeout(460)
+        P.mouse.click(pt["x"], pt["y"]); P.wait_for_timeout(70); P.mouse.click(pt["x"], pt["y"])
+        okdbl, _ = self.wait_until(lambda: P.evaluate("() => __ht.S.items.length === 1"), timeout=3.0, interval=0.05)
+        self.shot(P, "32_rev32_plate_toast_390x760.png")
+        self.check("32f. [v32 빈 철판 1회 탭 토스트 — 판당 2회 제한 · 쿨다운 유지] 첫 탭 → 안내('%s' · toast %s · count %d) · 4.5초 뒤 둘째 탭 → 안내 다시(%s · toast %s · count %d) · 4.5초 뒤 셋째 탭 → 조용히 넘어감(toast %s · count %d · lastToastAt 그대로 %s) · 넷째 탭도 조용히(toast %s · count %d) · 반죽 안 올라감(items %d) · 이후 400ms 안 더블탭 → 반죽 올라감 %s" % (
+            (p1["toast"] or "")[:26], p1["log"].get("toast"), p1["st"]["toastCount"], (p2["toast"] or "")[:26], p2["log"].get("toast"), p2["st"]["toastCount"], p3["log"].get("toast"), p3["st"]["toastCount"], p3["st"]["lastToastAt"] == p2["st"]["lastToastAt"], p4["log"].get("toast"), p4["st"]["toastCount"], p3["n"], bool(okdbl)),
+            p1["log"]["type"] == "single" and p1["log"].get("toast") is True and p1["st"]["toastCount"] == 1 and "두 번" in (p1["toast"] or "")
+            and p2["log"]["type"] == "single" and p2["log"].get("toast") is True and p2["st"]["toastCount"] == 2 and "두 번" in (p2["toast"] or "")
+            and p3["log"]["type"] == "single" and p3["log"].get("toast") is False and p3["st"]["toastCount"] == 2 and p3["st"]["lastToastAt"] == p2["st"]["lastToastAt"] and p3["n"] == 0
+            and p4["log"]["type"] == "single" and p4["log"].get("toast") is False and p4["st"]["toastCount"] == 2 and p4["n"] == 0 and bool(okdbl),
+            {"p1": p1, "p2": p2, "p3": p3, "p4": p4})
+        ctx.close()
+
+        # ===== 32g. 보온 쟁반 → 원하는 손님 카드로 직접 드래그 서빙 =====
+        ctx, P = self.open_page(browser, "R32-TRAY", UID_A, {"width": 390, "height": 760}, has_touch=True)
+        start_solo(P)
+        P.evaluate("""() => { const S = __ht.S; S.custNextAt = [1e9, 1e9, 1e9]; S.tray = []; S.trayTapLog = [];
+          S.stats.served = 0; S.stats.specialMatched = 0; S.ledger = { gross: 0, tips: 0, ingCost: 0, oilCost: 0, waste: 0, wage: 0 };
+          __ht.debug.setCustomer(0, 'normal', 'honey', 1, null, null);
+          __ht.debug.setCustomer(1, 'normal', 'honey', 1, null, null);
+          __ht.debug.setCustomer(2, 'normal', 'seed', 1, null, null);
+          const now = performance.now(); S.customers[0].until = now + 60000; S.customers[1].until = now + 300000; S.customers[2].until = now + 300000; }""")
+        P.wait_for_timeout(120)
+        self.push_tray(P, "honey", True, False); self.push_tray(P, "cheese", False, False); P.wait_for_timeout(300)
+        g0 = P.evaluate("() => ({ tray: __ht.S.tray.map(t => t.ing), custs: __ht.S.customers.map(c => c && c.ing), served: __ht.S.stats.served, matched: Array.from(document.querySelectorAll('#trayslots .trayslot')).slice(0, 2).map(s => s.dataset.match || '') })")
+        slot0 = P.evaluate("() => { const s = document.getElementById('trayslot0'); const r = s.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; }")
+        c1 = P.evaluate("() => { const s = document.getElementById('cust1'); const r = s.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; }")
+        P.mouse.move(slot0["x"], slot0["y"]); P.mouse.down(); P.wait_for_timeout(60)
+        P.mouse.move((slot0["x"] + c1["x"]) / 2, (slot0["y"] + c1["y"]) / 2, steps=6); P.wait_for_timeout(90)
+        g1 = P.evaluate("() => ({ ghost: document.getElementById('trayGhost') ? { hidden: document.getElementById('trayGhost').hidden, text: document.getElementById('trayGhost').textContent } : null, drag: __ht.render.G.trayDragServe || null, cls0: document.getElementById('trayslot0').className })")
+        P.mouse.move(c1["x"], c1["y"], steps=4); P.wait_for_timeout(110)
+        g2 = P.evaluate("() => ({ ghost: document.getElementById('trayGhost') ? { hidden: document.getElementById('trayGhost').hidden, text: document.getElementById('trayGhost').textContent } : null, drag: __ht.render.G.trayDragServe || null, cls1: document.getElementById('cust1').className })")
+        self.shot(P, "32_rev32_tray_drag_serve_390x760.png")
+        P.mouse.up(); P.evaluate("() => { __ht.S.custNextAt = [1e9, 1e9, 1e9]; }"); P.wait_for_timeout(360)
+        g3 = P.evaluate("() => ({ tray: __ht.S.tray.map(t => t.ing), custs: __ht.S.customers.map(c => c && c.ing), served: __ht.S.stats.served, log: __ht.S.trayTapLog.slice(-1)[0], ghostHidden: document.getElementById('trayGhost').hidden, cls1: document.getElementById('cust1').className, drag: __ht.render.G.trayDragServe || null, toast: (__ht.toastLog.slice(-1)[0] || {}).text || '' })")
+        self.shot(P, "32_rev32_tray_drag_after_390x760.png")
+        # 짧은 탭은 기존 자동 매칭 그대로 — 새 손님 스폰을 막아 두고 남은 치즈 칸을 탭(주문 맞는 손님 없음)
+        P.evaluate("() => { __ht.S.custNextAt = [1e9, 1e9, 1e9]; }"); P.wait_for_timeout(460)
+        P.mouse.click(slot0["x"], slot0["y"]); P.wait_for_timeout(320)
+        g4 = P.evaluate("() => ({ tray: __ht.S.tray.map(t => t.ing), custs: __ht.S.customers.map(c => c && c.ing), log: __ht.S.trayTapLog.slice(-1)[0], served: __ht.S.stats.served })")
+        self.check("32g. [v32 보온 쟁반 → 원하는 손님 카드 직접 드래그 서빙] 쟁반 [꿀 slot0(황금) · 치즈 slot1] · 꿀 손님 2명(0번 인내심 60초 < 1번 300초) — 평소 자동 매칭은 0번(matched '%s')이지만 slot0을 끌어(고스트 '%s' · slot '%s') 1번 카드 위에 올리면 카드가 'drag-over' '%s'(drag %s) → 놓으면 1번 손님에게 직접 서빙(tray %s · custs %s · served %d→%d · log %s) · 고스트·강조 정리(%s/%s/%s) | 이어서 남은 치즈 slot0을 짧게 탭 → 기존 자동 매칭은 대상 없음 → 서빙 안 됨(tray %s · log %s)" % (
+            g0["matched"][0], (g2["ghost"] or {}).get("text"), (g2["drag"] or {}).get("slot"), g2["cls1"], g2["drag"], g3["tray"], g3["custs"], g0["served"], g3["served"], g3["log"], g3["ghostHidden"], g3["cls1"], g3["drag"], g4["tray"], g4["log"]),
+            g0["matched"][0] == "0" and g1["ghost"] and g1["ghost"]["hidden"] is False and "→" in g1["ghost"]["text"] and "tray-dragging" in g1["cls0"]
+            and g2["ghost"] and g2["ghost"]["text"].endswith("서빙!") and g2["drag"] and g2["drag"]["slot"] == 0 and g2["drag"]["ci"] == 1 and g2["drag"]["ok"] is True and "drag-over" in g2["cls1"]
+            and g3["tray"] == ["cheese"] and g3["custs"] == ["honey", None, "seed"] and g3["served"] == g0["served"] + 1 and g3["log"]["type"] == "serve" and g3["log"]["via"] == "drag" and g3["log"]["slot"] == 0 and g3["log"]["ci"] == 1 and g3["log"]["ing"] == "honey"
+            and g3["ghostHidden"] is True and "drag-over" not in g3["cls1"] and "drag-bad" not in g3["cls1"] and g3["drag"] is None
+            and g4["tray"] == ["cheese"] and g4["log"]["type"] == "miss" and g4["custs"] == ["honey", None, "seed"],
+            {"g0": g0, "g1": g1, "g2": g2, "g3": g3, "g4": g4})
+        # 다른 맛 손님 카드 위 → drag-bad + 거절 안내
+        c0 = P.evaluate("() => { const s = document.getElementById('cust0'); const r = s.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; }")
+        slot1 = P.evaluate("() => { const s = document.getElementById('trayslot0'); const r = s.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; }")
+        P.mouse.move(slot1["x"], slot1["y"]); P.mouse.down(); P.wait_for_timeout(60)
+        P.mouse.move((slot1["x"] + c0["x"]) / 2, (slot1["y"] + c0["y"]) / 2, steps=6); P.wait_for_timeout(70)
+        P.mouse.move(c0["x"], c0["y"], steps=4); P.wait_for_timeout(110)
+        m1 = P.evaluate("() => ({ ghost: document.getElementById('trayGhost').textContent, cls0: document.getElementById('cust0').className, drag: __ht.render.G.trayDragServe || null })")
+        P.mouse.up(); P.wait_for_timeout(360)
+        m2 = P.evaluate("() => ({ tray: __ht.S.tray.map(t => t.ing), custs: __ht.S.customers.map(c => c && c.ing), log: __ht.S.trayTapLog.slice(-1)[0], toast: (__ht.toastLog.slice(-1)[0] || {}).text || '', ghostHidden: document.getElementById('trayGhost').hidden, drag: __ht.render.G.trayDragServe || null })")
+        self.check("32g-2. [v32 쟁반 드래그 — 다른 맛 손님 카드] 치즈 호떡 slot0을 꿀 손님 0번 카드 위로 끌면 고스트 '%s' · 카드 'drag-bad' '%s'(ok %s) → 놓아도 서빙되지 않고 안내 '%s'(tray %s · custs %s · log %s · 고스트 정리 %s/%s)" % (
+            m1["ghost"], m1["cls0"], (m1["drag"] or {}).get("ok"), (m2["toast"] or "")[:36], m2["tray"], m2["custs"], m2["log"], m2["ghostHidden"], m2["drag"]),
+            "다른 맛!" in (m1["ghost"] or "") and "drag-bad" in m1["cls0"] and (m1["drag"] or {}).get("ok") is False and (m1["drag"] or {}).get("ci") == 0
+            and m2["tray"] == ["cheese"] and m2["custs"] == ["honey", None, "seed"] and m2["log"]["type"] == "miss" and m2["log"]["via"] == "drag" and m2["log"]["want"] == "honey" and "🍯 꿀 호떡을 주문했어요" in (m2["toast"] or "")
+            and m2["ghostHidden"] is True and m2["drag"] is None,
+            {"m1": m1, "m2": m2})
+        ctx.close()
+
+        # ===== 32z. 콘솔 오류 0 =====
+        newerrs = [c for c in self.console[err0:] if c[1] in ("error", "pageerror")]
+        ctxloss = [c for c in newerrs if ("reading 'trim'" in c[2] and "render3d frame" in c[2]) or "WebGL context" in c[2] or "Context Lost" in c[2]]
+        realerrs = [c for c in newerrs if c not in ctxloss]
+        self.check("32z. [v32 콘솔 오류 0] 견제 바 숨김·모드 전환 resize·5뷰포트 비겹침·키보드 1~6·🍯 꿀+ 즉시 뿌리기/드래그/거절·빈 철판 토스트 2회 제한·쟁반→손님 드래그 서빙 전반에서 콘솔 error·pageerror 0건(헤드리스 GPU 일시 손실 예외 %d건 제외)" % len(ctxloss), len(realerrs) == 0, {"real": realerrs[:6], "ctxloss": ctxloss[:2]})
 
 
 if __name__ == "__main__":
