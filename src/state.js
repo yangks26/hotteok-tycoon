@@ -73,7 +73,7 @@ export const S = {
   feverCount: 0,
   tension: 0,
   effects: { fireUntil: 0 },
-  stats: { served: 0, perfect: 0, burnt: 0, discarded: 0, attacksOut: 0, attacksIn: 0, tips: 0,
+  stats: { served: 0, perfect: 0, burnt: 0, discarded: 0, attacksOut: 0, attacksIn: 0, attacksBlocked: 0, tips: 0,
            expired: 0, fastServes: 0, bestServe: 0, feverServes: 0, oilPours: 0, crisp: 0, dry: 0,
            pressBurst: 0, stuck: 0, prefMatched: 0,
            fires: 0, firesOut: 0, pestsCaught: 0, pestsStolen: 0, gustsClosed: 0, gustsMissed: 0, greets: 0, samples: 0, coldServed: 0,
@@ -81,10 +81,21 @@ export const S = {
   opp: null,                    // AI 봇 상태 (mode==='ai')
   others: [],                   // 멀티 상대 [{id, n, m}]
   myId: '',
-  room: { code: '', title: '', key: '', isHost: false, max: 4, players: [], started: false, relay: false },
+  room: { code: '', title: '', key: '', isHost: false, max: 4, players: [], started: false, relay: false, rule: 'duel', durSec: 120 },
   chat: { lobby: [], room: [] },
   sfxLog: [],
   attackLog: [],
+  // ===== v28: 멀티 개편 — 견제 쿨타임 · 피격 보호 · 대결 모드 상태 =====
+  multiRule: 'duel',            // 이번 멀티 판의 대결 방식 (duel | race | coop | survival)
+  attackCooldownUntil: 0,       // 개인 공격 쿨타임 종료 시각(ms)
+  attackShieldUntil: 0,         // 피격 보호 종료 시각(ms)
+  hearts: 0,                    // ❤️ 서바이벌 남은 하트
+  heartsMax: 0,                 // ❤️ 서바이벌 최대 하트
+  heartLog: [],                 // ❤️ 서바이벌 하트 감소 기록 [{reason, hearts, t}]
+  dead: false,                  // ❤️ 서바이벌 탈락 여부
+  coopTarget: 0,                // 🤝 협동전 팀 목표 순수익
+  teamNet: 0,                   // 🤝 협동전 팀 합산 순수익(실시간)
+  coopWon: false,               // 🤝 협동전 팀 목표 달성 여부
   toastLog: [],
   best: { bestTime: 0, bestRevenue: 0, soloClears: 0 },
   bestNew: false,

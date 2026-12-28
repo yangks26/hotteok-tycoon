@@ -505,6 +505,8 @@ class Runner:
                     self.test_rev26(browser)
                 if self.want("rev27"):
                     self.test_rev27(browser)
+                if self.want("rev28"):
+                    self.test_rev28(browser)
             finally:
                 browser.close()
 
@@ -2351,7 +2353,8 @@ class Runner:
         details = {}
         ok_all = True
         for kind in ["fire", "smoke", "freeze", "rush"]:
-            P.evaluate("() => __ht.debug.addTension(100)"); P.wait_for_timeout(90)
+            # v28: 개인 공격 쿨타임(15초)·AI 피격 보호(10초)를 초기화하고 4종을 하나씩 검증
+            P.evaluate("() => { __ht.S.attackCooldownUntil = 0; __ht.S.opp.shieldUntil = 0; __ht.debug.addTension(100); }"); P.wait_for_timeout(90)
             P.click(".atkbtn[data-kind='%s']" % kind); P.wait_for_timeout(140)
             st = P.evaluate("""(k) => { const o = __ht.S.opp, now = performance.now(); return { fire: o.effects.fireUntil > now, smoke: o.smokeUntil > now, freeze: o.items.filter(h => h.frozenUntil > now).length, rush: o.rushLeft, tension: __ht.S.tension, out: __ht.attackLog.filter(a => a.dir === 'out').map(a => a.kind), sfx: __ht.sfxLog.filter(e => e.name === 'attack_' + k).length, toast: (__ht.toastLog[__ht.toastLog.length-1]||{}).text }; }""", kind)
             details[kind] = st
@@ -2373,7 +2376,7 @@ class Runner:
         self.check("3e. AI 사장님이 견제 게이지를 채워 플레이어에게 방해 공격 발사 (피격 처리)", bool(ok), "%.1fs %s" % (dt, s))
         P.wait_for_timeout(300)
 
-        P.evaluate("() => { __ht.debug.clearItems(); __ht.S.effects.fireUntil = 0; __ht.S.opp.tension = 0; __ht.S.opp.pendingAt = 0; }"); P.wait_for_timeout(80)
+        P.evaluate("() => { __ht.debug.clearItems(); __ht.S.effects.fireUntil = 0; __ht.S.opp.tension = 0; __ht.S.opp.pendingAt = 0; __ht.S.attackShieldUntil = 0; }"); P.wait_for_timeout(80)
         P.evaluate("() => __ht.debug.attack('fire', '테스트 상대')"); P.wait_for_timeout(120)
         s = P.evaluate("() => ({until: __ht.S.effects.fireUntil > performance.now(), tag: !document.getElementById('fireTag').hidden, sfx: __ht.sfxLog.filter(e => e.name === 'hit_fire').length})")
         idf = self.place(P, "honey", 0.5, 0.5)
@@ -2389,7 +2392,7 @@ class Runner:
         for nx, ny in [(0.5, 0.5), (0.22, 0.28), (0.78, 0.28), (0.22, 0.72), (0.78, 0.72), (0.5, 0.2)]:
             self.place(P, "honey", nx, ny)
         P.wait_for_timeout(60)
-        P.evaluate("() => __ht.debug.attack('smoke', '테스트 상대')"); P.wait_for_timeout(150)
+        P.evaluate("() => { __ht.S.attackShieldUntil = 0; __ht.debug.attack('smoke', '테스트 상대'); }"); P.wait_for_timeout(150)
         s = P.evaluate("() => ({n: __ht.S.items.filter(h => h.smokeUntil > performance.now()).length, sfx: __ht.sfxLog.filter(e => e.name === 'hit_smoke').length, toast: (__ht.toastLog[__ht.toastLog.length-1]||{}).text})")
         smi = P.evaluate("() => { const it = __ht.S.items.find(h => h.smokeUntil > performance.now()); return it ? it.id : -1; }")
         self.shot(P, "03_ai_hit_smoke.png")
@@ -2398,7 +2401,7 @@ class Runner:
         self.check("3g. 💨 기름 연기 피격: 호떡 4개 연기 자욱 + 연기 낀 호떡 탭 → 닦아서 해소('wipe')",
                    s["n"] == 4 and s["sfx"] >= 1 and "연기" in (s["toast"] or "") and s2["smoke"] is False and s2["wiped"] >= 1, [s, s2])
 
-        P.evaluate("() => __ht.debug.attack('freeze', '테스트 상대')"); P.wait_for_timeout(150)
+        P.evaluate("() => { __ht.S.attackShieldUntil = 0; __ht.debug.attack('freeze', '테스트 상대'); }"); P.wait_for_timeout(150)
         s = P.evaluate("() => ({frozen: __ht.S.items.filter(h => h.frozenUntil > performance.now()).map(h => ({id: h.id, hp: h.freezeHp})), sfx: __ht.sfxLog.filter(e => e.name === 'hit_freeze').length})")
         fi = s["frozen"][0]["id"] if s["frozen"] else -1
         P.evaluate("(id) => { const it = __ht.S.items.find(x => x.id === id); it.stage = 'front'; it.round = 0; it.cook = 40; }", fi)
@@ -2411,7 +2414,7 @@ class Runner:
         self.check("3h. ❄️ 반죽 얼리기 피격: 호떡 2개 얼음·얼은 동안 게이지 정지·3번 탭으로 깨기('ice_hit'×3 → 'ice_break')",
                    len(s["frozen"]) == 2 and all(f["hp"] == 3 for f in s["frozen"]) and abs(ck - 40) < 0.6 and s2["frozen"] is False and s2["hits"] >= 3 and s2["breaks"] >= 1, [s, ck, s2])
 
-        P.evaluate("() => __ht.debug.attack('rush', '테스트 상대')"); P.wait_for_timeout(150)
+        P.evaluate("() => { __ht.S.attackShieldUntil = 0; __ht.debug.attack('rush', '테스트 상대'); }"); P.wait_for_timeout(150)
         s = P.evaluate("() => ({bomb: __ht.S.customers.filter(c => c && c.type === 'bomb').map(c => ({ing: c.ing, need: c.need})), dom: document.querySelectorAll('.cust.bomb').length, sfx: __ht.sfxLog.filter(e => e.name === 'hit_rush').length})")
         self.shot(P, "03_ai_hit_rush.png")
         self.check("3i. 📢 단체 손님 폭탄 피격: 손님 칸에 대량 주문(3개) 폭탄 손님 투입 + DOM 표시",
@@ -3526,9 +3529,9 @@ class Runner:
           const chip = document.getElementById('verChip').textContent;
           return { orientation: j.orientation, display: j.display, displayOverride: j.display_override, name: j.name, v: v.v, build: __ht.build,
             swCache: (sw.match(/const CACHE_VERSION = '([^']+)'/) || [])[1], chip, icons: (j.icons || []).length }; }""")
-        self.check("14a. [v14 앱 회전 허용] manifest.webmanifest orientation 'any'(portrait 잠금 해제 · display standalone + fullscreen override 유지) · 빌드 %s · version.json·sw.js CACHE_VERSION·버전 칩(v27)·__ht.build 동기화" % m["build"],
+        self.check("14a. [v14 앱 회전 허용] manifest.webmanifest orientation 'any'(portrait 잠금 해제 · display standalone + fullscreen override 유지) · 빌드 %s · version.json·sw.js CACHE_VERSION·버전 칩(v28)·__ht.build 동기화" % m["build"],
                    m["orientation"] == "any" and m["display"] == "standalone" and "fullscreen" in (m.get("displayOverride") or [])
-                   and m["v"] == m["build"] and m["swCache"] == "hotteok-tycoon-" + m["build"] and "v27" in m["chip"] and m["build"] in m["chip"] and m["icons"] >= 3, m)
+                   and m["v"] == m["build"] and m["swCache"] == "hotteok-tycoon-" + m["build"] and "v28" in m["chip"] and m["build"] in m["chip"] and m["icons"] >= 3, m)
         ctx.close()
 
         # ===== 14b. 모바일 가로 844×390 — 와이드 2영역 레이아웃 =====
@@ -6584,6 +6587,445 @@ class Runner:
         # ===== 27z. 콘솔 오류 0 =====
         newerrs = [c for c in self.console[err0:] if c[1] in ("error", "pageerror")]
         self.check("27z. [v27 콘솔 오류 0] 6개 뷰포트 손님 얼굴 비가림·내 쪽 조리 바·armed 반응·시나몬/꿀+ 뿌림·일괄 인사 전반에서 콘솔 error·pageerror 0건", len(newerrs) == 0, newerrs[:6])
+
+    # ---------- 28) v28 멀티 개편 (견제 쿨타임·피격 보호 · 방 시간 선택 · 대결 모드 3종) ----------
+    def test_rev28(self, browser):
+        print("\n== 28) v28 멀티 개편 (견제 쿨타임·피격 보호 · 방 시간 선택 · 대결 모드 3종) ==", flush=True)
+        err0 = len(self.console)
+        ctxA, A = self.open_page(browser, "R28-A", UID_A, DESKTOP)
+        ctxB, B = self.open_page(browser, "R28-B", UID_B, MOBILE)
+        self.set_name(A, "사장A"); self.set_name(B, "사장B")
+        self.wait_until(lambda: "명 접속 중" in A.inner_text("#lobbyStat"), timeout=12)
+
+        # ---- 28a. 방 만들기 카드: 대결 방식 4종 + 게임 시간 4종 ----
+        probe_create = r"""() => {
+          const q = (s) => document.querySelector(s);
+          const rc = (s) => { const e = q(s); if (!e) return null; const r = e.getBoundingClientRect(); return [Math.round(r.left), Math.round(r.top), Math.round(r.right), Math.round(r.bottom)]; };
+          const ovl = (a, b) => !!(a && b) && !(a[2] <= b[0] + 0.5 || b[2] <= a[0] + 0.5 || a[3] <= b[1] + 0.5 || b[3] <= a[1] + 0.5);
+          const rule = q('#rRule'), dur = q('#rDur'), card = q('#pCreate .card');
+          const cr = rc('#pCreate .card');
+          const keys = ['#pCreate h3', '#rTitle', '#rRule', '#rRuleDesc', '#rMax', '#rDur', '#btnMake'];
+          const boxes = keys.map(k => ({ k, r: rc(k) }));
+          const pairs = []; for (let i = 0; i < boxes.length; i++) for (let j = i + 1; j < boxes.length; j++) if (ovl(boxes[i].r, boxes[j].r)) pairs.push(boxes[i].k + '/' + boxes[j].k);
+          const inside = boxes.every(b => b.r && b.r[0] >= cr[0] - 0.5 && b.r[2] <= cr[2] + 0.5 && b.r[1] >= cr[1] - 0.5 && b.r[3] <= cr[3] + 0.5);
+          return { rules: Array.from(rule.options).map(o => [o.value, o.textContent]), durs: Array.from(dur.options).map(o => [o.value, o.textContent]),
+            ruleV: rule.value, durV: dur.value, desc: q('#rRuleDesc').textContent, disabled: dur.disabled,
+            card: cr, pairs, inside, cardScroll: card.scrollHeight, cardClient: card.clientHeight,
+            inView: cr[0] >= -0.5 && cr[1] >= -0.5 && cr[2] <= innerWidth + 0.5 && cr[3] <= innerHeight + 0.5,
+            vw: innerWidth, vh: innerHeight, sw: document.documentElement.scrollWidth, sh: document.documentElement.scrollHeight };
+        }"""
+        A.click("#btnCreate"); A.wait_for_selector("#pCreate:not([hidden])", timeout=4000)
+        A.wait_for_timeout(200)
+        c0 = A.evaluate(probe_create)
+        self.shot(A, "28_rev28_create_dialog_1280x800.png")
+        self.check("28a. [v28 방 만들기 카드] 대결 방식 4종(💰 시간 내 순수익 대결 · 🏁 목표 금액 선착순 레이스 · 🤝 우리 팀 협동전 · ❤️ 목숨 3개 서바이벌) · 게임 시간 4종(2분 120 · 3분 180 · 5분 300 · 7분 420) · 기본 duel/120초 · 설명 '%s' · 카드 안·겹침 %s·내부 스크롤 없음(%d≤%d)" % ((c0["desc"] or "")[:26], c0["pairs"], c0["cardScroll"], c0["cardClient"]),
+                   [r[0] for r in c0["rules"]] == ["duel", "race", "coop", "survival"]
+                   and all(txt in c0["rules"][i][1] for i, txt in enumerate(["💰 시간 내 순수익 대결", "🏁 목표 금액 선착순 레이스", "🤝 우리 팀 협동전", "❤️ 목숨 3개 서바이벌"]))
+                   and [d[0] for d in c0["durs"]] == ["120", "180", "300", "420"] and [d[1] for d in c0["durs"]] == ["2분", "3분", "5분", "7분"]
+                   and c0["ruleV"] == "duel" and c0["durV"] == "120" and "선택한 시간" in c0["desc"] and c0["disabled"] is False
+                   and c0["pairs"] == [] and c0["inside"] and c0["inView"] and c0["cardScroll"] <= c0["cardClient"] + 2
+                   and c0["sw"] <= c0["vw"] and c0["sh"] <= c0["vh"], c0)
+        A.select_option("#rRule", "race"); A.wait_for_timeout(160)
+        r1 = A.evaluate("() => ({ dis: document.getElementById('rDur').disabled, desc: document.getElementById('rRuleDesc').textContent, title: document.getElementById('rDur').title })")
+        A.select_option("#rRule", "duel"); A.wait_for_timeout(140)
+        r2 = A.evaluate("() => ({ dis: document.getElementById('rDur').disabled, desc: document.getElementById('rRuleDesc').textContent })")
+        self.check("28a-2. [v28 대결 방식 선택 반응] 🏁 레이스를 고르면 설명이 '30,000원 선착순'으로 바뀌고 게임 시간 비활성('레이스는 시간 제한이 없어요') → 💰 듀얼로 돌아오면 다시 활성",
+                   r1["dis"] is True and "30,000" in r1["desc"] and "제한" in r1["title"] and r2["dis"] is False and "선택한 시간" in r2["desc"], {"r1": r1, "r2": r2})
+        A.set_viewport_size(MOBILE); A.wait_for_timeout(460)
+        cm = A.evaluate(probe_create)
+        self.shot(A, "28_rev28_create_dialog_390x844.png")
+        self.check("28a-3. [v28 방 만들기 카드 모바일 390×844] 카드 뷰포트 안(%s)·필드 겹침 %s·필드 모두 카드 안 %s·내부 스크롤 없음(%d≤%d)·페이지 스크롤 0" % (cm["inView"], cm["pairs"], cm["inside"], cm["cardScroll"], cm["cardClient"]),
+                   cm["pairs"] == [] and cm["inside"] and cm["inView"] and cm["cardScroll"] <= cm["cardClient"] + 2 and cm["sw"] <= cm["vw"] and cm["sh"] <= cm["vh"], cm)
+        A.click("#btnCreateCancel"); A.set_viewport_size(DESKTOP); A.wait_for_timeout(360)
+
+        # ---- 공통 흐름 도우미 ----
+        def poll_b():
+            try: B.evaluate("() => { try { __ht.lobby.lobbyPollNow(); } catch (e) {} }")
+            except Exception: pass
+
+        def create_room(title, rule, dur, maxn=2):
+            A.wait_for_selector("#pLobby:not([hidden])", timeout=8000)
+            A.click("#btnCreate"); A.wait_for_selector("#pCreate:not([hidden])", timeout=4000)
+            A.fill("#rTitle", title)
+            A.select_option("#rRule", rule)
+            A.select_option("#rMax", str(maxn))
+            A.wait_for_timeout(120)
+            dis = A.evaluate("() => document.getElementById('rDur').disabled")
+            if dur is not None and not dis:
+                A.select_option("#rDur", str(dur))
+            A.wait_for_timeout(120)
+            A.click("#btnMake")
+            A.wait_for_selector("#pRoom:not([hidden])", timeout=15000)
+            return A.inner_text("#roomCode").strip()
+
+        def join_room(code, title):
+            poll_b()
+            ok, dt = self.wait_until(lambda: B.evaluate("(t) => Array.from(document.querySelectorAll('#rooms .room')).some(x => (x.querySelector('.c-title').textContent || '') === t)", title), timeout=8)
+            if not ok:
+                poll_b(); B.wait_for_timeout(700)
+            B.click("#rooms .room[data-code='%s']" % code)
+            B.wait_for_selector("#pRoom:not([hidden])", timeout=20000)
+            okP, _ = self.wait_until(lambda: A.evaluate("() => __ht.room.ROOM.players.length === 2 && document.querySelectorAll('#plist li:not(.empty)').length === 2"), timeout=12)
+            B.wait_for_timeout(380)
+            return bool(ok and okP)
+
+        def start_game():
+            B.click("#btnReady")
+            ok, _ = self.wait_until(lambda: A.evaluate("() => !document.getElementById('btnStart').disabled"), timeout=8)
+            A.click("#btnStart")
+            okA, _ = self.wait_until(lambda: A.evaluate("() => __ht.S.screen === 'game' && __ht.S.phase === 'play'"), timeout=12)
+            okB, _ = self.wait_until(lambda: B.evaluate("() => __ht.S.screen === 'game' && __ht.S.phase === 'play'"), timeout=12)
+            A.wait_for_timeout(320)
+            return bool(ok and okA and okB)
+
+        def replay_to_room():
+            A.click("#btnAgain"); A.wait_for_timeout(280)
+            B.click("#btnAgain")
+            okA, _ = self.wait_until(lambda: A.evaluate("() => __ht.S.screen === 'room' && !document.getElementById('pRoom').hidden"), timeout=6)
+            okB, _ = self.wait_until(lambda: B.evaluate("() => __ht.S.screen === 'room' && !document.getElementById('pRoom').hidden"), timeout=6)
+            B.wait_for_timeout(320)
+            return bool(okA and okB)
+
+        def both_to_lobby():
+            try:
+                if A.evaluate("() => __ht.S.screen !== 'lobby'"): A.click("#btnMenu", timeout=3000)
+            except Exception: pass
+            okA, _ = self.wait_until(lambda: A.evaluate("() => __ht.S.screen === 'lobby' && !document.getElementById('pLobby').hidden"), timeout=8)
+            A.wait_for_timeout(1000)
+            try:
+                if B.evaluate("() => __ht.S.screen !== 'lobby' && !document.getElementById('pOver').hidden"): B.click("#btnMenu", timeout=3000)
+            except Exception: pass
+            okB, _ = self.wait_until(lambda: B.evaluate("() => __ht.S.screen === 'lobby' && !document.getElementById('pLobby').hidden"), timeout=10)
+            A.wait_for_timeout(500)
+            return bool(okA and okB)
+
+        def quit_to_lobby():
+            # 진행 중(결과 화면 아님) 게임에서 방장이 '그만 굽기'로 방을 닫고 로비로 → 게스트는 closed 이벤트로 로비 복귀
+            try:
+                if A.evaluate("() => __ht.S.screen === 'game' && document.getElementById('pOver').hidden"): A.click("#btnQuit", timeout=3000)
+                elif A.evaluate("() => __ht.S.screen !== 'lobby'"): A.click("#btnMenu", timeout=3000)
+            except Exception: pass
+            okA, _ = self.wait_until(lambda: A.evaluate("() => __ht.S.screen === 'lobby' && !document.getElementById('pLobby').hidden"), timeout=8)
+            A.wait_for_timeout(1000)
+            try:
+                if B.evaluate("() => __ht.S.screen !== 'lobby' && !document.getElementById('pOver').hidden"): B.click("#btnMenu", timeout=3000)
+            except Exception: pass
+            okB, _ = self.wait_until(lambda: B.evaluate("() => __ht.S.screen === 'lobby' && !document.getElementById('pLobby').hidden"), timeout=10)
+            A.wait_for_timeout(600)
+            return bool(okA and okB)
+
+        # ================= 28b. 방 만들기: 게임 시간 3분 선택 → 동기화 · 180초 종료 판정 =================
+        title1 = "v28듀얼" + str((int(time.time()) % 800) + 100)
+        code1 = create_room(title1, "duel", 180, 2)
+        sa = A.evaluate("() => ({ rule: __ht.room.ROOM.rule, dur: __ht.room.ROOM.durSec, roomRule: document.getElementById('roomRule').textContent })")
+        j1 = join_room(code1, title1)
+        sb = B.evaluate("() => ({ rule: __ht.room.ROOM.rule, dur: __ht.room.ROOM.durSec, roomRule: document.getElementById('roomRule').textContent, sroomRule: __ht.S.room.rule, sroomDur: __ht.S.room.durSec })")
+        self.shot(A, "28_rev28_room_duel_180.png")
+        self.shot(B, "28_rev28_room_duel_180_mobile.png")
+        self.check("28b. [v28 방 게임 시간 3분·듀얼] 방장 A 선택값(duel·180초)이 방 정보·대기실 요약·welcome 으로 B에게 동기화 — A 방 요약 '%s' · B 방 요약 '%s' (B ROOM %s/%s초 · S.room %s/%s초)" % (sa["roomRule"], sb["roomRule"], sb["rule"], sb["dur"], sb["sroomRule"], sb["sroomDur"]),
+                   j1 and sa["rule"] == "duel" and sa["dur"] == 180 and "3분" in sa["roomRule"] and "시간 내 순수익 대결" in sa["roomRule"]
+                   and sb["rule"] == "duel" and sb["dur"] == 180 and sb["sroomRule"] == "duel" and sb["sroomDur"] == 180 and "3분" in sb["roomRule"] and "시간 내 순수익 대결" in sb["roomRule"], {"sa": sa, "sb": sb})
+
+        s1 = start_game()
+        ga = A.evaluate("() => ({ rule: __ht.S.multiRule, tl: __ht.S.timeLimit, nt: __ht.S.netTarget, dur: __ht.S.room.durSec, timer: document.getElementById('timer').textContent, tag: document.getElementById('modeTag').textContent, tgt: document.getElementById('targetLabel').textContent })")
+        gb = B.evaluate("() => ({ rule: __ht.S.multiRule, tl: __ht.S.timeLimit, nt: __ht.S.netTarget, timer: document.getElementById('timer').textContent, tag: document.getElementById('modeTag').textContent })")
+        self.check("28c. [v28 선택한 3분으로 동작] start 메시지 동기화 후 A·B 모두 timeLimit 180,000ms · rule duel · 목표 20,000원 · HUD 타이머 '%s'/'%s' · 모드 태그 '%s'" % (ga["timer"], gb["timer"], ga["tag"]),
+                   s1 and ga["rule"] == "duel" and gb["rule"] == "duel" and ga["tl"] == 180000 and gb["tl"] == 180000 and ga["nt"] == 20000 and gb["nt"] == 20000
+                   and re.search(r"⏱ 1[78]\d초", ga["timer"]) is not None and re.search(r"⏱ 1[78]\d초", gb["timer"]) is not None and "순수익 대결" in ga["tag"] and "순수익" in ga["tgt"], {"ga": ga, "gb": gb})
+        self.shot(A, "28_rev28_duel_180_hud.png")
+
+        A.evaluate("() => __ht.debug.setNet(6000)"); B.evaluate("() => __ht.debug.setNet(2000)")
+        self.wait_until(lambda: A.evaluate("() => __ht.S.others.some(o => o.m >= 2000)") and B.evaluate("() => __ht.S.others.some(o => o.m >= 6000)"), timeout=6)
+        A.evaluate("() => { __ht.S.t0 = performance.now() - (__ht.S.timeLimit - 260); }")
+        B.evaluate("() => { __ht.S.t0 = performance.now() - (__ht.S.timeLimit - 260); }")
+        okA, _ = self.wait_until(lambda: A.evaluate("() => __ht.S.phase === 'over' && !document.getElementById('pOver').hidden"), timeout=8)
+        okB, _ = self.wait_until(lambda: B.evaluate("() => __ht.S.phase === 'over' && !document.getElementById('pOver').hidden"), timeout=8)
+        oa = A.evaluate("() => ({ title: document.getElementById('overTitle').textContent, sub: document.getElementById('overSub').textContent, timeUp: __ht.S.result.timeUp, rule: __ht.S.result.rule, net: __ht.S.result.net })")
+        ob = B.evaluate("() => ({ title: document.getElementById('overTitle').textContent, sub: document.getElementById('overSub').textContent, timeUp: __ht.S.result.timeUp, rule: __ht.S.result.rule, net: __ht.S.result.net })")
+        self.shot(A, "28_rev28_duel_timeup_win.png"); self.shot(B, "28_rev28_duel_timeup_lose.png")
+        self.check("28d. [v28 선택한 180초 종료 판정] 180초 시점에 순수익 6,000 vs 2,000 → A '🏆 승리!'(제한 시간 종료·timeUp) / B '😵 패배…'(승자 사장A 표시)",
+                   okA and okB and "승리" in oa["title"] and oa["timeUp"] is True and "제한 시간 종료" in oa["sub"] and "6,000" in oa["sub"]
+                   and "패배" in ob["title"] and "제한 시간 종료" in ob["sub"] and "사장A" in ob["sub"] and oa["rule"] == "duel" and ob["rule"] == "duel", {"oa": oa, "ob": ob})
+
+        # ================= 28e. 개인 공격 쿨타임 15초 · 피격 보호 10초 =================
+        rp = replay_to_room()
+        s2 = start_game()
+        cfg = A.evaluate("() => ({ acd: __ht.CFG.ATTACK_COOLDOWN_MS, sh: __ht.CFG.ATTACK_SHIELD_MS })")
+        A.evaluate("() => { __ht.S.attackShieldUntil = 0; __ht.S.attackCooldownUntil = 0; __ht.debug.addTension(100); }")
+        A.wait_for_timeout(200)
+        a0 = A.evaluate("() => ({ dis: document.querySelector(\".atkbtn[data-kind='fire']\").disabled, label: document.getElementById('tensionLabel').textContent, tension: __ht.S.tension })")
+        A.click(".atkbtn[data-kind='fire']"); A.wait_for_timeout(300)
+        a1 = A.evaluate("() => ({ out: __ht.attackLog.filter(a => a.dir === 'out').map(a => a.kind), tension: __ht.S.tension, cd: __ht.S.attackCooldownUntil - performance.now(), dis: document.querySelector(\".atkbtn[data-kind='fire']\").disabled, acd: document.querySelector(\".atkbtn[data-kind='fire'] .acd\").textContent, cooling: document.querySelectorAll('.atkbtn.cooling').length, label: document.getElementById('tensionLabel').textContent, shieldHidden: document.getElementById('shieldTag').hidden, atkOut: __ht.S.stats.attacksOut })")
+        b1 = B.evaluate("() => ({ fire: __ht.S.effects.fireUntil > performance.now(), sh: __ht.S.attackShieldUntil - performance.now(), tag: !document.getElementById('shieldTag').hidden, tagTxt: document.getElementById('shieldTag').textContent, tagIn: (() => { const s = document.getElementById('stage').getBoundingClientRect(), r = document.getElementById('shieldTag').getBoundingClientRect(); return r.left >= s.left - 0.5 && r.right <= s.right + 0.5 && r.top >= s.top - 0.5 && r.bottom <= s.bottom + 0.5; })(), label: document.getElementById('tensionLabel').textContent, log: __ht.attackLog.slice(-1)[0], inN: __ht.S.stats.attacksIn })")
+        self.shot(A, "28_rev28_attack_cooldown.png"); self.shot(B, "28_rev28_shield_guard.png")
+        self.check("28e. [v28 개인 공격 쿨타임 15초] A가 🔥강불 발사(%s → tension %s) 직후 attackCooldownUntil ≈ 15초 뒤(%.0fms 남음) · 버튼 비활성·cooling %d개·쿨타임 표시 '%s'·라벨 '%s' / B는 피격 보호 10초(%.0fms 남음)·#shieldTag '%s'(스테이지 안 %s)·라벨 '%s'·attackLog in" % (
+            a1["out"], a0["tension"], a1["cd"], a1["cooling"], a1["acd"], a1["label"], b1["sh"], b1["tagTxt"], b1["tagIn"], b1["label"]),
+            rp and s2 and cfg["acd"] == 15000 and cfg["sh"] == 10000 and a0["dis"] is False and "완료" in a0["label"]
+            and a1["out"] == ["fire"] and a1["tension"] == 0 and 13000 < a1["cd"] <= 15000 and a1["atkOut"] == 1
+            and a1["dis"] is True and re.match(r"^\d+s$", a1["acd"] or "") is not None and 1 <= int(a1["acd"][:-1]) <= 15
+            and a1["cooling"] == 4 and "쿨타임" in a1["label"] and a1["shieldHidden"] is True
+            and b1["fire"] is True and 8000 < b1["sh"] <= 10000 and b1["tag"] is True and "피격 보호" in b1["tagTxt"] and b1["tagIn"] and "피격 보호" in b1["label"]
+            and b1["log"]["dir"] == "in" and b1["log"]["kind"] == "fire" and b1["inN"] == 1, {"a0": a0, "a1": a1, "b1": b1, "cfg": cfg})
+
+        # 쿨타임 중 재발사 차단 (견제 게이지 100%여도 불가)
+        A.evaluate("() => __ht.debug.addTension(100)"); A.wait_for_timeout(180)
+        ret2 = A.evaluate("() => __ht.engine.fireAttack('smoke')"); A.wait_for_timeout(240)
+        a2 = A.evaluate("() => ({ tension: __ht.S.tension, outN: __ht.attackLog.filter(a => a.dir === 'out').length, atkOut: __ht.S.stats.attacksOut, toast: (__ht.toastLog[__ht.toastLog.length - 1] || {}).text, label: document.getElementById('tensionLabel').textContent, dis: document.querySelector(\".atkbtn[data-kind='smoke']\").disabled })")
+        b2 = B.evaluate("() => ({ inN: __ht.S.stats.attacksIn, outN: __ht.attackLog.filter(a => a.dir === 'in').length })")
+        self.check("28e-2. [v28 쿨타임 중 재발사 차단] 견제 게이지를 100%%로 다시 채워도 쿨타임 중에는 fireAttack 반환 %s · 게이지 %d 그대로 · 발사 기록 %d건 유지 · 토스트 '%s' · 버튼 비활성 %s · B 피격 %d건 유지" % (
+            ret2, a2["tension"], a2["outN"], (a2["toast"] or "")[:24], a2["dis"], b2["inN"]),
+            ret2 is False and a2["tension"] == 100 and a2["outN"] == 1 and a2["atkOut"] == 1 and "쿨타임" in (a2["toast"] or "") and a2["dis"] is True and "쿨타임" in a2["label"]
+            and b2["inN"] == 1 and b2["outN"] == 1, {"ret2": ret2, "a2": a2, "b2": b2})
+
+        # 피격 보호 중 추가 공격 차단: A 쿨타임만 풀고 B가 아직 보호 중일 때 💨연기 발사 → B blocked
+        A.evaluate("() => { __ht.S.attackCooldownUntil = 0; __ht.debug.addTension(100); }"); A.wait_for_timeout(160)
+        ret3 = A.evaluate("() => __ht.engine.fireAttack('smoke')")
+        okBlk, _ = self.wait_until(lambda: B.evaluate("() => __ht.attackLog.some(a => a.dir === 'blocked')"), timeout=6)
+        b3 = B.evaluate("() => ({ blocked: __ht.attackLog.filter(a => a.dir === 'blocked').length, blk: __ht.attackLog.filter(a => a.dir === 'blocked').slice(-1)[0], stat: __ht.S.stats.attackBlocked, inN: __ht.S.stats.attacksIn, toast: (__ht.toastLog[__ht.toastLog.length - 1] || {}).text, sh: __ht.S.attackShieldUntil - performance.now(), smokeItems: __ht.S.items.filter(it => it.smokeUntil > performance.now()).length })")
+        a3 = A.evaluate("() => ({ outN: __ht.attackLog.filter(a => a.dir === 'out').length, cd: __ht.S.attackCooldownUntil - performance.now() })")
+        self.check("28e-3. [v28 피격 보호 10초 — 연속 피격 면제] A가 쿨타임을 비우고 💨연기를 발사(%s)했지만 B가 아직 보호 중 → B blocked 로그 %d건('%s')·차단 %d회·피격 attacksIn %d 유지·연기 0개·토스트 '%s' / A는 새 쿨타임 %.0fms" % (
+            ret3, b3["blocked"], (b3["blk"] or {}).get("kind"), b3["stat"], b3["inN"], (b3["toast"] or "")[:26], a3["cd"]),
+            okBlk and ret3 is True and b3["blocked"] == 1 and b3["blk"]["kind"] == "smoke" and b3["stat"] == 1 and b3["inN"] == 1 and b3["smokeItems"] == 0
+            and "피격 보호" in (b3["toast"] or "") and b3["sh"] > 0 and a3["outN"] == 2 and a3["cd"] > 13000, {"ret3": ret3, "b3": b3, "a3": a3})
+
+        # 보호 시간이 끝나면 다시 피격: B 보호 만료 후 ❄️얼리기 → 적용 + 새 보호 10초
+        B.evaluate("() => { __ht.S.attackShieldUntil = performance.now() - 1; }")
+        A.evaluate("() => { __ht.S.attackCooldownUntil = 0; __ht.debug.addTension(100); }"); A.wait_for_timeout(140)
+        ret4 = A.evaluate("() => __ht.engine.fireAttack('freeze')")
+        okF, _ = self.wait_until(lambda: B.evaluate("() => __ht.S.stats.attacksIn === 2 && __ht.attackLog.slice(-1)[0].kind === 'freeze'"), timeout=6)
+        b4 = B.evaluate("() => ({ inN: __ht.S.stats.attacksIn, last: __ht.attackLog.slice(-1)[0], sh: __ht.S.attackShieldUntil - performance.now() })")
+        a4 = A.evaluate("() => ({ cd: __ht.S.attackCooldownUntil - performance.now(), outN: __ht.attackLog.filter(a => a.dir === 'out').length })")
+        self.check("28e-4. [v28 보호 만료 후 재피격] B의 피격 보호가 끝난 뒤 A의 ❄️얼리기(%s) → B 피격 %d건째 적용(%s·%s) + 새 피격 보호 %.0fms · A 새 쿨타임 %.0fms" % (ret4, b4["inN"], b4["last"].get("dir"), b4["last"].get("kind"), b4["sh"], a4["cd"]),
+                   okF and ret4 is True and b4["inN"] == 2 and b4["last"]["dir"] == "in" and b4["last"]["kind"] == "freeze" and b4["sh"] > 8000 and a4["cd"] > 13000 and a4["outN"] == 3, {"ret4": ret4, "b4": b4, "a4": a4})
+
+        lobby_ok = quit_to_lobby()
+
+        # ================= 28f. 🏁 목표 금액 선착순 레이스 =================
+        title2 = "v28레이스" + str((int(time.time()) % 800) + 100)
+        code2 = create_room(title2, "race", None, 2)
+        raRoom = A.evaluate("() => ({ rule: __ht.room.ROOM.rule, dur: __ht.room.ROOM.durSec, roomRule: document.getElementById('roomRule').textContent })")
+        j2 = join_room(code2, title2)
+        s3 = start_game()
+        ra = A.evaluate("() => ({ rule: __ht.S.multiRule, nt: __ht.S.netTarget, tl: __ht.S.timeLimit, tgt: document.getElementById('targetLabel').textContent, timer: document.getElementById('timer').textContent, tag: document.getElementById('modeTag').textContent, atkVis: document.querySelector('.atkrow').getClientRects().length > 0 })")
+        rb = B.evaluate("() => ({ rule: __ht.S.multiRule, nt: __ht.S.netTarget, tl: __ht.S.timeLimit, tag: document.getElementById('modeTag').textContent })")
+        self.shot(A, "28_rev28_race_hud.png")
+        self.check("28f. [v28 🏁 목표 금액 선착순 레이스] 방 요약 '%s' · A·B rule race · 목표 순수익 30,000원 · 시간 제한 없음(timeLimit %d) · HUD '%s' / '%s' · 태그 '%s'" % (raRoom["roomRule"], ra["tl"], ra["tgt"], ra["timer"], ra["tag"]),
+                   lobby_ok and j2 and s3 and raRoom["rule"] == "race" and "선착순 레이스" in raRoom["roomRule"] and "30,000" in raRoom["roomRule"] and "시간 제한 없음" in raRoom["roomRule"]
+                   and ra["rule"] == "race" and rb["rule"] == "race" and ra["nt"] == 30000 and rb["nt"] == 30000 and ra["tl"] == 0 and rb["tl"] == 0
+                   and "30,000" in ra["tgt"] and "선착순" in ra["timer"] and "선착순 레이스" in ra["tag"] and ra["atkVis"], {"raRoom": raRoom, "ra": ra, "rb": rb})
+        A.evaluate("() => __ht.debug.setNet(21000)"); A.wait_for_timeout(520)
+        still = A.evaluate("() => ({ phase: __ht.S.phase, net: __ht.S.net, over: !document.getElementById('pOver').hidden })")
+        self.check("28f-2. [v28 레이스 목표는 30,000원] 기존 듀얼 기준 20,000원을 넘는 순수익 21,000원이어도 레이스는 계속 진행(phase %s · 결과 화면 %s)" % (still["phase"], still["over"]),
+                   still["phase"] == "play" and still["net"] == 21000 and still["over"] is False, still)
+        B.evaluate("() => __ht.debug.setNet(29500)"); B.wait_for_timeout(220)
+        self.cook_from_tub(B, "honey")
+        B.evaluate("() => __ht.debug.setCustomer(0, 'normal', 'honey', 1)"); B.wait_for_timeout(120)
+        B.click("#cust0")
+        okB, _ = self.wait_until(lambda: B.evaluate("() => __ht.S.phase === 'over' && !document.getElementById('pOver').hidden"), timeout=8)
+        okA, _ = self.wait_until(lambda: A.evaluate("() => __ht.S.phase === 'over' && !document.getElementById('pOver').hidden"), timeout=10)
+        ob = B.evaluate("() => ({ title: document.getElementById('overTitle').textContent, sub: document.getElementById('overSub').textContent, net: __ht.S.net, rule: __ht.S.result.rule, nt: __ht.S.result.netTarget, stats: document.getElementById('overStats').textContent })")
+        oa = A.evaluate("() => ({ title: document.getElementById('overTitle').textContent, sub: document.getElementById('overSub').textContent, rule: __ht.S.result.rule, winner: __ht.S.result.winner })")
+        self.shot(B, "28_rev28_race_win.png"); self.shot(A, "28_rev28_race_lose.png")
+        self.check("28g. [v28 레이스 선착순 우승] B가 순수익 29,500원에서 꿀 호떡을 서빙해 30,000원 돌파(최종 %d원) → B '%s' · A '%s'('%s') — 양쪽 판정 동기화" % (ob["net"], ob["title"], oa["title"], (oa["sub"] or "")[:40]),
+                   okB and okA and "결승선 통과" in ob["title"] and "30,000" in ob["sub"] and ob["net"] >= 30000 and ob["rule"] == "race" and "레이스 목표" in (ob["stats"] or "")
+                   and "패배" in oa["title"] and "사장B" in oa["sub"] and "30,000" in oa["sub"] and oa["rule"] == "race" and oa["winner"] == "사장B", {"ob": ob, "oa": oa})
+
+        lobby_ok = both_to_lobby()
+
+        # ================= 28h. 🤝 우리 팀 협동전 =================
+        title3 = "v28협동" + str((int(time.time()) % 800) + 100)
+        code3 = create_room(title3, "coop", 120, 2)
+        coRoom = A.evaluate("() => ({ rule: __ht.room.ROOM.rule, dur: __ht.room.ROOM.durSec, roomRule: document.getElementById('roomRule').textContent })")
+        j3 = join_room(code3, title3)
+        s4 = start_game()
+        ca = A.evaluate("() => ({ rule: __ht.S.multiRule, coop: __ht.S.coopTarget, nt: __ht.S.netTarget, tl: __ht.S.timeLimit, tag: document.getElementById('modeTag').textContent, teamHidden: document.getElementById('teamLine').hidden, teamTxt: document.getElementById('teamLine').textContent, teamBar: document.getElementById('teamBar').style.width, atkDisp: getComputedStyle(document.querySelector('.atkrow')).display, atkRects: document.querySelector('.atkrow').getClientRects().length })")
+        A.evaluate("() => __ht.debug.addTension(100)"); A.wait_for_timeout(160)
+        atkTry = A.evaluate("() => ({ ret: __ht.engine.fireAttack('fire'), outN: __ht.attackLog.filter(a => a.dir === 'out').length, toast: (__ht.toastLog[__ht.toastLog.length - 1] || {}).text })")
+        self.check("28h. [v28 🤝 우리 팀 협동전] 방 요약 '%s' · 팀 목표 인원수×20,000 = %s원 · timeLimit %dms · 견제 공격 비활성/숨김(atkrow display %s·직사각형 %d개·fireAttack %s·발사 0건·토스트 '%s') · HUD 팀 합산 게이지 표시(%s·'%s'·%s)" % (
+            coRoom["roomRule"], ca["coop"], ca["tl"], ca["atkDisp"], ca["atkRects"], atkTry["ret"], (atkTry["toast"] or "")[:20], not ca["teamHidden"], ca["teamTxt"], ca["teamBar"]),
+            lobby_ok and j3 and s4 and coRoom["rule"] == "coop" and "협동전" in coRoom["roomRule"] and "40,000" in coRoom["roomRule"]
+            and ca["rule"] == "coop" and ca["coop"] == 40000 and ca["nt"] == 40000 and ca["tl"] == 120000 and "협동전" in ca["tag"]
+            and ca["atkDisp"] == "none" and ca["atkRects"] == 0 and atkTry["ret"] is False and atkTry["outN"] == 0 and "협동전" in (atkTry["toast"] or "")
+            and ca["teamHidden"] is False and "팀 합산" in ca["teamTxt"] and "40,000" in ca["teamTxt"] and ca["teamBar"] == "0%", {"coRoom": coRoom, "ca": ca, "atkTry": atkTry})
+
+        # 모바일(390×844) · 가로(844×390) · 데스크톱(1280×800) 협동전 HUD 겹침 0
+        probe_hud = r"""() => {
+          const rc = (el) => { if (!el || el.hidden || el.getClientRects().length === 0) return null; const r = el.getBoundingClientRect(); return { x0: r.left, y0: r.top, x1: r.right, y1: r.bottom }; };
+          const ovl = (a, b) => !!(a && b) && !(a.x1 <= b.x0 + 0.5 || b.x1 <= a.x0 + 0.5 || a.y1 <= b.y0 + 0.5 || b.y1 <= a.y0 + 0.5);
+          const sb = document.querySelector('.scorebar'); const sbr = rc(sb);
+          const kids = Array.from(sb.children).filter(e => e.getClientRects().length > 0 && !e.hidden).map(e => ({ n: e.id || e.className, r: rc(e) })).filter(x => x.r);
+          const pairs = []; for (let i = 0; i < kids.length; i++) for (let j = i + 1; j < kids.length; j++) if (ovl(kids[i].r, kids[j].r)) pairs.push(kids[i].n + '/' + kids[j].n);
+          const out = kids.filter(k => k.r.x0 < -0.5 || k.r.y0 < -0.5 || k.r.x1 > innerWidth + 0.5 || k.r.y1 > innerHeight + 0.5).map(k => k.n);
+          const sbOut = kids.filter(k => k.r.x0 < sbr.x0 - 0.5 || k.r.x1 > sbr.x1 + 0.5 || k.r.y0 < sbr.y0 - 0.5 || k.r.y1 > sbr.y1 + 0.5).map(k => k.n);
+          const teamEl = document.getElementById('teamLine'), heartEl = document.getElementById('heartLine');
+          const tk = teamEl && !teamEl.hidden ? Array.from(teamEl.children).filter(e => e.getClientRects().length > 0).map(e => rc(e)).filter(Boolean) : [];
+          const tp = []; for (let i = 0; i < tk.length; i++) for (let j = i + 1; j < tk.length; j++) if (ovl(tk[i], tk[j])) tp.push(i + '/' + j);
+          return { kids: kids.map(k => k.n), pairs, out, sbOut, tp, team: !!(teamEl && !teamEl.hidden), heart: !!(heartEl && !heartEl.hidden),
+            teamTxt: teamEl && !teamEl.hidden ? teamEl.textContent : '', heartTxt: heartEl && !heartEl.hidden ? document.getElementById('heartTag').textContent : '',
+            sw: document.documentElement.scrollWidth, sh: document.documentElement.scrollHeight, vw: innerWidth, vh: innerHeight };
+        }"""
+        bh1 = B.evaluate(probe_hud)
+        self.shot(B, "28_rev28_coop_mobile_390x844.png")
+        B.set_viewport_size({"width": 844, "height": 390}); B.wait_for_timeout(780)
+        bh2 = B.evaluate(probe_hud)
+        self.shot(B, "28_rev28_coop_landscape_844x390.png")
+        B.set_viewport_size(MOBILE); B.wait_for_timeout(700)
+        ah1 = A.evaluate(probe_hud)
+        self.check("28h-2. [v28 협동전 HUD 겹침 0] 모바일 390×844(%s · 팀줄 '%s' · 줄끼리 %s·요소끼리 %s·화면밖 %s·스크롤 %d/%d) · 가로 844×390(%s · 팀줄 %s·%s·%s·%d/%d) · 데스크톱 1280×800(%s · %s·%s·%s·%d/%d)" % (
+            bh1["kids"], bh1["teamTxt"][:24], bh1["pairs"], bh1["tp"], bh1["out"], bh1["sw"], bh1["sh"], bh2["kids"], bh2["pairs"], bh2["tp"], bh2["out"], bh2["sw"], bh2["sh"], ah1["kids"], ah1["pairs"], ah1["tp"], ah1["out"], ah1["sw"], ah1["sh"]),
+            bh1["team"] and bh1["heart"] is False and bh1["pairs"] == [] and bh1["tp"] == [] and bh1["out"] == [] and bh1["sbOut"] == [] and bh1["sw"] <= bh1["vw"] and bh1["sh"] <= bh1["vh"] and "40,000" in bh1["teamTxt"]
+            and bh2["team"] and bh2["heart"] is False and bh2["pairs"] == [] and bh2["tp"] == [] and bh2["out"] == [] and bh2["sbOut"] == [] and bh2["sw"] <= bh2["vw"] and bh2["sh"] <= bh2["vh"]
+            and ah1["team"] and ah1["pairs"] == [] and ah1["tp"] == [] and ah1["out"] == [] and ah1["sbOut"] == [] and ah1["sw"] <= ah1["vw"] and ah1["sh"] <= ah1["vh"], {"bh1": bh1, "bh2": bh2, "ah1": ah1})
+
+        # 팀 합산 게이지: A 12,000 + B 27,300 = 39,300원 (98%) → 아직 미달성
+        A.evaluate("() => __ht.debug.setNet(12000)"); B.evaluate("() => __ht.debug.setNet(27300)")
+        okT, _ = self.wait_until(lambda: A.evaluate("() => document.getElementById('teamNet').textContent.includes('39,300')"), timeout=8)
+        gt = A.evaluate("() => ({ teamNet: document.getElementById('teamNet').textContent, teamTarget: document.getElementById('teamTarget').textContent, bar: document.getElementById('teamBar').style.width, met: document.getElementById('teamLine').classList.contains('met'), phase: __ht.S.phase, tv: __ht.S.teamNet })")
+        self.shot(A, "28_rev28_coop_hud.png")
+        self.check("28i. [v28 협동전 팀 합산 게이지] A 12,000 + B 27,300 = 39,300원 · 팀 목표 40,000원 — HUD '%s' '%s' 게이지 %s · met %s · 아직 진행 중(%s)" % (gt["teamNet"], gt["teamTarget"], gt["bar"], gt["met"], gt["phase"]),
+                   okT and "39,300" in gt["teamNet"] and "40,000" in gt["teamTarget"] and gt["met"] is False and gt["phase"] == "play" and gt["tv"] == 39300, gt)
+
+        # B가 꿀 호떡을 팔아 팀 합산 40,000원 돌파 → 양쪽 '🤝 협동 성공!'
+        self.cook_from_tub(B, "honey")
+        B.evaluate("() => __ht.debug.setCustomer(0, 'normal', 'honey', 1)"); B.wait_for_timeout(120)
+        B.click("#cust0")
+        okB, _ = self.wait_until(lambda: B.evaluate("() => __ht.S.phase === 'over' && !document.getElementById('pOver').hidden"), timeout=8)
+        okA, _ = self.wait_until(lambda: A.evaluate("() => __ht.S.phase === 'over' && !document.getElementById('pOver').hidden"), timeout=10)
+        ob = B.evaluate("() => ({ title: document.getElementById('overTitle').textContent, sub: document.getElementById('overSub').textContent, coop: __ht.S.result.coop, reason: __ht.S.result.reason, teamNet: __ht.S.result.teamNet, target: __ht.S.result.coopTarget, net: __ht.S.net })")
+        oa = A.evaluate("() => ({ title: document.getElementById('overTitle').textContent, sub: document.getElementById('overSub').textContent, coop: __ht.S.result.coop, reason: __ht.S.result.reason, teamNet: __ht.S.result.teamNet, target: __ht.S.result.coopTarget, stats: document.getElementById('overStats').textContent })")
+        self.shot(A, "28_rev28_coop_win.png"); self.shot(B, "28_rev28_coop_win_mobile.png")
+        self.check("28j. [v28 협동전 팀 목표 달성] B가 꿀 호떡을 서빙해 팀 합산이 40,000원 목표를 넘기자(%.0f원) → A·B 모두 '%s' · '%s' · coop %s·reason %s·target %s · A 결과표에 팀 합산/팀 목표 포함 %s" % (
+            ob["teamNet"] or 0, oa["title"], (ob["sub"] or "")[:34], ob["coop"], ob["reason"], ob["target"], "팀 합산" in (oa["stats"] or "")),
+            okA and okB and "협동 성공" in oa["title"] and "협동 성공" in ob["title"] and "팀 합산" in oa["sub"] and "40,000" in oa["sub"] and oa["coop"] is True and ob["coop"] is True
+            and oa["reason"] == "coop" and ob["reason"] == "coop" and oa["target"] == 40000 and ob["target"] == 40000
+            and (oa["teamNet"] or 0) >= 40000 and (ob["teamNet"] or 0) >= 40000 and "팀 합산" in (oa["stats"] or "") and "팀 목표" in (oa["stats"] or ""), {"oa": oa, "ob": ob})
+
+        # 협동전 시간 종료 목표 미달 → 양쪽 '😢 협동 목표 미달…'
+        rp2 = replay_to_room()
+        s5 = start_game()
+        A.evaluate("() => __ht.debug.setNet(1000)"); B.evaluate("() => __ht.debug.setNet(2000)")
+        self.wait_until(lambda: A.evaluate("() => __ht.S.others.some(o => o.m >= 2000)") and B.evaluate("() => __ht.S.others.some(o => o.m >= 1000)"), timeout=6)
+        A.evaluate("() => { __ht.S.t0 = performance.now() - (__ht.S.timeLimit - 260); }")
+        B.evaluate("() => { __ht.S.t0 = performance.now() - (__ht.S.timeLimit - 260); }")
+        okA, _ = self.wait_until(lambda: A.evaluate("() => __ht.S.phase === 'over' && !document.getElementById('pOver').hidden"), timeout=8)
+        okB, _ = self.wait_until(lambda: B.evaluate("() => __ht.S.phase === 'over' && !document.getElementById('pOver').hidden"), timeout=8)
+        oa2 = A.evaluate("() => ({ title: document.getElementById('overTitle').textContent, sub: document.getElementById('overSub').textContent, reason: __ht.S.result.reason, team: __ht.S.result.teamNet, target: __ht.S.result.coopTarget })")
+        ob2 = B.evaluate("() => ({ title: document.getElementById('overTitle').textContent, sub: document.getElementById('overSub').textContent, reason: __ht.S.result.reason, team: __ht.S.result.teamNet })")
+        self.shot(A, "28_rev28_coop_timeup_lose.png")
+        self.check("28k. [v28 협동전 시간 종료 미달] 120초 종료 시 팀 합산 %.0f원 / 40,000원 → A·B 모두 '%s' · '%s' · reason %s" % (oa2["team"] or 0, oa2["title"], ob2["title"], oa2["reason"]),
+                   rp2 and s5 and okA and okB and "협동 목표 미달" in oa2["title"] and "협동 목표 미달" in ob2["title"] and "팀 합산" in oa2["sub"] and "40,000" in oa2["sub"]
+                   and oa2["reason"] == "coopTime" and ob2["reason"] == "coopTime" and oa2["team"] == 3000 and ob2["team"] == 3000, {"oa2": oa2, "ob2": ob2})
+
+        lobby_ok = both_to_lobby()
+
+        # ================= 28l. ❤️ 목숨 3개 서바이벌 =================
+        title4 = "v28서바이벌" + str((int(time.time()) % 800) + 100)
+        code4 = create_room(title4, "survival", 180, 2)
+        svRoom = A.evaluate("() => ({ rule: __ht.room.ROOM.rule, dur: __ht.room.ROOM.durSec, roomRule: document.getElementById('roomRule').textContent })")
+        j4 = join_room(code4, title4)
+        s6 = start_game()
+        sa2 = A.evaluate("() => ({ rule: __ht.S.multiRule, hearts: __ht.S.hearts, hm: __ht.S.heartsMax, tl: __ht.S.timeLimit, tag: document.getElementById('modeTag').textContent, tgt: document.getElementById('targetLabel').textContent, heartHidden: document.getElementById('heartLine').hidden, heartTag: document.getElementById('heartTag').textContent, note: document.getElementById('heartNote').textContent, atkDisp: getComputedStyle(document.querySelector('.atkrow')).display, atkRects: document.querySelector('.atkrow').getClientRects().length, teamHidden: document.getElementById('teamLine').hidden })")
+        self.check("28l. [v28 ❤️ 목숨 3개 서바이벌] 방 요약 '%s' · 하트 %d/%d · 3분(timeLimit %dms) · HUD '%s'('%s' · '%s') · 견제 공격은 그대로 사용 가능(atkrow %s·%d개) · 태그 '%s'" % (
+            svRoom["roomRule"], sa2["hearts"], sa2["hm"], sa2["tl"], sa2["heartTag"], sa2["note"], sa2["tgt"], sa2["atkDisp"], sa2["atkRects"], sa2["tag"]),
+            lobby_ok and j4 and s6 and svRoom["rule"] == "survival" and "서바이벌" in svRoom["roomRule"] and "3분" in svRoom["roomRule"] and "하트 3개" in svRoom["roomRule"]
+            and sa2["rule"] == "survival" and sa2["hearts"] == 3 and sa2["hm"] == 3 and sa2["tl"] == 180000
+            and sa2["heartHidden"] is False and sa2["heartTag"] == "❤️❤️❤️" and "3/3" in (sa2["note"] or "") and "생존" in (sa2["tgt"] or "")
+            and sa2["atkDisp"] != "none" and sa2["atkRects"] > 0 and sa2["teamHidden"] is True and "서바이벌" in sa2["tag"], {"svRoom": svRoom, "sa2": sa2})
+
+        # 서바이벌 모바일·가로 HUD(하트 줄) 겹침 0
+        bh3 = B.evaluate(probe_hud)
+        self.shot(B, "28_rev28_survival_mobile_390x844.png")
+        B.set_viewport_size({"width": 844, "height": 390}); B.wait_for_timeout(780)
+        bh4 = B.evaluate(probe_hud)
+        self.shot(B, "28_rev28_survival_landscape_844x390.png")
+        B.set_viewport_size(MOBILE); B.wait_for_timeout(700)
+        self.check("28l-2. [v28 서바이벌 HUD 겹침 0] 모바일 390×844(하트줄 '%s' · 줄끼리 %s·화면밖 %s·스크롤 %d/%d) · 가로 844×390(하트줄 '%s' · %s·%s·%d/%d)" % (
+            bh3["heartTxt"], bh3["pairs"], bh3["out"], bh3["sw"], bh3["sh"], bh4["heartTxt"], bh4["pairs"], bh4["out"], bh4["sw"], bh4["sh"]),
+            bh3["heart"] and bh3["team"] is False and bh3["heartTxt"] == "❤️❤️❤️" and bh3["pairs"] == [] and bh3["out"] == [] and bh3["sbOut"] == [] and bh3["sw"] <= bh3["vw"] and bh3["sh"] <= bh3["vh"]
+            and bh4["heart"] and bh4["team"] is False and bh4["heartTxt"] == "❤️❤️❤️" and bh4["pairs"] == [] and bh4["out"] == [] and bh4["sbOut"] == [] and bh4["sw"] <= bh4["vw"] and bh4["sh"] <= bh4["vh"], {"bh3": bh3, "bh4": bh4})
+
+        # 하트 −1: 손님이 기다리다 떠남
+        okC, _ = self.wait_until(lambda: A.evaluate("() => __ht.S.customers.some(c => c)"), timeout=6)
+        A.evaluate("() => { const c = __ht.S.customers.find(x => x); c.until = performance.now() - 1; }")
+        okH1, _ = self.wait_until(lambda: A.evaluate("() => __ht.S.hearts === 2"), timeout=6)
+        h1 = A.evaluate("() => ({ hearts: __ht.S.hearts, last: (__ht.S.heartLog || []).slice(-1)[0], tag: document.getElementById('heartTag').textContent, note: document.getElementById('heartNote').textContent, toast: (__ht.toastLog[__ht.toastLog.length - 1] || {}).text, expired: __ht.S.stats.expired })")
+        okOh, _ = self.wait_until(lambda: B.evaluate("() => Array.from(document.querySelectorAll('#oppRow .opp .oh')).some(e => (e.textContent || '').includes('❤️❤️🖤'))"), timeout=8)
+        self.check("28m. [v28 서바이벌 손님 이탈 −1] 손님이 기다리다 떠나자 하트 3→2 · heartLog '%s' · HUD '%s'('%s') · 토스트 '%s' · B 화면 상대 하트에도 '❤️❤️🖤' 동기화(%s)" % (
+            (h1["last"] or {}).get("reason"), h1["tag"], h1["note"], (h1["toast"] or "")[:24], okOh),
+            okC and okH1 and h1["hearts"] == 2 and h1["last"]["reason"] == "leave" and h1["tag"] == "❤️❤️🖤" and "2/3" in (h1["note"] or "")
+            and "하트 −1" in (h1["toast"] or "") and okOh, h1)
+        self.shot(A, "28_rev28_survival_hud_2heart.png")
+
+        # 하트 −1: 호떡을 태워 폐기 (탄 시점 1회만 차감, 버릴 때 중복 없음)
+        iid = A.evaluate("() => __ht.debug.place('honey', 0.5, 0.5)")
+        A.evaluate("(id) => __ht.debug.setCook(id, 100)", iid)
+        okH2, _ = self.wait_until(lambda: A.evaluate("() => __ht.S.hearts === 1"), timeout=6)
+        h2 = A.evaluate("() => ({ hearts: __ht.S.hearts, last: (__ht.S.heartLog || []).slice(-1)[0], tag: document.getElementById('heartTag').textContent, note: document.getElementById('heartNote').textContent, burnt: (__ht.S.burnLog || []).slice(-1)[0] })")
+        A.evaluate("(id) => __ht.debug.tapItem(id)", iid); A.wait_for_timeout(360)
+        h3 = A.evaluate("() => ({ hearts: __ht.S.hearts, logN: (__ht.S.heartLog || []).length, discarded: __ht.S.stats.discarded, items: __ht.S.items.length })")
+        self.check("28n. [v28 서바이벌 호떡 폐기 −1] 호떡이 타자 하트 2→1 · heartLog '%s' · HUD '%s'('%s') / 같은 탄 호떡을 버려도 폐기 %d회·하트 1 유지·로그 %d건(중복 차감 없음)" % (
+            (h2["last"] or {}).get("reason"), h2["tag"], h2["note"], h3["discarded"], h3["logN"]),
+            iid >= 0 and okH2 and h2["hearts"] == 1 and h2["last"]["reason"] == "burn" and h2["tag"] == "❤️🖤🖤" and "1/3" in (h2["note"] or "")
+            and h3["hearts"] == 1 and h3["logN"] == 2 and h3["discarded"] == 1 and h3["items"] == 0, {"iid": iid, "h2": h2, "h3": h3})
+        self.shot(A, "28_rev28_survival_hud_1heart.png")
+
+        # 마지막 하트 소진 → A 탈락, 남은 생존자 B 우승 선언
+        okC2, _ = self.wait_until(lambda: A.evaluate("() => __ht.S.customers.some(c => c)"), timeout=6)
+        A.evaluate("() => { const c = __ht.S.customers.find(x => x); c.until = performance.now() - 1; }")
+        okDead, _ = self.wait_until(lambda: A.evaluate("() => __ht.S.phase === 'over' && !document.getElementById('pOver').hidden"), timeout=8)
+        oa = A.evaluate("() => ({ title: document.getElementById('overTitle').textContent, sub: document.getElementById('overSub').textContent, dead: __ht.S.dead, hearts: __ht.S.hearts, reason: __ht.S.result.reason, logN: (__ht.S.heartLog || []).length, cls: document.getElementById('pOver').className })")
+        okWin, _ = self.wait_until(lambda: B.evaluate("() => __ht.S.phase === 'over' && !document.getElementById('pOver').hidden"), timeout=10)
+        ob = B.evaluate("() => ({ title: document.getElementById('overTitle').textContent, sub: document.getElementById('overSub').textContent, hearts: __ht.S.hearts, reason: __ht.S.result.reason, rule: __ht.S.result.rule, outcome: __ht.S.result.outcome, winner: __ht.S.result.winner, stats: document.getElementById('overStats').textContent })")
+        self.shot(A, "28_rev28_survival_eliminated.png"); self.shot(B, "28_rev28_survival_winner.png")
+        self.check("28o. [v28 서바이벌 탈락·최후의 생존자] A 마지막 하트 소진 → A '%s'('%s' · dead %s · 하트 %d · %s · 로그 %d건) / 호스트가 남은 생존자 B를 우승 선언 → B '%s'('%s' · rule %s · %s · 하트 %d)'" % (
+            oa["title"], (oa["sub"] or "")[:30], oa["dead"], oa["hearts"], oa["reason"], oa["logN"], ob["title"], (ob["sub"] or "")[:26], ob["rule"], ob["reason"], ob["hearts"]),
+            okC2 and okDead and okWin and "탈락" in oa["title"] and "하트를 모두 잃었어요" in oa["sub"] and oa["dead"] is True and oa["hearts"] == 0 and oa["reason"] == "dead" and oa["logN"] == 3 and "lose" in oa["cls"]
+            and "최후의 생존자" in ob["title"] and "하트 3개" in ob["sub"] and "살아남" in ob["sub"] and ob["hearts"] == 3 and ob["reason"] == "survival" and ob["rule"] == "survival" and ob["outcome"] == "win"
+            and "남은 하트" in (ob["stats"] or ""), {"oa": oa, "ob": ob})
+        both_to_lobby()
+        ctxA.close(); ctxB.close()
+
+        # ================= 28p. AI 대결에서도 쿨타임·피격 보호 배지 + 세로/가로/데스크톱 HUD 겹침 0 =================
+        ctxP, P = self.open_page(browser, "R28-LAY", UID_A, MOBILE)
+        self.set_name(P, "사장")
+        P.click("#btnAiHard"); P.wait_for_selector("#pGame:not([hidden])", timeout=5000); self.wait_play(P, 8); self.quiet_hazards(P)
+        probe_lay = r"""() => {
+          const rc = (el) => { if (!el || el.hidden || el.getClientRects().length === 0) return null; const r = el.getBoundingClientRect(); return { x0: r.left, y0: r.top, x1: r.right, y1: r.bottom }; };
+          const ovl = (a, b) => !!(a && b) && !(a.x1 <= b.x0 + 0.5 || b.x1 <= a.x0 + 0.5 || a.y1 <= b.y0 + 0.5 || b.y1 <= a.y0 + 0.5);
+          const st = rc(document.getElementById('stage'));
+          const shEl = document.getElementById('shieldTag'); const sh = rc(shEl);
+          const stageHud = ['extBtn', 'comboTag', 'fireTag', 'feverBanner', 'gust', 'oilQuick'].map(id => ({ id, r: rc(document.getElementById(id)) })).filter(x => x.r);
+          const shHits = sh ? stageHud.filter(h => ovl(sh, h.r)).map(h => h.id) : [];
+          const shIn = !!sh && !!st && sh.x0 >= st.x0 - 0.5 && sh.x1 <= st.x1 + 0.5 && sh.y0 >= st.y0 - 0.5 && sh.y1 <= st.y1 + 0.5;
+          const btns = Array.from(document.querySelectorAll('.atkbtn')).map(b => { const br = b.getBoundingClientRect(); const cd = b.querySelector('.acd'); const cr = cd ? cd.getBoundingClientRect() : null; return { kind: b.dataset.kind, r: { x0: br.left, y0: br.top, x1: br.right, y1: br.bottom }, cd: cd ? cd.textContent : '', cdIn: !!cr && cr.left >= br.left - 0.5 && cr.right <= br.right + 0.5 && cr.top >= br.top - 0.5 && cr.bottom <= br.bottom + 0.5, dis: b.disabled, cool: b.classList.contains('cooling') }; });
+          const bp = []; for (let i = 0; i < btns.length; i++) for (let j = i + 1; j < btns.length; j++) if (ovl(btns[i].r, btns[j].r)) bp.push(btns[i].kind + '/' + btns[j].kind);
+          const atkrow = rc(document.querySelector('.atkrow')), tg = rc(document.getElementById('tgauge')), ab = rc(document.getElementById('atkbtns'));
+          const sb = document.querySelector('.scorebar');
+          const kids = Array.from(sb.children).filter(e => e.getClientRects().length > 0 && !e.hidden).map(e => ({ n: e.id || e.className, r: rc(e) })).filter(x => x.r);
+          const pairs = []; for (let i = 0; i < kids.length; i++) for (let j = i + 1; j < kids.length; j++) if (ovl(kids[i].r, kids[j].r)) pairs.push(kids[i].n + '/' + kids[j].n);
+          const outside = [sh, atkrow, tg, ab, ...kids.map(k => k.r)].filter(Boolean).some(r => r.x0 < -0.5 || r.y0 < -0.5 || r.x1 > innerWidth + 0.5 || r.y1 > innerHeight + 0.5);
+          return { shVis: !!sh, shIn, shHits, shTxt: shEl ? shEl.textContent : '', btns, bp, pairs, outside, atkrowTg: ovl(atkrow, tg), tgAb: ovl(tg, ab), label: document.getElementById('tensionLabel').textContent, sw: document.documentElement.scrollWidth, shh: document.documentElement.scrollHeight, vw: innerWidth, vh: innerHeight };
+        }"""
+        for sz, w, h in [("390x844", 390, 844), ("844x390", 844, 390), ("1280x800", 1280, 800)]:
+            P.set_viewport_size({"width": w, "height": h}); P.wait_for_timeout(780)
+            P.evaluate("() => { __ht.S.attackCooldownUntil = 0; __ht.S.attackShieldUntil = 0; __ht.S.opp.shieldUntil = 0; __ht.S.effects.fireUntil = 0; __ht.S.gustNextAt = performance.now() + 3600000; __ht.S.opp.pendingAt = performance.now() + 3600000; __ht.debug.addTension(100); }")
+            P.wait_for_timeout(200)
+            P.click(".atkbtn[data-kind='fire']"); P.wait_for_timeout(240)
+            P.evaluate("() => { __ht.S.attackShieldUntil = performance.now() + 9000; }"); P.wait_for_timeout(240)
+            q = P.evaluate(probe_lay)
+            self.shot(P, "28_rev28_cooldown_shield_%s.png" % sz)
+            acds = [b["cd"] for b in q["btns"]]
+            ok = (q["shVis"] and q["shIn"] and q["shHits"] == [] and "피격 보호" in q["shTxt"]
+                  and all(b["dis"] and b["cool"] and re.match(r"^\d+s$", b["cd"] or "") is not None and b["cdIn"] for b in q["btns"])
+                  and q["bp"] == [] and q["pairs"] == [] and not q["outside"] and not q["tgAb"]
+                  and ("쿨타임" in q["label"] or "피격 보호" in q["label"]) and q["sw"] <= q["vw"] and q["shh"] <= q["vh"])
+            self.check("28p-%s. [v28 HUD 겹침 0] %s — 견제 버튼 4개 쿨타임 %s 모두 버튼 안·비겹침·cooling · #shieldTag '%s' 스테이지 안·HUD 비겹침 %s · tgauge↔atkbtns %s · scorebar 줄끼리 %s · 화면 밖 %s · 스크롤 %d×%d/%d×%d" % (
+                sz, sz, acds, q["shTxt"], q["shHits"], q["tgAb"], q["pairs"], q["outside"], q["sw"], q["shh"], q["vw"], q["vh"]), ok, q)
+        ctxP.close()
+
+        # ===== 28z. 콘솔 오류 0 =====
+        newerrs = [c for c in self.console[err0:] if c[1] in ("error", "pageerror")]
+        self.check("28z. [v28 콘솔 오류 0] 방 만들기 4종·게임 시간·쿨타임/피격 보호·레이스·협동전·서바이벌·3개 뷰포트 HUD 전반에서 콘솔 error·pageerror 0건", len(newerrs) == 0, newerrs[:6])
 
 if __name__ == "__main__":
     ap = argparse.ArgumentParser()

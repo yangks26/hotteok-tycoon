@@ -19,6 +19,8 @@ import {
   clamp, rnd, fmtWon, pick,
   // ===== 6차: 2.5D 골목 트럭 시뮬레이터 =====
   SIM_DAY_MS, NET_TARGET, DUEL_TIME_MS, COST, OIL_COST, OIL_COST_UPG,
+  // ===== v28: 멀티 개편 — 견제 쿨타임 · 피격 보호 · 방 시간 · 대결 모드 3종 =====
+  ATTACK_COOLDOWN_MS, ATTACK_SHIELD_MS, MULTI_RULES, RACE_TARGET, COOP_TARGET_PER, SURVIVAL_HEARTS,
   FIRE_OIL_LOW_MS, FIRE_BURNT_MS, FIRE_COOL_MS, FIRE_RADIUS, FIRE_SPREAD_HEAT, FIRE_SPREAD_SMOKE, EXT_SPRAY_MS, EXT_RANGE_PX,
   GREET_EXT_MS, GREET_TEXT, PEST_ENABLED, PEST_MIN_MS, PEST_MAX_MS, PEST_APPROACH_MS, GUST_MIN_MS, GUST_MAX_MS, GUST_MS, GUST_COLD_MUL,
   SAMPLE_MAX, SAMPLE_GAIN_PERFECT, SAMPLE_GAIN_FAST, SAMPLE_GAIN_NORMAL, SAMPLE_LURE, SAMPLE_REP, SAMPLE_LURE_PATIENCE,
@@ -85,7 +87,7 @@ export function newStats() {
            expired: 0, fastServes: 0, bestServe: 0, feverServes: 0, placed: 0, crafted: 0, pressed: 0,
            oilPours: 0, crisp: 0, dry: 0, dragged: 0, pressBurst: 0, stuck: 0, prefMatched: 0, regular: 0,
            fires: 0, firesOut: 0, pestsCaught: 0, pestsStolen: 0, gustsClosed: 0, gustsMissed: 0, greets: 0, samples: 0, coldServed: 0,
-           staffServed: 0, staffGreets: 0, pressPerfect: 0, golden: 0,
+           staffServed: 0, staffGreets: 0, pressPerfect: 0, golden: 0, attacksBlocked: 0,
            // v24: 맛별 판매 개수/매출(효자 메뉴) · VIP · 특제 토핑
            byIng: { honey: { sold: 0, revenue: 0 }, seed: { sold: 0, revenue: 0 }, cheese: { sold: 0, revenue: 0 }, sweet: { sold: 0, revenue: 0 } },
            vipServed: 0, vipSpawned: 0, specialMatched: 0, topped: 0,
@@ -202,8 +204,21 @@ export function resetGame(mode, opts) {
   S.endless = false;
   S.now = now; S.t0 = now; S.elapsed = 0;
   S.money = 0; S.target = TARGET;
-  S.netTarget = (mode === 'ai' || mode === 'multi') ? NET_TARGET : 0;
-  S.timeLimit = mode === 'sim' ? SIM_DAY_MS : (mode === 'ai' || mode === 'multi') ? DUEL_TIME_MS : 0;
+  // v28: 멀티 대결 모드(duel/race/coop/survival) · 방장이 고른 게임 시간(durSec) 반영
+  const mRuleRaw = mode === 'multi' ? ((opts && opts.rule) || S.room.rule || 'duel') : '';
+  S.multiRule = mode === 'multi' ? (MULTI_RULES[mRuleRaw] ? mRuleRaw : 'duel') : '';
+  const roomDur = Math.max(1, Math.round(Number((opts && opts.durSec) || S.room.durSec || 120)));
+  const durMs = roomDur * 1000;
+  const roomCount = Math.max(2, (S.room.players && S.room.players.length) || 2);
+  if (mode === 'multi' && S.multiRule === 'race') { S.netTarget = RACE_TARGET; S.timeLimit = 0; }
+  else if (mode === 'multi' && S.multiRule === 'coop') { S.netTarget = roomCount * COOP_TARGET_PER; S.timeLimit = durMs; }
+  else if (mode === 'multi') { S.netTarget = NET_TARGET; S.timeLimit = durMs; }
+  else { S.netTarget = mode === 'ai' ? NET_TARGET : 0; S.timeLimit = mode === 'sim' ? SIM_DAY_MS : (mode === 'ai' ? DUEL_TIME_MS : 0); }
+  S.coopTarget = mode === 'multi' && S.multiRule === 'coop' ? S.netTarget : 0;
+  S.teamNet = 0; S.coopWon = false;
+  S.hearts = mode === 'multi' && S.multiRule === 'survival' ? SURVIVAL_HEARTS : 0;
+  S.heartsMax = S.hearts; S.heartLog = []; S.dead = false;
+  S.attackCooldownUntil = 0; S.attackShieldUntil = 0;
   S.upg = mode === 'sim' ? Object.assign({ plate: false, press: false, oil: false, tray: false, sweet: false }, S.sim.upg) : { plate: false, press: false, oil: false, tray: false, sweet: false };
   applyUpgrades();
   S.simEvent = mode === 'sim' ? simEventOfDay(S.sim.day || 1) : null;
@@ -287,7 +302,10 @@ export function beginPlay() {
   if (S.opp && S.opp.onStart) S.opp.onStart(now);
   if (ui.showCount) ui.showCount(0);
   if (ui.onPlayStart) ui.onPlayStart();
-  const msg = S.mode === 'multi' ? '영업 시작! 순수익으로 맞은편 트럭을 이겨라!'
+  const msg = S.mode === 'multi' ? (S.multiRule === 'coop' ? '🤝 협동전 시작! 견제 없이 다 함께 팀 목표 순수익을 달성하세요!'
+    : S.multiRule === 'race' ? '🏁 레이스 시작! 목표 순수익 ' + fmtWon(S.netTarget) + '원을 먼저 달성하면 우승!'
+    : S.multiRule === 'survival' ? '❤️ 서바이벌 시작! 하트 ' + SURVIVAL_HEARTS + '개를 지켜 마지막 생존자가 되어라!'
+    : '영업 시작! 순수익으로 맞은편 트럭을 이겨라!')
     : S.mode === 'ai' ? '영업 시작! 순수익으로 맞은편 AI 사장님을 이겨라!'
     : S.mode === 'sim' ? `장사 시뮬 ${S.sim.day}일차 영업 시작! ${SIM_DAY_MS / 1000}초 동안 순수익을 최대로!`
     : '영업 시작! 도마 생반죽을 철판으로 끌어다 놓거나 빈 철판을 두 번 톡톡! 옆으로 밀어 보온하며 구워라!';
@@ -694,6 +712,30 @@ function burnItem(it, now) {
   SFX.sfxBurn(it.id);
   if (ui.itemXY) { const p = ui.itemXY(it.id); if (p) { FX.spawnSmoke(p.x, p.y, 12, true); FX.spawnAsh(p.x, p.y, 6); } }
   say('🔥 앗! 새까맣게 탔어요 — 탐! 버리기 배지를 탭하거나 쓰레기통에 버리세요 (폐기 손실 -' + fmtWon(bc) + '원)', 'bad');
+  // v28: ❤️ 서바이벌 — 호떡을 태워 폐기하면 하트 −1 (같은 호떡을 버릴 때 중복 차감 없음)
+  it.heartLost = true;
+  loseHeart('burn');
+}
+
+// ===== v28: ❤️ 서바이벌 — 하트 감소 · 탈락 =====
+export function loseHeart(reason) {
+  if (S.mode !== 'multi' || S.multiRule !== 'survival' || S.phase !== 'play' || S.dead) return false;
+  const r = reason || 'leave';
+  S.hearts = Math.max(0, (S.hearts || 0) - 1);
+  S.heartLog = S.heartLog || [];
+  S.heartLog.push({ reason: r, hearts: S.hearts, t: Math.round(S.now) });
+  if (S.heartLog.length > 60) S.heartLog.shift();
+  if (net.publishScore) { try { net.publishScore(S.net || 0); } catch (e) {} }   // v28: 하트 감소를 상대 화면·방 상태로 동기화
+  if (S.hearts > 0) {
+    say(r === 'leave' ? `💔 손님이 기다리다 떠나서 하트 −1! (남은 하트 ${S.hearts}개)` : `💔 호떡을 태워 폐기해서 하트 −1! (남은 하트 ${S.hearts}개)`, 'bad');
+    SFX.sfxErr();
+    return true;
+  }
+  S.dead = true;
+  say('💀 하트를 모두 잃었어요! 탈락…', 'bad');
+  endGame('lose', { reason: 'dead', dead: true, rule: 'survival', hearts: 0, heartsMax: S.heartsMax, heartLog: S.heartLog.slice() });
+  if (net.reportDead) { try { net.reportDead(); } catch (e) {} }
+  return true;
 }
 
 function updateCustomers(now) {
@@ -712,6 +754,8 @@ function updateCustomers(now) {
       SFX.sfxCustLeave(bomb);
       S.customers[i] = null;
       S.custNextAt[i] = now + spawnDelay();
+      loseHeart('leave');   // v28: ❤️ 서바이벌 — 손님이 기다리다 나가면 하트 −1
+      if (S.phase !== 'play') return;
     }
   }
 }
@@ -1625,8 +1669,10 @@ export function addMoney(n) {
     if (!S.endless && S.money >= S.target) soloGoal();
   } else if (duel) {
     // 6차: AI·멀티 골목 대결은 '순수익' 목표 선착순
-    if (S.phase === 'play' && score >= S.netTarget) {
-      endGame('win', { net: score, netTarget: S.netTarget });
+    // v28: duel(기본) · race(목표 30,000원 선착순)만 순수익 달성 시 즉시 우승 — coop·survival 은 별도 판정
+    const rule = S.mode === 'multi' ? (S.multiRule || 'duel') : 'duel';
+    if ((rule === 'duel' || rule === 'race') && S.phase === 'play' && S.netTarget && score >= S.netTarget) {
+      endGame('win', { net: score, netTarget: S.netTarget, rule, raceTarget: rule === 'race' ? S.netTarget : 0 });
       if (net.reportWin) net.reportWin(score);
     }
   }
@@ -1657,17 +1703,26 @@ function endGame(outcome, extra) {
   SFX.stopSizzle();
   S.result = Object.assign({ outcome, mode: S.mode, diff: S.diff, money: S.money, elapsed: Math.round(S.elapsed),
     combo: S.maxCombo, stats: S.stats, best: S.best, net: netProfit(), ledger: Object.assign({}, S.ledger),
-    netTarget: S.netTarget, rep: S.rep, tipsTotal: S.ledger.tips }, extra || {});
+    netTarget: S.netTarget, rep: S.rep, tipsTotal: S.ledger.tips,
+    rule: S.multiRule || '', hearts: S.hearts, heartsMax: S.heartsMax, heartLog: (S.heartLog || []).slice(),
+    coopTarget: S.coopTarget, teamNet: S.teamNet }, extra || {});
   if (outcome === 'win' || outcome === 'solo') SFX.sfxWin();
   else if (outcome === 'lose') SFX.sfxLose();
   checkMissions();   // v18: 마지막 서빙으로 달성한 미션도 결과 화면 전에 반영
   if (ui.showOver) ui.showOver(S.result);
 }
 
-// 멀티: 다른 사람이 먼저 목표 순수익 달성 → 패배 처리
-export function opponentWon(name, money) {
+// 멀티: 다른 사람이 먼저 목표 순수익 달성 → 패배 처리 (v28: 서바이벌 막차 탈락·전원 탈락 등 extra 로 사유 전달)
+export function opponentWon(name, money, extra) {
   if (S.phase !== 'play') return;
-  endGame('lose', { reason: 'opp', winner: name, oppMoney: money, oppNet: money });
+  endGame('lose', Object.assign({ reason: 'opp', winner: name, oppMoney: money, oppNet: money }, extra || {}));
+}
+// v28: 멀티 — 내가 승자(최후의 생존자 등)로 선언됨 → 승리 결과 화면
+//   (기존 duel·race 는 내가 먼저 endGame('win') 한 뒤라 phase 가 이미 over → 무시)
+export function youWon(info) {
+  if (S.phase !== 'play') return false;
+  endGame('win', Object.assign({ rule: S.multiRule || '', net: netProfit(), reason: 'survival', hearts: S.hearts, heartsMax: S.heartsMax, heartLog: (S.heartLog || []).slice() }, info || {}));
+  return true;
 }
 
 // 혼자 연습: 목표 달성 뒤 계속 굽기(최고 매출 도전)
@@ -1698,9 +1753,14 @@ export function quitGame() {
 export function fireAttack(kind) {
   if (!ATTACKS[kind] || S.phase !== 'play') return false;
   if (S.mode === 'solo') { SFX.sfxErr(); say('혼자 연습에서는 견제 공격이 없어요', 'warn'); return false; }
+  if (S.mode === 'multi' && S.multiRule === 'coop') { SFX.sfxErr(); say('🤝 협동전에서는 견제 공격이 없어요', 'info'); return false; }
   const now = S.now;
+  // v28: 개인 공격 쿨타임 — 한 번 발사하면 15초 동안은 견제 게이지가 100%여도 재발사 불가
+  const cdLeft = (S.attackCooldownUntil || 0) - now;
+  if (cdLeft > 0) { SFX.sfxErr(); say('⏳ 견제 쿨타임! ' + Math.ceil(cdLeft / 1000) + '초 후 다시 발사할 수 있어요', 'warn'); return false; }
   if (S.tension < TENSION_MAX) { SFX.sfxErr(); say('견제 게이지가 아직 부족해요! (' + Math.floor(S.tension) + '%)', 'warn'); return false; }
   S.lastAttackAt = now;
+  S.attackCooldownUntil = now + ATTACK_COOLDOWN_MS;
   S.tension = 0;
   S.stats.attacksOut++;
   S.attackLog.push({ dir: 'out', kind, at: Math.round(now) });
@@ -1719,8 +1779,19 @@ export function fireAttack(kind) {
 
 export function receiveAttack(kind, fromName) {
   if (!ATTACKS[kind] || S.phase !== 'play') return false;
+  if (S.mode === 'multi' && S.multiRule === 'coop') return false;
   const now = S.now;
   const from = fromName || '상대';
+  // v28: 피격 보호 시간 — 한 번 공격받은 트럭은 10초 동안 연속 피격 면제
+  const shieldLeft = (S.attackShieldUntil || 0) - now;
+  if (shieldLeft > 0) {
+    S.stats.attackBlocked = (S.stats.attackBlocked || 0) + 1;
+    S.attackLog.push({ dir: 'blocked', kind, from, at: Math.round(now) });
+    if (S.attackLog.length > 100) S.attackLog.shift();
+    SFX.sfxErr();
+    say(`🛡️ ${from}의 공격을 피격 보호 중이라 막아냈어요! (보호 ${Math.ceil(shieldLeft / 1000)}초 남음)`, 'ok');
+    return false;
+  }
   S.stats.attacksIn++;
   S.attackLog.push({ dir: 'in', kind, from, at: Math.round(now) });
   const a = ATTACKS[kind];
@@ -1748,6 +1819,7 @@ export function receiveAttack(kind, fromName) {
     say(`📢 ${from}의 단체 손님 폭탄! ${ING[S.customers[ci].ing].emoji} 3개를 빨리 서빙하세요!`, 'bad');
   }
   if (ui.flashAtk) ui.flashAtk(kind);
+  S.attackShieldUntil = now + ATTACK_SHIELD_MS;   // v28: 이제부터 10초간 연속 피격 면제
   return true;
 }
 
@@ -1922,6 +1994,8 @@ export function discardItem(it, via) {
   const p = ui.itemXY ? ui.itemXY(it.id) : null;
   S.items.splice(idx, 1);
   S.stats.discarded = (S.stats.discarded || 0) + 1;
+  // v28: ❤️ 서바이벌 — 호떡 폐기 시 하트 −1 (이미 탄 호떡은 burnItem 에서 차감했으면 중복 제외)
+  if (!it.heartLost) { it.heartLost = true; loseHeart(it.stage === 'burnt' ? 'burn' : 'discard'); }
   SFX.sfxDiscard(); SFX.sfxTrash();
   S.discardLog = S.discardLog || [];
   S.discardLog.push({ item: it.id, ing: it.ing, stage: it.stage, via: via || 'tap', cost: COST[it.ing] || 0, t: Math.round(S.now) });
@@ -2144,15 +2218,46 @@ export function advanceSimDay() {
 function checkTimers(now) {
   if (S.phase !== 'play') return;
   if (S.mode === 'sim' && S.simDay && S.simDay.endsAt && now >= S.simDay.endsAt) { endDay('day'); return; }
-  if ((S.mode === 'ai' || S.mode === 'multi') && S.timeLimit && S.elapsed >= S.timeLimit) {
+  if (S.mode === 'multi') {
+    const rule = S.multiRule || 'duel';
+    const others = S.others || [];
     const my = syncNet();
-    let oppScore = 0, who = '';
-    if (S.mode === 'ai' && S.opp) { oppScore = S.opp.net ? S.opp.net() : S.opp.money; who = '🤖 AI 사장님 (' + AI[S.diff].label + ')'; }
-    else if (S.mode === 'multi') {
-      let best = null;
-      for (const o of S.others || []) if (!best || (o.m || 0) > (best.m || 0)) best = o;
-      oppScore = best ? (best.m || 0) : 0; who = best ? best.n : '친구';
+    if (rule === 'coop') {
+      // 🤝 우리 팀 협동전 — 내 순수익 + 팀원 전원 순수익 = 팀 합산 순수익
+      let team = my;
+      for (const o of others) team += (o.m || 0);
+      S.teamNet = team;
+      if (!S.coopWon && S.coopTarget && team >= S.coopTarget) {
+        S.coopWon = true;
+        endGame('win', { rule, reason: 'coop', coop: true, net: my, oppNet: team, teamNet: team, coopTarget: S.coopTarget });
+        return;
+      }
+      if (S.timeLimit && S.elapsed >= S.timeLimit) {
+        endGame('lose', { rule, reason: 'coopTime', net: my, oppNet: team, teamNet: team, coopTarget: S.coopTarget });
+      }
+      return;
     }
+    if (rule === 'race') return;   // 🏁 선착순 레이스 — 시간 제한 없음 (목표 달성 시 addMoney 에서 즉시 우승)
+    if (!S.timeLimit) return;
+    if (S.elapsed >= S.timeLimit) {
+      let best = null;
+      for (const o of others) {
+        if (rule === 'survival' && o.alive === false) continue;   // 탈락한 상대는 제외
+        if (!best || (o.m || 0) > (best.m || 0)) best = o;
+      }
+      const oppScore = best ? (best.m || 0) : 0; const who = best ? best.n : '친구';
+      if (rule === 'survival') {
+        const common = { rule, reason: 'time', timeUp: true, net: my, oppNet: oppScore, hearts: S.hearts, heartsMax: S.heartsMax, heartLog: (S.heartLog || []).slice() };
+        if (my >= oppScore) endGame('win', common); else endGame('lose', Object.assign({ winner: who }, common));
+      } else if (my >= oppScore) endGame('win', { rule, net: my, timeUp: true, oppNet: oppScore });
+      else endGame('lose', { rule, reason: 'time', winner: who, net: my, oppNet: oppScore });
+    }
+    return;
+  }
+  if (S.mode === 'ai' && S.timeLimit && S.elapsed >= S.timeLimit) {
+    const my = syncNet();
+    const oppScore = S.opp ? (S.opp.net ? S.opp.net() : S.opp.money) : 0;
+    const who = '🤖 AI 사장님 (' + AI[S.diff].label + ')';
     if (my >= oppScore) endGame('win', { net: my, timeUp: true, oppNet: oppScore });
     else endGame('lose', { reason: 'time', winner: who, net: my, oppNet: oppScore });
   }

@@ -1,5 +1,5 @@
 // 달콤 바삭 호떡 타이쿤 — v10: 결과 오버레이 · 일일 정산서 · 업그레이드 상점 모달 (ui.js 에서 분리)
-import { fmtWon, clamp, UPGRADES, UPGRADE_ORDER, AI, starsOf, SIM_DAY_MS, STAFF, staffInfo, staffNext, staffWage, ING, ING_ORDER, NEW_MENU, bestMenuOf } from '../config.js';
+import { fmtWon, clamp, UPGRADES, UPGRADE_ORDER, AI, starsOf, SIM_DAY_MS, STAFF, staffInfo, staffNext, staffWage, ING, ING_ORDER, NEW_MENU, bestMenuOf, MULTI_RULES, RACE_TARGET, SURVIVAL_HEARTS } from '../config.js';
 import { S, el } from '../state.js';
 import * as engine from '../game/engine.js';
 import * as SFX from '../audio/sfx.js';
@@ -68,13 +68,51 @@ export function showOver(result) {
   }
   el.overStats.classList.remove('settleRows');
   if (el.simShop) el.simShop.hidden = true;
+  // v28: 멀티 대결 모드별 결과 문구 — duel / race / coop / survival
+  const isMulti = result.mode === 'multi';
+  const mRule = isMulti ? (MULTI_RULES[result.rule] ? result.rule : 'duel') : '';
   if (result.outcome === 'win') { title = '🏆 승리!'; el.pOver.classList.add('win');
-    sub = result.mode === 'multi' ? '목표 순수익을 먼저 달성했어요! 친구 트럭을 눌렀습니다 🎉' : '맞은편 AI 트럭을 이겼어요! 🎉';
-    if (result.timeUp) sub = '제한 시간 종료! 순수익 ' + fmtWon(result.net || 0) + '원 vs 상대 ' + fmtWon(result.oppNet || 0) + '원 — 우리 트럭 승리! 🎉';
+    if (isMulti && mRule === 'coop') {
+      title = '🤝 협동 성공!';
+      sub = '팀 합산 순수익 ' + fmtWon(result.teamNet != null ? result.teamNet : (result.oppNet || 0)) + '원 · 팀 목표 ' + fmtWon(result.coopTarget || 0) + '원 달성! 다 같이 해냈어요 🎉';
+    } else if (isMulti && mRule === 'survival') {
+      title = '🏆 최후의 생존자!';
+      sub = result.timeUp
+        ? '제한 시간 종료! 살아남은 사장님 중 순수익 1위 — ' + fmtWon(result.net || 0) + '원 vs ' + fmtWon(result.oppNet || 0) + '원 · 우리 트럭 승리! 🎉'
+        : '❤️ 하트 ' + (result.hearts != null ? result.hearts : 0) + '개를 지키고 마지막까지 살아남았어요! 우승! 🎉';
+    } else if (isMulti && mRule === 'race') {
+      title = '🏁 결승선 통과!';
+      sub = '목표 순수익 ' + fmtWon(result.netTarget || RACE_TARGET) + '원을 가장 먼저 달성했어요! 우승! 🎉';
+    } else {
+      sub = result.mode === 'multi' ? '목표 순수익을 먼저 달성했어요! 친구 트럭을 눌렀습니다 🎉' : '맞은편 AI 트럭을 이겼어요! 🎉';
+      if (result.timeUp) sub = '제한 시간 종료! 순수익 ' + fmtWon(result.net || 0) + '원 vs 상대 ' + fmtWon(result.oppNet || 0) + '원 — 우리 트럭 승리! 🎉';
+    }
   } else if (result.outcome === 'lose') { title = '😵 패배…'; el.pOver.classList.add('lose');
-    if (result.reason === 'opp') sub = `${result.winner || '상대'}님이 먼저 목표 순수익을 달성했어요`;
-    else if (result.reason === 'time') sub = '제한 시간 종료! 순수익 ' + fmtWon(result.net || 0) + '원 vs ' + (result.winner || '상대') + ' ' + fmtWon(result.oppNet || 0) + '원';
-    else sub = '아쉽게 졌어요! 다시 도전!';
+    if (isMulti && mRule === 'coop') {
+      title = '😢 협동 목표 미달…';
+      sub = '팀 합산 순수익 ' + fmtWon(result.teamNet || 0) + '원 / 팀 목표 ' + fmtWon(result.coopTarget || 0) + '원 — 아쉽게 시간이 다 됐어요!';
+    } else if (isMulti && mRule === 'survival') {
+      if (result.reason === 'dead') {
+        title = '💀 탈락…';
+        const lastH = (result.heartLog || []).slice(-1)[0];
+        const why = lastH ? (lastH.reason === 'leave' ? '손님이 기다리다 떠나서' : '호떡을 태워 폐기해서') : '';
+        sub = '하트를 모두 잃었어요' + (why ? ' (' + why + ' 마지막 하트 소진)' : '') + ' — 다음엔 끝까지 살아남아요!';
+      } else if (result.reason === 'allDead') {
+        title = '😵 모두 탈락…'; sub = '모두 하트를 잃었어요 — 이번 판은 승자 없이 끝났어요';
+      } else if (result.reason === 'opp') {
+        sub = `${result.winner || '상대'}님이 최후의 생존자로 우승했어요`;
+      } else if (result.reason === 'time') {
+        sub = '제한 시간 종료! 순수익 ' + fmtWon(result.net || 0) + '원 vs ' + (result.winner || '상대') + ' ' + fmtWon(result.oppNet || 0) + '원';
+      } else sub = '아쉽게 졌어요! 다시 도전!';
+    } else if (isMulti && mRule === 'race') {
+      if (result.reason === 'opp') sub = `${result.winner || '상대'}님이 먼저 목표 순수익 ${fmtWon(RACE_TARGET)}원을 달성했어요`;
+      else if (result.reason === 'allDead') sub = '모두 탈락해 승자가 없어요';
+      else sub = '아쉽게 졌어요! 다시 도전!';
+    } else {
+      if (result.reason === 'opp') sub = `${result.winner || '상대'}님이 먼저 목표 순수익을 달성했어요`;
+      else if (result.reason === 'time') sub = '제한 시간 종료! 순수익 ' + fmtWon(result.net || 0) + '원 vs ' + (result.winner || '상대') + ' ' + fmtWon(result.oppNet || 0) + '원';
+      else sub = '아쉽게 졌어요! 다시 도전!';
+    }
   }
   else if (result.outcome === 'solo') { title = '🎉 목표 달성!'; el.pOver.classList.add('win');
     sub = `${(result.elapsed / 1000).toFixed(1)}초 만에 30,000원 달성!`; }
@@ -87,6 +125,17 @@ export function showOver(result) {
   const duel = result.mode === 'ai' || result.mode === 'multi';
   const rows = [];
   if (duel) {
+    if (isMulti && mRule === 'coop') {
+      rows.push(['🤝 팀 합산 순수익', fmtWon(result.teamNet != null ? result.teamNet : (result.oppNet || 0)) + '원']);
+      rows.push(['🎯 팀 목표 (인원수 × 20,000원)', fmtWon(result.coopTarget || 0) + '원 · ' + (result.outcome === 'win' ? '✅ 달성!' : '미달')]);
+    } else if (isMulti && mRule === 'survival') {
+      const hl = result.heartLog || [];
+      const leaveN = hl.filter((x) => x.reason === 'leave').length, burnN = hl.filter((x) => x.reason !== 'leave').length;
+      rows.push(['❤️ 남은 하트', (result.hearts != null ? result.hearts : 0) + ' / ' + (result.heartsMax || SURVIVAL_HEARTS)]);
+      rows.push(['💔 잃은 하트', '손님 이탈 ' + leaveN + ' · 호떡 폐기 ' + burnN]);
+    } else if (isMulti && mRule === 'race') {
+      rows.push(['🏁 레이스 목표', fmtWon(result.netTarget || RACE_TARGET) + '원 선착순']);
+    }
     rows.push(['🏆 최종 순수익', fmtWon(result.net || 0) + '원']);
     rows.push(['총 매출 − 원가·폐기 + 팁', fmtWon(result.ledger.gross) + ' − ' + fmtWon(result.ledger.ingCost + result.ledger.oilCost + result.ledger.waste) + ' + ' + fmtWon(result.ledger.tips) + '원']);
   }
@@ -97,7 +146,7 @@ export function showOver(result) {
   rows.push(['최고 단가', fmtWon(st.bestServe || 0) + '원']);
   rows.push(['탄 호떡', (st.burnt || 0) + '개 (버림 ' + (st.discarded || 0) + ')']);
   rows.push(['기름 붓기 · 바삭 보너스', (st.oilPours || 0) + '회 · ' + (st.crisp || 0) + '개']);
-  rows.push(['방해 공격 발사/피격', (st.attacksOut || 0) + ' / ' + (st.attacksIn || 0)]);
+  if (duel && !(isMulti && mRule === 'coop')) rows.push(['방해 공격 발사/피격', (st.attacksOut || 0) + ' / ' + (st.attacksIn || 0) + ((st.attackBlocked || 0) ? ' (🛡️ 차단 ' + st.attackBlocked + ')' : '')]);
   if (duel) rows.push(['화재 진화 · 방해요소 퇴치 · 시식', (st.firesOut || 0) + ' · ' + ((st.pestsCaught || 0) + (st.gustsClosed || 0)) + ' · ' + (st.samples || 0)]);
   if (isSolo) rows.push(['최고 기록', `최단 ${S.best.bestTime ? (S.best.bestTime / 1000).toFixed(1) + '초' : '-'} · 최고 매출 ${fmtWon(S.best.bestRevenue || 0)}원`]);
   el.overStats.innerHTML = rows.map((r) => `<li><span>${r[0]}</span><b>${r[1]}</b></li>`).join('');

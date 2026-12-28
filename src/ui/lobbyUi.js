@@ -1,6 +1,6 @@
 // 달콤 바삭 호떡 타이쿤 — v10: 로비 · 멀티 대기실(게임방) UI (ui.js 에서 분리)
 // 로비 방 목록·대기실 채팅·방 만들기/입장·게임방 좌석/준비/채팅을 담당한다.
-import { clamp, cleanName, cleanChat, cleanCode, rndCode, fmtWon, starsOf } from '../config.js';
+import { clamp, cleanName, cleanChat, cleanCode, rndCode, fmtWon, starsOf, MULTI_RULES, RACE_TARGET, COOP_TARGET_PER, SURVIVAL_HEARTS, normRule, normDurSec } from '../config.js';
 import { S, el } from '../state.js';
 import * as SFX from '../audio/sfx.js';
 import * as RoomNet from '../net/room.js';
@@ -118,14 +118,27 @@ export function syncSroom() {
   const RM = RoomNet.ROOM;
   S.myId = RM.myId; S.room.code = RM.code; S.room.title = RM.title; S.room.key = RM.key;
   S.room.isHost = RM.isHost; S.room.max = RM.max; S.room.started = RM.started; S.room.relay = RM.relayConn;
-  S.room.players = (RM.players || []).map((p) => ({ id: p.id, n: p.n, m: p.m || 0, ready: !!p.ready, win: !!p.win }));
+  S.room.rule = normRule(RM.rule); S.room.durSec = normDurSec(RM.durSec);
+  S.room.players = (RM.players || []).map((p) => ({ id: p.id, n: p.n, m: p.m || 0, ready: !!p.ready, win: !!p.win, alive: p.alive !== false, h: p.h || 0 }));
 }
 export function syncOthers() {
   if (S.mode !== 'multi') return;
   const RM = RoomNet.ROOM;
-  const list = (RM.players || []).filter((p) => p.id !== RM.myId).map((p) => ({ id: p.id, n: p.n, m: p.m || 0 }));
-  S.others = list.length ? list : [{ id: 'rival', n: '친구', m: 0 }];
+  const list = (RM.players || []).filter((p) => p.id !== RM.myId).map((p) => ({ id: p.id, n: p.n, m: p.m || 0, h: p.h || 0, alive: p.alive !== false }));
+  S.others = list.length ? list : [{ id: 'rival', n: '친구', m: 0, h: 0, alive: true }];
   if (S.screen === 'game') { try { D.updateHud(performance.now()); } catch (e) {} }
+}
+
+// v28: 방 설정 요약 문구 (대기실 · 로비 카드용)
+export function ruleSummaryOf(rule, durSec, count) {
+  const R = MULTI_RULES[normRule(rule)] || MULTI_RULES.duel;
+  const dur = normDurSec(durSec);
+  let tail = '';
+  if (R.id === 'race') tail = '⏱ 시간 제한 없음 · 목표 ' + fmtWon(RACE_TARGET) + '원 선착순';
+  else if (R.id === 'coop') tail = '⏱ ' + (dur / 60) + '분 · 팀 목표 ' + fmtWon(Math.max(2, count || 2) * COOP_TARGET_PER) + '원';
+  else if (R.id === 'survival') tail = '⏱ ' + (dur / 60) + '분 · ❤️ 하트 ' + SURVIVAL_HEARTS + '개';
+  else tail = '⏱ ' + (dur / 60) + '분 · 목표 ' + fmtWon(20000) + '원';
+  return R.emoji + ' ' + R.name + ' · ' + tail;
 }
 
 export async function makeRoom() {
@@ -133,13 +146,15 @@ export async function makeRoom() {
   el.errCreate.textContent = '';
   const title = el.rTitle.value.trim().slice(0, 14) || (S.name + '의 호떡집');
   const max = clamp(parseInt(el.rMax.value, 10) || 4, 2, 4);
+  const rule = normRule(el.rRule ? el.rRule.value : 'duel');
+  const durSec = normDurSec(el.rDur ? el.rDur.value : 120);
   const btn = el.btnMake; btn.disabled = true;
   const code = rndCode(5), key = rndCode(10);
   let r;
-  try { r = await RoomNet.hostRoom(code, key, { title, max }); } catch (e) { r = { ok: false, err: 'failed' }; }
+  try { r = await RoomNet.hostRoom(code, key, { title, max, rule, durSec }); } catch (e) { r = { ok: false, err: 'failed' }; }
   btn.disabled = false;
   if (!r.ok) { el.errCreate.textContent = r.err === 'exists' ? '방 코드가 겹쳤어요. 다시 눌러 주세요.' : '방을 열지 못했어요. 잠시 후 다시 시도해 주세요.'; return; }
-  RoomNet.ROOM.title = title; RoomNet.ROOM.max = max;
+  RoomNet.ROOM.title = title; RoomNet.ROOM.max = max; RoomNet.ROOM.rule = rule; RoomNet.ROOM.durSec = durSec;
   const hp = RoomNet.ROOM.players.find((p) => p.id === 'host'); if (hp) hp.n = S.name;
   el.pCreate.hidden = true;
   S.chat.room = [];
@@ -166,6 +181,8 @@ export function renderRoom() {
   const me = RM.players.find((p) => p.id === RM.myId);
   const guests = RM.players.filter((p) => p.id !== 'host');
   el.roomSub.textContent = `${RM.players.length}/${RM.max}명 접속 · 정원 ${RM.max}명 · ${RM.isHost ? '내가 방장' : '방장: ' + ((RM.players.find((p) => p.id === 'host') || {}).n || '친구')}`;
+  // v28: 방장이 고른 대결 방식 · 게임 시간 요약 (전 참여자에게 동기화된 ROOM.rule · ROOM.durSec 기준)
+  if (el.roomRule) el.roomRule.textContent = ruleSummaryOf(RM.rule, RM.durSec, (RM.players || []).length);
   const seats = [];
   for (let i = 0; i < RM.max; i++) {
     const p = RM.players[i];

@@ -8,6 +8,8 @@ import {
   PLATE_DBL_MS, PLATE_DBL_PX, PLATE_TOAST_CD_MS,
   // v24: 시뮬 일일 목표 · 특제 토핑
   SPECIAL, SPECIAL_ORDER, simDailyGoal,
+  // v28: 멀티 개편 — 대결 모드 3종 · 게임 시간 · 견제 쿨타임/피격 보호
+  MULTI_RULES, MULTI_RULE_ORDER, MULTI_DURATIONS, RACE_TARGET, COOP_TARGET_PER, SURVIVAL_HEARTS,
 } from '../config.js';
 import { S, el, ui, net, loadCfg, saveCfg, saveName, saveBest } from '../state.js';
 import * as engine from '../game/engine.js';
@@ -51,6 +53,7 @@ export function initUI() {
   // ---------- DOM 캐시 ----------
   const ids = ['pLobby', 'pRoom', 'pGame', 'pCount', 'cnt', 'pOver', 'overTitle', 'overSub', 'overBest', 'overStats',
     'btnAgain', 'btnMenu', 'btnEndless', 'pCreate', 'rTitle', 'rMax', 'errCreate', 'btnMake', 'btnCreateCancel',
+    'rRule', 'rDur', 'rRuleDesc', 'roomRule', 'teamLine', 'teamNet', 'teamTarget', 'teamBar', 'heartLine', 'heartTag', 'heartNote', 'shieldTag',
     'pHelp', 'btnHelpClose', 'nick', 'lobbyStat', 'bestInfo', 'btnSolo', 'btnAiEasy', 'btnAiHard',
     'btnCreate', 'btnQuick', 'joinCode', 'btnJoin', 'rooms', 'roomsEmpty', 'roomsSub', 'lchatLog', 'lchatIn', 'btnLchat',
     'roomTitle', 'roomCode', 'btnCopy', 'roomSub', 'plist', 'rchatLog', 'rchatIn', 'btnRchat', 'roomHint',
@@ -136,7 +139,7 @@ export function initUI() {
   // 방해 공격 버튼 4종 + 6차 시식 버튼(5번째 칸)
   el.atkbtns.innerHTML = ATTACK_ORDER.map((id) => {
     const a = ATTACKS[id];
-    return `<button class="atkbtn" type="button" data-kind="${id}" title="${esc(a.desc)}" aria-label="${esc(a.name)}"><span class="ae">${a.emoji}</span><span class="an">${esc(a.name.replace(' 테러', '').replace(' 폭탄', ''))}</span></button>`;
+    return `<button class="atkbtn" type="button" data-kind="${id}" title="${esc(a.desc)}" aria-label="${esc(a.name)}"><span class="ae">${a.emoji}</span><span class="an">${esc(a.name.replace(' 테러', '').replace(' 폭탄', ''))}</span><span class="acd"></span></button>`;
   }).join('') + `<button class="samplebtn" id="btnSample" type="button" title="🥨 호떡 시식 돌리기 — 게이지가 차면 잘 구운 호떡으로 손님을 끌어와요" aria-label="호떡 시식 돌리기"><span class="ae">🥨</span><span class="an">시식</span><span class="sg"><b id="sampleFill"></b></span></button>`;
   el.atkbtns.classList.add('five');
   el.atkbtns.querySelectorAll('.atkbtn').forEach((b) => b.addEventListener('click', () => { engine.fireAttack(b.dataset.kind); }));
@@ -419,7 +422,7 @@ export function initUI() {
   }
 
   // ---------- 상단/로비 버튼 ----------
-  el.verChip.textContent = 'v27 · ' + BUILD;
+  el.verChip.textContent = 'v28 · ' + BUILD;
   el.nick.value = S.name;
   el.nick.addEventListener('input', () => {
     S.name = cleanName(el.nick.value);
@@ -537,11 +540,21 @@ export function initUI() {
     if (engine.buyUpgrade(b.dataset.upg)) { OverUi.renderSimShop(); if (S.result) S.result.settle = S.result.settle || {}; }
   });
 
+  // v28: 방 만들기 — 대결 방식 설명 · 레이스는 시간 제한 없음(게임 시간 비활성)
+  const syncRuleUi = () => {
+    const rl = el.rRule ? el.rRule.value : 'duel';
+    const R = MULTI_RULES[rl] || MULTI_RULES.duel;
+    if (el.rRuleDesc) el.rRuleDesc.textContent = R.desc;
+    if (el.rDur) { el.rDur.disabled = rl === 'race'; el.rDur.title = rl === 'race' ? '레이스는 시간 제한이 없어요' : ''; }
+  };
+  if (el.rRule) el.rRule.addEventListener('change', syncRuleUi);
+  syncRuleUi();
   // 방 만들기
   el.btnCreate.addEventListener('click', () => {
     SFX.sfxUi(); LobbyUi.readName();
     el.rTitle.value = S.name ? S.name + '의 호떡집' : '영통 호떡대첩';
     el.errCreate.textContent = '';
+    syncRuleUi();
     el.pCreate.hidden = false;
   });
   el.btnCreateCancel.addEventListener('click', () => { el.pCreate.hidden = true; });
@@ -624,9 +637,16 @@ export function initUI() {
   });
   RoomNet.onRoom('start', () => { if (S.screen === 'room') beginMultiGame(); });
   RoomNet.onRoom('win', (m) => {
-    if (m.id === RoomNet.ROOM.myId) return;
-    if (S.screen === 'game') engine.opponentWon(m.n || '친구', m.m || 0);
-    else if (S.screen === 'room') toast((m.n || '친구') + '님이 먼저 목표 순수익을 달성했어요!', 'info');
+    const rule = RoomNet.ROOM.rule || 'duel';
+    if (m.id === RoomNet.ROOM.myId) {
+      // v28: 서바이벌 '마지막 생존자'는 호스트가 선언 → 내 화면이 아직 play 이면 승리 처리
+      if (S.screen === 'game' && S.phase === 'play' && S.mode === 'multi') {
+        engine.youWon({ reason: m.reason || (rule === 'survival' ? 'survival' : 'win'), winner: m.n || '', rule });
+      }
+      return;
+    }
+    if (S.screen === 'game') engine.opponentWon(m.reason === 'allDead' ? '' : (m.n || '친구'), m.m || 0, { rule, dead: m.reason === 'allDead' });
+    else if (S.screen === 'room') toast(m.reason === 'allDead' ? '모두 탈락했어요!' : (m.n || '친구') + '님이 먼저 우승했어요!', 'info');
   });
   RoomNet.onRoom('sample', (m) => {
     if (S.screen === 'game' && S.phase === 'play') engine.receiveSample(m.ing, m.n || '친구');
@@ -688,6 +708,11 @@ export function initUI() {
     if (!RoomNet.ROOM.code) return;
     if (RoomNet.ROOM.isHost) RoomNet.hostSendSample(ing); else RoomNet.guestSendSample(ing);
   };
+  // v28: ❤️ 서바이벌 — 내가 탈락하면 호스트에게 알려 남은 생존자 우승 판정
+  net.reportDead = () => {
+    if (!RoomNet.ROOM.code) return;
+    if (RoomNet.ROOM.isHost) RoomNet.hostMarkDead(); else RoomNet.guestSendDead();
+  };
 
   // v17: 인터랙티브 튜토리얼 — 로비/도움말 📖 버튼 · 최초 접속 자동 1회 안내
   Tut.initTutorial({
@@ -708,6 +733,7 @@ export function initUI() {
 export function showScreen(name) {
   S.screen = name === 'room' || name === 'game' ? name : 'lobby';
   document.body.dataset.screen = S.screen;
+  if (S.screen !== 'game') document.body.dataset.rule = '';
   el.pLobby.hidden = S.screen !== 'lobby';
   el.pRoom.hidden = S.screen !== 'room';
   el.pGame.hidden = S.screen !== 'game';
@@ -810,6 +836,11 @@ export function updateHud(now, force) {
   if (S.screen !== 'game') return;
   const duel = S.mode === 'ai' || S.mode === 'multi';
   const isSim = S.mode === 'sim';
+  // v28: 멀티 대결 모드(duel | race | coop | survival)
+  const isMulti = S.mode === 'multi';
+  const mRule = isMulti ? (MULTI_RULES[S.multiRule] ? S.multiRule : 'duel') : '';
+  const mR = mRule ? MULTI_RULES[mRule] : null;
+  document.body.dataset.rule = isMulti ? mRule : '';
   const net = S.net || 0;
   const l = S.ledger || { gross: 0, tips: 0, ingCost: 0, oilCost: 0, waste: 0 };
   const remain = isSim && S.simDay && S.simDay.endsAt ? Math.max(0, S.simDay.endsAt - now)
@@ -817,10 +848,14 @@ export function updateHud(now, force) {
   // 매출(자유 연습·시뮬) 또는 순수익(골목 대결) / 진행 바 / 타이머
   if (duel) {
     el.myMoney.textContent = fmtWon(net) + '원';
-    el.myBar.style.width = Math.min(100, Math.max(0, (net / (S.netTarget || NET_TARGET)) * 100)) + '%';
-    el.targetLabel.textContent = '/ 순수익 ' + fmtWon(S.netTarget || NET_TARGET) + '원';
+    const tgt = S.netTarget || NET_TARGET;
+    el.myBar.style.width = Math.min(100, Math.max(0, (net / tgt) * 100)) + '%';
+    if (isMulti && mRule === 'race') el.targetLabel.textContent = '/ 🏁 목표 ' + fmtWon(tgt) + '원';
+    else if (isMulti && mRule === 'coop') el.targetLabel.textContent = '/ 🤝 팀 목표 ' + fmtWon(tgt) + '원';
+    else if (isMulti && mRule === 'survival') el.targetLabel.textContent = '/ ❤️ 생존 경쟁';
+    else el.targetLabel.textContent = '/ 순수익 ' + fmtWon(tgt) + '원';
     el.targetLabel.classList.remove('goal-met'); delete el.targetLabel.dataset.goal;
-    el.timer.textContent = '⏱ ' + Math.ceil(remain / 1000) + '초';
+    el.timer.textContent = (isMulti && mRule === 'race') ? '🏁 선착순 레이스' : '⏱ ' + Math.ceil(remain / 1000) + '초';
   } else if (isSim) {
     // v24: 일차별 목표 순수익 — HUD 표시 + 진행 바 · 달성 시 황금색
     const goal = S.simGoal || simDailyGoal(S.sim.day || 1);
@@ -840,7 +875,8 @@ export function updateHud(now, force) {
   }
   const modeName = S.mode === 'solo' ? (S.endless ? '혼자 연습 · 무한' : '자유 연습')
     : S.mode === 'sim' ? '🚚 장사 시뮬 ' + (S.sim.day || 1) + '일차'
-    : S.mode === 'ai' ? 'AI 골목 대결 ' + AI[S.diff].label : '친구와 골목 대결';
+    : S.mode === 'ai' ? 'AI 골목 대결 ' + AI[S.diff].label
+    : '친구와 ' + (mR ? mR.emoji + ' ' + mR.short : '골목 대결');
   el.modeTag.textContent = modeName;
   el.myName.textContent = S.mode === 'multi' ? (S.name || '나') : '🥞 나';
   // v10: 대결 중에는 rivalChip(좌하단) · comboTag(좌상단) · pressHud(좌상단 아래) 겹침 없이 배치
@@ -869,7 +905,7 @@ export function updateHud(now, force) {
       el.oppRow.innerHTML = `<div class="opp" id="oppAi"><span class="on">🤖 AI 사장님(${lb})</span><span class="om">0원</span><div class="obar"><i></i></div><span class="botdots">${'<span></span>'.repeat(6)}</span></div>`;
     } else if (S.mode === 'multi') {
       el.oppRow.innerHTML = (S.others.length ? S.others : [{ id: 'r', n: '친구', m: 0 }]).map((o) =>
-        `<div class="opp" data-oid="${esc(o.id)}"><span class="on">${esc(o.n)}</span><span class="om">0원</span><div class="obar"><i></i></div></div>`).join('');
+        `<div class="opp" data-oid="${esc(o.id)}"><span class="on">${esc(o.n)}</span>${mRule === 'survival' ? '<span class="oh"></span>' : ''}<span class="om">0원</span><div class="obar"><i></i></div></div>`).join('');
     } else {
       el.oppRow.innerHTML = '';
     }
@@ -902,11 +938,45 @@ export function updateHud(now, force) {
       rivalBest = Math.max(rivalBest, o.m || 0);
       box.querySelector('.om').textContent = fmtWon(o.m || 0) + '원';
       box.querySelector('.obar i').style.width = Math.min(100, Math.max(0, (o.m || 0) / (S.netTarget || NET_TARGET) * 100)) + '%';
+      // v28: ❤️ 서바이벌 — 상대 남은 하트 표시(탈락 시 💀)
+      if (mRule === 'survival') {
+        const oh = box.querySelector('.oh');
+        if (oh) oh.textContent = o.alive === false ? '💀' : '❤️'.repeat(Math.max(0, o.h || 0)) + '🖤'.repeat(Math.max(0, SURVIVAL_HEARTS - (o.h || 0)));
+        box.classList.toggle('dead', o.alive === false);
+      }
     });
   }
   // 6차: 맞은편 경쟁 트럭 순수익 칩 (골목 창밖 뷰 위)
   if (el.rivalChip) el.rivalChip.hidden = !duel;
   if (el.rivalNet && duel) el.rivalNet.textContent = fmtWon(rivalBest) + '원';
+
+  // v28: 🤝 협동전 팀 합산 게이지 · ❤️ 서바이벌 하트 HUD
+  const isCoop = isMulti && mRule === 'coop';
+  const isSurv = isMulti && mRule === 'survival';
+  if (el.teamLine) {
+    el.teamLine.hidden = !isCoop;
+    if (isCoop) {
+      let team = net; for (const o of S.others || []) team += (o.m || 0);
+      S.teamNet = team;
+      const tg = S.coopTarget || S.netTarget || 0;
+      el.teamNet.textContent = fmtWon(team) + '원';
+      el.teamTarget.textContent = '/ 🤝 팀 목표 ' + fmtWon(tg) + '원';
+      el.teamBar.style.width = Math.min(100, Math.max(0, tg ? (team / tg) * 100 : 0)) + '%';
+      el.teamLine.classList.toggle('met', tg > 0 && team >= tg);
+    }
+  }
+  if (el.heartLine) {
+    el.heartLine.hidden = !isSurv;
+    if (isSurv) {
+      const h = Math.max(0, S.hearts || 0), hm = S.heartsMax || SURVIVAL_HEARTS;
+      const txt = '❤️'.repeat(h) + '🖤'.repeat(Math.max(0, hm - h));
+      if (el.heartNote) el.heartNote.textContent = h > 0 ? ('목숨 ' + h + '/' + hm + ' · 손님 이탈·호떡 폐기 시 −1') : '💀 탈락';
+      if (el.heartTag.textContent !== txt) {
+        el.heartTag.textContent = txt;
+        el.heartLine.classList.remove('hit'); void el.heartLine.offsetWidth; el.heartLine.classList.add('hit');
+      }
+    }
+  }
 
   // 손님
   for (let i = 0; i < CUST_SLOTS; i++) {
@@ -1014,20 +1084,35 @@ export function updateHud(now, force) {
   el.trayCount.textContent = S.tray.length + '/' + (S.trayCap || TRAY_CAP);
   el.trayHead.classList.toggle('full', S.tray.length >= (S.trayCap || TRAY_CAP));
 
-  // 견제 게이지/공격 버튼
+  // 견제 게이지/공격 버튼 (v28: 🤝 협동전 숨김 · 개인 쿨타임 15초 · 피격 보호 10초)
   const ten = clamp(S.tension, 0, TENSION_MAX);
   el.tensionFill.style.width = ten + '%';
-  const canAtk = duel && ten >= TENSION_MAX && S.phase === 'play';
-  el.tgauge.classList.toggle('full', ten >= TENSION_MAX);
-  el.tensionLabel.textContent = !duel ? '견제 없음(연습)' : (ten >= TENSION_MAX ? '견제 준비 완료!' : '견제 게이지 ' + Math.floor(ten) + '%');
-  el.atkbtns.querySelectorAll('.atkbtn').forEach((b) => { b.disabled = !canAtk; });
+  const noAtk = isMulti && mRule === 'coop';
+  const cdLeft = Math.max(0, (S.attackCooldownUntil || 0) - now);
+  const shieldLeft = Math.max(0, (S.attackShieldUntil || 0) - now);
+  const canAtk = duel && !noAtk && ten >= TENSION_MAX && S.phase === 'play' && cdLeft <= 0;
+  el.tgauge.classList.toggle('full', ten >= TENSION_MAX && cdLeft <= 0);
+  if (!duel) el.tensionLabel.textContent = '견제 없음(연습)';
+  else if (noAtk) el.tensionLabel.textContent = '🤝 협동전 — 견제 없음';
+  else if (shieldLeft > 0) el.tensionLabel.textContent = '🛡️ 피격 보호 ' + Math.ceil(shieldLeft / 1000) + '초';
+  else if (cdLeft > 0) el.tensionLabel.textContent = '⏳ 공격 쿨타임 ' + Math.ceil(cdLeft / 1000) + '초';
+  else el.tensionLabel.textContent = ten >= TENSION_MAX ? '견제 준비 완료!' : '견제 게이지 ' + Math.floor(ten) + '%';
+  el.atkbtns.querySelectorAll('.atkbtn').forEach((b) => {
+    b.disabled = !canAtk;
+    b.classList.toggle('cooling', cdLeft > 0);
+    const cd = b.querySelector('.acd'); if (cd) cd.textContent = cdLeft > 0 ? Math.ceil(cdLeft / 1000) + 's' : '';
+  });
+  if (el.shieldTag) {
+    el.shieldTag.hidden = !(duel && S.phase === 'play' && shieldLeft > 0);
+    if (shieldLeft > 0) el.shieldTag.textContent = '🛡️ 피격 보호 ' + Math.ceil(shieldLeft / 1000) + '초';
+  }
   // 6차: 🥨 시식 버튼
   const sb = document.getElementById('btnSample');
   if (sb) {
     const sf = document.getElementById('sampleFill');
     const smp = clamp(S.sample || 0, 0, SAMPLE_MAX);
     if (sf) sf.style.width = (smp / SAMPLE_MAX * 100) + '%';
-    const ready = duel && S.phase === 'play' && smp >= SAMPLE_MAX;
+    const ready = duel && !noAtk && S.phase === 'play' && smp >= SAMPLE_MAX;
     sb.classList.toggle('ready', ready);
     sb.disabled = !ready;
   }

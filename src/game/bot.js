@@ -6,7 +6,7 @@ import {
   PERFECT_A, PERFECT_B, BURN_AT, PRESS_FULL_MS, PRESS_PERFECT_MS, PRESS_PERFECT_MAX_MS,
   FIRE_SPEED, COMBO_STEP, COMBO_MAX_STEPS, TENSION_MAX, ATTACKS, ATTACK_ORDER,
   ITEM_R, MAX_ITEMS, CENTER_ZONE, EDGE_HEAT, EDGE_READY_HEAT,
-  rnd, pick, clamp, fmtWon, COST, NET_TARGET,
+  rnd, pick, clamp, fmtWon, COST, NET_TARGET, ATTACK_SHIELD_MS,
 } from '../config.js';
 import { S } from '../state.js';
 
@@ -52,7 +52,7 @@ export function createBot(cfg) {
     ingCost: 0, oilCost: 0, waste: 0, sampleLost: 0,
     effects: { fireUntil: 0 }, smokeUntil: 0,
     rushUntil: 0, rushIng: null, rushLeft: 0,
-    pendingAt: 0, pendingKind: null, winSent: false, serveLog: [],
+    pendingAt: 0, pendingKind: null, winSent: false, serveLog: [], shieldUntil: 0,
     pushedToEdge: 0, held: 0, placed: 0,
 
     _edgeSlots() {
@@ -106,6 +106,9 @@ export function createBot(cfg) {
     },
 
     receiveAttack(kind, now) {
+      // v28: 피격 보호 — 한 번 공격받은 AI 트럭도 10초 동안 연속 피격 면제
+      if ((this.shieldUntil || 0) > now) return false;
+      this.shieldUntil = now + ATTACK_SHIELD_MS;
       if (kind === 'fire') { this.effects.fireUntil = now + ATTACKS.fire.dur; }
       else if (kind === 'smoke') { this.smokeUntil = now + ATTACKS.smoke.dur; }
       else if (kind === 'freeze') {

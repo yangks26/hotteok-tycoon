@@ -1,5 +1,5 @@
 // 달콤 바삭 호떡 타이쿤 — 공통 설정/상수
-export const BUILD = '20261228-1441';
+export const BUILD = '20261228-1637';
 export const APP_NAME = '호떡 타이쿤';
 export const TARGET = 30000;           // 목표 매출 (선착순 승리)
 
@@ -141,6 +141,9 @@ export const ATTACKS = {
   rush:   { id: 'rush',   emoji: '📢', name: '단체 손님 폭탄', desc: '상대에게 대량 주문(3개) 손님 투입', dur: 11000 },
 };
 export const ATTACK_ORDER = ['fire', 'smoke', 'freeze', 'rush'];
+// v28: 멀티 방 설정값 정규화 도우미
+export function normRule(r) { return MULTI_RULES[r] ? r : 'duel'; }
+export function normDurSec(s) { const n = Math.round(Number(s) || 0); return MULTI_DURATIONS.includes(n) ? n : MULTI_DURATIONS[0]; }
 export const FIRE_SPEED = 1.8;      // 강불 테러 배율
 export const SMOKE_HOLES = 4;
 export const FREEZE_HOLES = 2;
@@ -206,6 +209,21 @@ export const AI = {
 export const SIM_DAY_MS = 90000;          // 혼자 장사 시뮬 하루 영업 시간(90초)
 export const NET_TARGET = 20000;          // AI·멀티 골목 대결 목표 순수익(선착순)
 export const DUEL_TIME_MS = 120000;       // AI·멀티 제한 시간 120초 — 시간 종료 시 순수익이 높은 쪽 승리
+
+// ===== v28: 멀티 개편 — 견제 쿨타임 · 피격 보호 · 방 시간 선택 · 대결 모드 3종 =====
+export const ATTACK_COOLDOWN_MS = 15000;   // 개인 공격 쿨타임 — 공격 1회 발사 후 15초 동안은 견제 게이지가 100%여도 재발사 불가
+export const ATTACK_SHIELD_MS = 10000;     // 피격 보호 시간 — 공격 1회 맞은 트럭은 10초 동안 연속 피격 면제
+export const MULTI_RULES = {
+  duel:     { id: 'duel',     emoji: '💰', name: '시간 내 순수익 대결',     short: '순수익 대결',    desc: '선택한 시간 동안 순수익이 가장 높은 사장님이 승리 (20,000원 선착순 달성 시 즉시 우승)' },
+  race:     { id: 'race',     emoji: '🏁', name: '목표 금액 선착순 레이스', short: '선착순 레이스', desc: '시간 제한 없이 목표 순수익 30,000원을 먼저 달성하면 즉시 우승' },
+  coop:     { id: 'coop',     emoji: '🤝', name: '우리 팀 협동전',         short: '협동전',        desc: '견제 공격 없이 다 함께 정해진 시간 안에 팀 목표 순수익(인원수 × 20,000원)에 도전' },
+  survival: { id: 'survival', emoji: '❤️', name: '목숨 3개 서바이벌',     short: '서바이벌',      desc: '손님이 기다리다 떠나거나 호떡을 태워 폐기하면 하트 −1 · 3개를 모두 잃으면 탈락, 마지막 생존자가 우승' },
+};
+export const MULTI_RULE_ORDER = ['duel', 'race', 'coop', 'survival'];
+export const MULTI_DURATIONS = [120, 180, 300, 420];   // 방 만들기 게임 시간 선택(초) — 2분 · 3분 · 5분 · 7분
+export const RACE_TARGET = 30000;          // 🏁 선착순 레이스 목표 순수익
+export const COOP_TARGET_PER = 20000;      // 🤝 협동전 팀 목표 = 참여 인원수 × 20,000원
+export const SURVIVAL_HEARTS = 3;          // ❤️ 서바이벌 목숨(하트) 개수
 export const COST = { honey: 500, seed: 650, cheese: 800, sweet: 950 };  // 재료 원가(장당)
 export const OIL_COST = 300;              // 기름병 한 번 붓기 원가(원)
 export const OIL_COST_UPG = 300;          // (고급 식용유도 붓기 원가는 동일)
