@@ -24,22 +24,22 @@
 
 27차(빌드 `20261228-1441`)는 사용자가 v26 실물 플레이 스크린샷과 함께 보낸 세 가지 요청 — **"손님 얼굴을 가리는 시나몬 표시·꿀플러스 개선 필요" · "시나몬은 어떻게 뿌리는건지 모르겠네" · "인사는 내가 하는거니깐 사람마다 하나씩 다 클릭하는게 번거로운데, 내 쪽에 인사하기 버튼을 조그맣게 만들고 한 번 누르면 앞에 있는 손님들에게 전부 인사되게 해줘"** — 를 반영했다 — ① **내 쪽 조리 바 `#cookBar`(특제 토핑 `✨ 시나몬`·`🍯 꿀+` + 일괄 `👋 인사`)**: 3D 창문·손님 얼굴 위로 올라가 있던 `#topRow` 토핑 줄을 스테이지에서 완전히 내렸다. **세로**는 하단 바 왼쪽(`그만 굽기` 옆, 절대 배치 — 스테이지 높이·비율 그대로)에, **가로·데스크톱**은 왼쪽 재료 날개 맨 아래에 흐름 배치한다. 6개 뷰포트(390×760 · 390×844 · 844×390 · 915×412 · 844×320 · 1280×800)에서 조리 바가 스테이지·손님 얼굴/몸통·다른 HUD 와 겹침 0(`faceHit 0 · cookHits [] · cookPair []`). ② **뿌리는 방법 즉시 체감**: 토핑을 켜면(armed) 버튼이 `뿌림` 배지로 반짝이고, 보온 쟁반의 호떡 칸이 `.armed`(✨ 마크) · 요청 손님 칸은 `.armed-match`(금빛 펄스)로 즉시 반응하며, 요청 손님 카드 안내가 `👆 ✨ 시나몬 뿌려 서빙!`(`.sp-now`)로 바뀐다. 서빙하는 순간 2D 포장 연출 위로 시나몬 가루·꿀 방울이 손님 카드·컵에 톡톡·줄줄 내려앉고(오버레이 + FX 파티클 `cinna`/`honey`), 토스트·도움말 문구도 "버튼을 켜고 → 카드(또는 쟁반 칸)를 탭해 서빙하면 이 호떡에 뿌려져 나가요 — 요청 손님이면 +500원"으로 다듬었다. ③ **개별 인사 버튼 제거 → 내 쪽 일괄 `👋 인사` 버튼 하나**: 손님 카드 안 작은 `.c-greet` 버튼을 없애 서빙 탭과 겹치지 않게 하고, `engine.greetAllCustomers()` 를 추가해 한 번 누르면 현재 미인사 손님(`!c.greeted`) **전부**에게 `어서오세요! 금방 구워드릴게요~` +8.0초 인사(카운트 배지·`ready` 강조·미인사 없으면 비활성, `debugGreet(ci)`·`greetCustomer(ci)` 기존 API 유지, 키보드 `g`). ④ **테스트**: `rev27` 12항목 신규(6개 뷰포트 손님 얼굴 비가림·UI 비겹침·armed 즉시 반응·시나몬/꿀+ 서빙 파티클·일괄 인사 3명·비활성/재활성·가로 실제 탭·콘솔 0), `rev6` 6d/6d-2/6d-3·`rev14` 14a·14e·`rev24` 24h/24j·`rev25`·`rev26` 을 새 구조에 맞게 갱신.
 
-- 라이브: **https://hotteok-tycoon-iota.vercel.app** — 빌드 **`20261228-1819`** · 배포 `dpl_7r8X8gLBAuZvQrujBusWvKPpcWwj` (2026-12-28 18:19 KST, READY · alias 연결)
+- 라이브: **https://hotteok-tycoon-iota.vercel.app** — 빌드 **`20261228-1937`** · 배포 `dpl_BUKwm6mrHMTUDkbT9t7gyo7dJoMK` (2026-12-28 19:37 KST, READY · alias 연결)
 - 카톡/SNS 미리보기 이미지: **https://hotteok-tycoon-iota.vercel.app/og-image.png** (1200×630 PNG · 544,619 bytes)
 - Vercel 프로젝트: `hotteok-tycoon` (`prj_mz40vMENnADJAoluBmWAJ0baZU81`, 팀 `dalia-8727`)
 - 대기실 저장소: Upstash Redis(Vercel Marketplace `upstash-kv-aureolin-basket` · `store_AmJcMXh1nU1Ad5k0` · 무료 플랜 · iad1) → `KV_REST_API_URL`·`KV_REST_API_TOKEN` · 저장 키 **`hotteok-tycoon/lobby-v1.json`** (Blob `gravity-core-leaderboard` 스토어는 Redis 환경변수가 없을 때만 쓰는 폴백)
 
-## 앱 아이콘 교체 (빌드 `20261228-1153`) — 누르개·뒤집개 + 꿀호떡 엠블럼
+## 앱 아이콘 교체 (빌드 `20261228-1937`) — 실사풍 철판 호떡 & 누르개 클로즈업
 
-사용자가 고른 새 앱 아이콘 원본 `downloads/hotteok_icon_c.png`(1024×1024)를 `docs/icon-source-c.png` 로 두고 `tests/make_icons.py` 가 이 원본에서 5종 PWA 아이콘을 재생성한다.
+사용자가 고른 새 앱 아이콘 원본 `downloads/hotteok_icon_a.png`(1024×1024 · 실사풍 철판 호떡 & 누르개 클로즈업)를 `docs/icon-source-a.png` 로 두고 `tests/make_icons.py` 가 이 원본에서 5종 PWA 아이콘을 재생성한다.
 
 | 항목 | 구현 |
 |---|---|
 | **icon-192.png · icon-512.png** | 원본을 192×192 · 512×512 로 리샘플(LANCZOS) + 둥근 모서리 22% 마스크(바깥 투명 RGBA) |
-| **icon-maskable-512.png** | 불투명 풀 블리드 RGB. 원본을 69.5%(356px)로 줄여 가운데 배치(사방 여백 78px ≈ 15%) → 엠블럼 최대 반경 199.4px < 안드로이드 안전 원 204.8px(80%) · 바깥은 원본 가장자리 딥 네이비를 edge-replicate + 블러·페더로 이어 붙여 이음매 없이 채움 |
+| **icon-maskable-512.png** | 불투명 풀 블리드 RGB. 원본을 82%(420px)로 줄여 가운데 배치 → 누르개 손잡이 꼭대기 반지름 188.6px < 안드로이드 안전 원 204.8px(80%) · 바깥은 어두운 무쇠 철판 톤(중심 #3a2717 → #1e140c → 가장자리 #0c0905) 원형 비네트 그라데이션으로 채우고, 사진은 중심 반지름 192px까지 선명하게 → 209.4px(사진 사각형 가장자리 210px 전)까지 부드럽게 페더링해 사각 경계·이음매 없이 녹임 |
 | **apple-touch-icon.png** | 180×180 불투명 풀 블리드 정사각형 RGB |
 | **favicon.ico** | 16·32·48·64 멀티 사이즈(둥근 RGBA) |
-| **검증** | 로컬 E2E `--sections lobby,pwa` **34/34 통과** · 콘솔 오류 0 (`docs/e2e_local/e2e_result.json`) · 라이브 PWA 섹션 **27/27 통과** · 라이브 `/icon-192.png` 72,317 · `/icon-512.png` 430,099 · `/icon-maskable-512.png` 214,605 · `/apple-touch-icon.png` 56,881 · `/favicon.ico` 20,785 bytes 모두 `200 OK`·로컬 파일과 SHA-256 일치 · `/version.json` `v 20261228-1153` · `/src/config.js` `BUILD 20261228-1153` · `/sw.js` `CACHE_VERSION hotteok-tycoon-20261228-1153` · 라이브 `/api/lobby` 정리 online 0 · users 0 · rooms 0 · chat 0 |
+| **검증** | 로컬 E2E `--sections lobby,pwa` **34/34 통과** · 라이브 `--sections lobby,pwa` **34/34 통과** · 콘솔 오류 0 (`docs/e2e_local/e2e_icon_result.json` · `docs/e2e_live/e2e_icon_result.json`) · 라이브 `/icon-192.png` 87,325 · `/icon-512.png` 550,119 · `/icon-maskable-512.png` 280,887 · `/apple-touch-icon.png` 67,865 · `/favicon.ico` 22,595 bytes 모두 `200 OK`·로컬 파일과 SHA-256 일치 · `/version.json` `v 20261228-1937` · `/src/config.js` `BUILD 20261228-1937` · `/sw.js` `CACHE_VERSION hotteok-tycoon-20261228-1937` · 라이브 `/api/lobby` 정리 online 0 · users 0 · rooms 0 · chat 0 |
 
 ## 29차 개편 요약 — 후반 업그레이드 5종 · 호떡 6종 생김새 차별화 · 🏢 2호점 오픈! (빌드 `20261228-1819`)
 
