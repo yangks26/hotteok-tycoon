@@ -1,0 +1,18 @@
+{
+  "name": "호떡 타이쿤",
+  "short_name": "호떡 타이쿤",
+  "description": "겨울 밤 골목 호떡 트럭 시뮬레이터 — 통철판에서 굽고 눌러 팔아 순수익으로 겨루는 호떡 타이쿤! 혼자 장사 · AI 대결 · 친구와 멀티 대결",
+  "lang": "ko",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "display_override": ["fullscreen", "standalone"],
+  "orientation": "any",
+  "background_color": "#0c1220",
+  "theme_color": "#0c1220",
+  "icons": [
+    { "src": "icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}

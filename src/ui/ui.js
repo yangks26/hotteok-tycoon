@@ -1,0 +1,1287 @@
+// 달콤 바삭 호떡 타이쿤 — DOM UI 오케스트레이터 (v10: 로비·대기실은 lobbyUi.js, 결과·정산·상점은 overUi.js 로 분리)
+// 인게임 HUD · 3D 스테이지 제스처 · 캔버스 오버레이/효과 연결 · 화면 전환을 담당한다.
+import {
+  BUILD, TARGET, ING, ING_ORDER, ATTACKS, ATTACK_ORDER, CUST, CUST_SLOTS, TENSION_MAX, FEVER_MS, TRAY_CAP,
+  fmtWon, clamp, cleanName, cleanChat, cleanCode, rndCode, AI, lsGet, DRAG_THRESH_PX,
+  SIM_DAY_MS, NET_TARGET, DUEL_TIME_MS, UPGRADES, UPGRADE_ORDER, TRAY_CAP_UPG, MAX_ITEMS_UPG, SAMPLE_MAX, SAMPLE_GAIN_NORMAL,
+  EXT_RANGE_PX, GREET_EXT_MS, starsOf, NEW_MENU, simEventOfDay,
+  PLATE_DBL_MS, PLATE_DBL_PX, PLATE_TOAST_CD_MS,
+  // v24: 시뮬 일일 목표 · 특제 토핑
+  SPECIAL, SPECIAL_ORDER, simDailyGoal,
+} from '../config.js';
+import { S, el, ui, net, loadCfg, saveCfg, saveName, saveBest } from '../state.js';
+import * as engine from '../game/engine.js';
+import * as SFX from '../audio/sfx.js';
+import { startBgm, stopBgm, isBgmOn } from '../audio/bgm.js';
+import * as R from './render.js';
+import { FX } from './fx.js';
+import { OverFX } from './overfx.js';
+import * as RoomNet from '../net/room.js';
+import * as Lobby from '../net/lobby.js';
+import * as LobbyUi from './lobbyUi.js';
+import * as OverUi from './overUi.js';
+import * as PwaUi from './pwaUi.js';
+import * as Tut from './tutorial.js';
+import * as Orient from './orient.js';
+
+const $ = (id) => document.getElementById(id);
+
+let lastCustKey = ['', '', ''];
+let lastTrayKey = '';
+let lastOppKey = '';
+let myMoneyPopT = 0;
+let atkFlashT = {};
+let trayFlashT = 0;
+let custReactT = [0, 0, 0];   // 5차: 손님 리액션 말풍선 타이머
+let custReactUntil = [0, 0, 0]; // 리액션 말풍선이 떠 있는 동안 빈 카드로 덮지 않기 위한 만료 시각
+let helpMissionAt = 0;        // v18: 도움말이 열린 동안 미션 진행도 갱신 간격
+// 4차: 캔버스 포인터 제스처 상태 — 짧은 탭(뒤집기/건지기) · 홀드(누르개) · 드래그(반죽 밀기) · 재료통 드래그
+let ptr = null;
+let dragSt = null;
+// v17: 빈 철판 오터치 차단 — 1회 탭으로는 반죽을 올리지 않고, 더블탭(또는 도마 생반죽 드래그)만 올린다
+// v18: 더블탭 판정 320ms → 400ms 여유 · 같은 오터치 안내 토스트는 4.5초에 1회만(기름·화재 알림을 덮지 않게)
+let lastPlateTap = { t: 0, x: 0, y: 0 };
+let lastBoardTap = { t: 0, x: 0, y: 0 };   // v25: 도마 톡톡(2단계에서 ✨ 속 듬뿍) 판정
+let lastPlateToastAt = -99999, plateToastCount = 0;
+export function plateTapState() { return { last: lastPlateTap, dblMs: PLATE_DBL_MS, dblPx: PLATE_DBL_PX, toastCdMs: PLATE_TOAST_CD_MS, lastToastAt: lastPlateToastAt, toastCount: plateToastCount }; }
+
+export function initUI() {
+  loadCfg();
+
+  // ---------- DOM 캐시 ----------
+  const ids = ['pLobby', 'pRoom', 'pGame', 'pCount', 'cnt', 'pOver', 'overTitle', 'overSub', 'overBest', 'overStats',
+    'btnAgain', 'btnMenu', 'btnEndless', 'pCreate', 'rTitle', 'rMax', 'errCreate', 'btnMake', 'btnCreateCancel',
+    'pHelp', 'btnHelpClose', 'nick', 'lobbyStat', 'bestInfo', 'btnSolo', 'btnAiEasy', 'btnAiHard',
+    'btnCreate', 'btnQuick', 'joinCode', 'btnJoin', 'rooms', 'roomsEmpty', 'roomsSub', 'lchatLog', 'lchatIn', 'btnLchat',
+    'roomTitle', 'roomCode', 'btnCopy', 'roomSub', 'plist', 'rchatLog', 'rchatIn', 'btnRchat', 'roomHint',
+    'btnReady', 'btnStart', 'btnLeaveRoom', 'modeTag', 'myName', 'myMoney', 'targetLabel', 'timer', 'myBar', 'oppRow',
+    'custs', 'stage', 'stove', 'fxcv', 'comboTag', 'feverBanner', 'fireTag', 'toastBar', 'toastBox', 'tgauge', 'tensionLabel', 'tensionFill',
+    'atkbtns', 'trayHead', 'trayCount', 'trayslots', 'btnQuit', 'keyHint', 'verChip', 'btnSfx', 'btnBgm', 'btnHelp',
+    'btnSim', 'simChip', 'netLine', 'myNet', 'netSub', 'alley', 'alleyCv', 'rivalChip', 'rivalNet', 'extBtn', 'gust', 'pest',
+    'simShop', 'simBank', 'simShopList', 'alleyN', 'ovcv', 'fxcvs', 'tubRow', 'eventBanner',
+    'installBar', 'btnInstall', 'installHint', 'pInstall', 'installCard', 'installTitle', 'installLead', 'installSteps', 'installNote', 'btnInstallClose', 'btnInstallOk',
+    'pwaShareLine', 'shareBar', 'btnShare', 'shareHint', 'btnOri', 'oriPop', 'oriAuto', 'oriPortrait', 'oriLandscape',
+    'oilQuick', 'topRow', 'extraFill', 'cookBar', 'btnGreet', 'greetCount'];
+  for (const id of ids) el[id] = $(id);
+  // v12: PWA 앱 설치 버튼 · 홈 화면에 추가 안내 (beforeinstallprompt · iOS 2단계 모달 · standalone 표시)
+  PwaUi.initPwaUi({ btnInstall: el.btnInstall, installHint: el.installHint, pInstall: el.pInstall, installCard: el.installCard,
+    installTitle: el.installTitle, installLead: el.installLead, installSteps: el.installSteps, installNote: el.installNote,
+    btnInstallClose: el.btnInstallClose, btnInstallOk: el.btnInstallOk }, { sfxUi: SFX.sfxUi });
+  // v15: 친구에게 공유하기 버튼 (Web Share API → 클립보드 폴백)
+  PwaUi.initShareUi({ btnShare: el.btnShare, shareHint: el.shareHint }, { sfxUi: SFX.sfxUi, toast });
+  // v23: 화면 방향 모드(자동 / 세로 고정 / 가로 고정) — 저장된 모드 복원 + 상단 툴바 팝오버 UI
+  const oriToastEl = document.getElementById('oriToast');
+  let oriToastT = 0;
+  const showOriToast = (msg) => {
+    if (!oriToastEl) return;
+    oriToastEl.textContent = msg; oriToastEl.hidden = false;
+    clearTimeout(oriToastT); oriToastT = setTimeout(() => { oriToastEl.hidden = true; }, 3400);
+  };
+  Orient.initOrientation({ toast: (msg, kind) => { toast(msg, kind); showOriToast(msg); } });
+  const oriOpts = [['auto', el.oriAuto], ['portrait', el.oriPortrait], ['landscape', el.oriLandscape]];
+  const syncOriUi = () => {
+    const os = Orient.oriState();
+    if (el.btnOri) {
+      el.btnOri.textContent = os.text;
+      el.btnOri.setAttribute('aria-label', '화면 방향: ' + os.label);
+      el.btnOri.classList.toggle('on', os.mode !== 'auto');
+      el.btnOri.setAttribute('aria-expanded', os.popOpen ? 'true' : 'false');
+    }
+    if (el.oriPop) el.oriPop.hidden = !os.popOpen;
+    for (const [m, b] of oriOpts) {
+      if (!b) continue;
+      const on = os.mode === m;
+      b.classList.toggle('on', on);
+      b.setAttribute('aria-checked', on ? 'true' : 'false');
+      b.setAttribute('aria-pressed', on ? 'true' : 'false');
+    }
+  };
+  const setOriPop = (v) => { Orient.setOriPopOpen(v); syncOriUi(); };
+  if (el.btnOri) {
+    el.btnOri.addEventListener('click', (e) => {
+      e.stopPropagation();
+      SFX.ensureAudio(); SFX.sfxUi();
+      setOriPop(!Orient.oriState().popOpen);
+    });
+  }
+  for (const [m, b] of oriOpts) {
+    if (!b) continue;
+    b.addEventListener('click', (e) => {
+      e.stopPropagation();
+      SFX.ensureAudio(); SFX.sfxUi();
+      toast(Orient.ORI_TOAST[m], 'info');            // 모드 안내 → (미지원·거부 시) orient.js 가 폴백 토스트로 덮어쓴다
+      showOriToast(Orient.ORI_TOAST[m]);
+      Orient.applyOrientation(m, { fromUser: true });
+      setOriPop(false); syncOriUi();
+      // 방향 잠금·전체 화면 전환 뒤 브라우저가 크기를 확정하는 데 시간이 걸릴 수 있어 곧바로·지연으로 다시 맞춘다
+      try { R.resize('ori-mode'); FX.resize(); OverFX.resize(); } catch (err) {}
+      setTimeout(() => { try { R.resize('ori-mode+150'); } catch (err) {} }, 150);
+      setTimeout(() => { try { R.resize('ori-mode+420'); FX.resize(); OverFX.resize(); } catch (err) {} }, 420);
+    });
+  }
+  document.addEventListener('click', (e) => {
+    if (!Orient.oriState().popOpen) return;
+    const t = e.target;
+    if (t && t.closest && (t.closest('#oriPop') || t.closest('#btnOri'))) return;
+    setOriPop(false);
+  });
+  document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && Orient.oriState().popOpen) setOriPop(false); });
+  syncOriUi();
+
+  // 분리된 UI 모듈에 의존성 주입
+  LobbyUi.initLobbyUi({ toast, showScreen, updateHud, saveName });
+  OverUi.initOverUi({ showScreen, startSolo, startAi, startSim, syncSroom: LobbyUi.syncSroom, renderRoom: LobbyUi.renderRoom,
+    renderLobby: LobbyUi.renderLobby, toast, leaveToLobby: LobbyUi.leaveToLobby });
+
+  // 방해 공격 버튼 4종 + 6차 시식 버튼(5번째 칸)
+  el.atkbtns.innerHTML = ATTACK_ORDER.map((id) => {
+    const a = ATTACKS[id];
+    return `<button class="atkbtn" type="button" data-kind="${id}" title="${esc(a.desc)}" aria-label="${esc(a.name)}"><span class="ae">${a.emoji}</span><span class="an">${esc(a.name.replace(' 테러', '').replace(' 폭탄', ''))}</span></button>`;
+  }).join('') + `<button class="samplebtn" id="btnSample" type="button" title="🥨 호떡 시식 돌리기 — 게이지가 차면 잘 구운 호떡으로 손님을 끌어와요" aria-label="호떡 시식 돌리기"><span class="ae">🥨</span><span class="an">시식</span><span class="sg"><b id="sampleFill"></b></span></button>`;
+  el.atkbtns.classList.add('five');
+  el.atkbtns.querySelectorAll('.atkbtn').forEach((b) => b.addEventListener('click', () => { engine.fireAttack(b.dataset.kind); }));
+  const btnSample = document.getElementById('btnSample');
+  if (btnSample) btnSample.addEventListener('click', () => { SFX.ensureAudio(); engine.giveSample(); });
+
+  // 손님 슬롯 3개 — 카드(div) (이벤트 위임) · v27: 카드 안 개별 인사 버튼 제거 → 내 쪽 일괄 👋 인사 버튼(#btnGreet)
+  el.custs.innerHTML = '';
+  for (let i = 0; i < CUST_SLOTS; i++) {
+    const b = document.createElement('div');
+    b.className = 'cust empty'; b.dataset.slot = String(i); b.id = 'cust' + i; b.setAttribute('role', 'button'); b.tabIndex = 0;
+    el.custs.appendChild(b);
+  }
+  el.custs.addEventListener('click', (e) => {
+    const card = e.target.closest ? e.target.closest('.cust') : null;
+    if (!card) return;
+    const slot = Number(card.dataset.slot);
+    SFX.ensureAudio();
+    engine.tapCustomer(slot);
+  });
+  // 보온 쟁반 10칸 (기본 8칸 + 업그레이드 2칸은 잠금)
+  el.trayslots.innerHTML = '';
+  for (let i = 0; i < TRAY_CAP_UPG; i++) {
+    const d = document.createElement('div'); d.className = 'trayslot' + (i >= TRAY_CAP ? ' locked' : ''); d.dataset.slot = String(i); d.id = 'trayslot' + i;
+    el.trayslots.appendChild(d);
+  }
+  // v24: 보온 쟁반 칸 ↔ 손님 원터치 매칭 — 해당 칸을 탭하면 기다리는 손님에게 즉시 서빙
+  el.trayslots.addEventListener('click', (e) => {
+    const slot = e.target && e.target.closest ? e.target.closest('.trayslot') : null;
+    if (!slot) return;
+    SFX.ensureAudio();
+    engine.tapTraySlot(Number(slot.dataset.slot));
+  });
+  // v24: 원터치 기름 보충 버튼 (35% 미만일 때만 표시) · 원터치 특제 토핑 버튼 2종
+  if (el.oilQuick) el.oilQuick.addEventListener('click', (e) => {
+    e.stopPropagation(); SFX.ensureAudio();
+    engine.pourOil();
+  });
+  // v25: '✨ 속 듬뿍' — 도마 2단계(속 넣음)에서 한 스푼 더 (단가 +400원 · 과압 구간 78%)
+  if (el.extraFill) el.extraFill.addEventListener('click', (e) => {
+    e.stopPropagation(); SFX.ensureAudio();
+    engine.extraFill();
+  });
+  if (el.topRow) {
+    el.topRow.querySelectorAll('.topbtn').forEach((b) => {
+      b.addEventListener('click', (e) => {
+        e.stopPropagation(); SFX.ensureAudio();
+        engine.toggleTopping(b.dataset.top);
+      });
+    });
+  }
+  // v27: 내 쪽 일괄 '👋 인사' 버튼 — 한 번 누르면 앞에 있는 미인사 손님 전부에게 인사
+  if (el.btnGreet) el.btnGreet.addEventListener('click', (e) => {
+    e.stopPropagation(); SFX.ensureAudio();
+    engine.greetAllCustomers();
+  });
+
+  // v26: 상단 보조 압력 미니 게이지(#pressHud) 제거 — 압력 표시는 가로형 압력 바 하나로 통일(중복·충돌 제거)
+
+  // ---------- 캔버스 (v7: 통합 1인칭 3D WebGL 스테이지 + 2D 오버레이 + 2D FX) ----------
+  R.initRender(el.stove, el.ovcv);
+  FX.init(el.fxcvs);
+  OverFX.init(el.fxcv);
+  const canvasPos = (e) => {
+    const rc = el.stove.getBoundingClientRect();
+    return { x: (e.clientX - rc.left) * (R.G.W / (rc.width || R.G.W)), y: (e.clientY - rc.top) * (R.G.H / (rc.height || R.G.H)) };
+  };
+  // (4차) 자유 철판 포인터 제스처 — 짧은 탭(뒤집기/건지기) / 홀드(누르개) / 드래그(반죽 밀기) / v17: 빈 철판은 더블탭만 빚기(1회 탭 오터치 차단) · 도마 생반죽 드래그 / 재료통 드래그
+  el.stove.addEventListener('pointerdown', (e) => {
+    SFX.ensureAudio();
+    if (S.phase !== 'play') return;
+    const p = canvasPos(e);
+    // (v11: 길고양이·비둘기 방해 동물 제거 — 탭 쫓기 제스처 없음)
+    // 6차: 철판에 불이 났을 때 불 위를 누르고 있으면 빨간 미니 소화기로 진화 (S.ext 좌표 = 클라이언트 px)
+    if (S.fire && S.fire.active) {
+      const fp = engine.firePx();
+      if (fp && Math.hypot(e.clientX - fp.x, e.clientY - fp.y) <= Math.max(EXT_RANGE_PX, R.G.itemR * 2.2)) {
+        ptr = { kind: 'ext', pid: e.pointerId };
+        engine.extinguisherDown(); engine.extinguisherMove(e.clientX, e.clientY);
+        try { el.stove.setPointerCapture(e.pointerId); } catch (err) {}
+        return;
+      }
+    }
+    const id = R.hitItem(p.x, p.y);
+    if (id >= 0) {
+      const it = engine.itemById(id);
+      if (it && it.frozenUntil > S.now) { engine.tapItem(id); return; }      // 얼음은 탭 즉시 깨기
+      if (it && it.smokeUntil > S.now) { engine.tapItem(id); return; }        // 연기는 탭 즉시 닦기
+      if (it && it.stage === 'press' && !it.pressing) {
+        if (engine.pressDown(id)) { ptr = { kind: 'press', id, x0: p.x, y0: p.y, pid: e.pointerId, moved: false }; try { el.stove.setPointerCapture(e.pointerId); } catch (err) {} }
+        return;
+      }
+      ptr = { kind: 'item', id, x0: p.x, y0: p.y, pid: e.pointerId, moved: false };
+      try { el.stove.setPointerCapture(e.pointerId); } catch (err) {}
+      return;
+    }
+    if (R.hitPlate(p.x, p.y)) {
+      ptr = { kind: 'plate', x0: p.x, y0: p.y, pid: e.pointerId, moved: false };
+      try { el.stove.setPointerCapture(e.pointerId); } catch (err) {}
+      return;
+    }
+    const bk = R.hitBench(p.x, p.y);
+    if (bk) {
+      if (bk === 'board') {
+        // v17: 도마 생반죽을 드래그해 빈 철판에 놓기 — 생반죽이 있으면 드래그 시작(짧은 탭은 기존처럼 생반죽 안내/보충)
+        if (S.bench.dough) {
+          dragSt = { id: 'board', x0: p.x, y0: p.y, moved: false, pid: e.pointerId };
+          try { el.stove.setPointerCapture(e.pointerId); } catch (err) {}
+        } else engine.tapTub('dough');
+        return;
+      }
+      // v10: 3D 보온 쟁반 소품 탭 → 맞는 주문에 서빙 / 없으면 하단 🧺 쟁반 칸 반짝 안내
+      if (bk === 'tray') { engine.tapTray(); return; }
+      dragSt = { id: bk, x0: p.x, y0: p.y, moved: false, pid: e.pointerId };
+      try { el.stove.setPointerCapture(e.pointerId); } catch (err) {}
+      return;
+    }
+    // v7: 창밖 3D 손님을 직접 탭 → 주문 서빙/인사 (HUD 카드와 동일)
+    const cslot = R.hitCustomer ? R.hitCustomer(e.clientX, e.clientY) : -1;
+    if (cslot >= 0) {
+      ptr = { kind: 'cust', slot: cslot, x0: p.x, y0: p.y, pid: e.pointerId, moved: false };
+      try { el.stove.setPointerCapture(e.pointerId); } catch (err) {}
+      return;
+    }
+  });
+  el.stove.addEventListener('pointermove', (e) => {
+    const p = canvasPos(e);
+    if (!ptr && !dragSt) {
+      // v11: 손님 앞 보온 쟁반·3D 소품 호버 안내 (커서 포인터 + 쟁반 하이라이트/탭 가이드)
+      const bk = S.phase === 'play' ? R.hitBench(p.x, p.y) : null;
+      const hv = R.G.hover || (R.G.hover = { bench: null, tray: false });
+      if (hv.bench !== (bk || null)) { hv.bench = bk || null; hv.tray = bk === 'tray'; }
+      el.stove.style.cursor = (bk === 'tray' || bk === 'oil' || bk === 'board' || bk === 'trash') ? 'pointer' : '';
+      return;
+    }
+    if (ptr) {
+      if (ptr.kind === 'ext') { engine.extinguisherMove(e.clientX, e.clientY); return; }
+      if (ptr.kind === 'cust') { if (Math.hypot(p.x - ptr.x0, p.y - ptr.y0) > DRAG_THRESH_PX) ptr.moved = true; return; }
+      const dist = Math.hypot(p.x - ptr.x0, p.y - ptr.y0);
+      // v7: 호떡을 위로 살짝 스와이프해도 뒤집기 (탭과 같은 동작)
+      if (!ptr.moved && ptr.kind === 'item' && (p.y - ptr.y0) < -16 && Math.abs(p.y - ptr.y0) > Math.abs(p.x - ptr.x0) * 1.4) {
+        const iid = ptr.id; ptr = null; engine.tapItem(iid); return;
+      }
+      if (!ptr.moved && dist > DRAG_THRESH_PX) {
+        ptr.moved = true;
+        if (ptr.kind === 'item' || ptr.kind === 'press') {
+          const it = engine.itemById(ptr.id);
+          if (it && it.stage !== 'reserved') {   // 6차: 탄 호떡도 쓰레기통으로 끌어다 버릴 수 있다
+            if (ptr.kind === 'press') engine.cancelPress(ptr.id);   // 누르개를 꾹 누르다 끌면 밀기로 전환
+            const n0 = R.pxToNorm(ptr.x0, ptr.y0);
+            ptr.grabDx = it.x - n0.x; ptr.grabDy = it.y - n0.y;
+            ptr.kind = 'drag';
+            engine.dragStart(ptr.id);
+          }
+        }
+      }
+      if (ptr.kind === 'drag') {
+        const n = R.pxToNorm(p.x, p.y);
+        engine.dragMove(ptr.id, n.x + ptr.grabDx, n.y + ptr.grabDy);
+      }
+      return;
+    }
+    if (!dragSt) return;
+    if (!dragSt.moved && Math.hypot(p.x - dragSt.x0, p.y - dragSt.y0) > 12) dragSt.moved = true;
+    if (dragSt.moved) {
+      const n = R.pxToNorm(p.x, p.y);
+      const fromBoard = dragSt.id === 'board';
+      const bsh = S.bench && S.bench.shape;
+      const boardIng = (fromBoard && bsh && bsh.step > 0 && bsh.ing) ? bsh.ing : (S.fill || 'honey');
+      R.G.drag = { ing: fromBoard ? boardIng : dragSt.id, fromBoard, src: dragSt.id, x: p.x, y: p.y, target: R.hitBench(p.x, p.y), targetPlate: R.hitPlate(p.x, p.y), nx: n.x, ny: n.y,
+        shapedStep: fromBoard && bsh ? (bsh.step || 0) : 0, extra: !!(fromBoard && bsh && bsh.step > 0 && bsh.extra) };
+    }
+  });
+  const finishPointer = (e, cancel) => {
+    const p = canvasPos(e);
+    if (ptr) {
+      const g2 = ptr; ptr = null;
+      if (cancel) {
+        if (g2.kind === 'press') engine.cancelPress(g2.id);
+        else if (g2.kind === 'drag') engine.dragEnd(g2.id);
+        else if (g2.kind === 'ext') engine.extinguisherUp();
+        return;
+      }
+      if (g2.kind === 'press') { engine.pressUp(g2.id); return; }
+      if (g2.kind === 'ext') { engine.extinguisherUp(); return; }
+      if (g2.kind === 'cust') { if (!g2.moved) engine.tapCustomer(g2.slot); return; }
+      if (g2.kind === 'item') { engine.tapItem(g2.id); return; }
+      if (g2.kind === 'drag') {
+        const n = R.pxToNorm(p.x, p.y);
+        engine.dragMove(g2.id, n.x + g2.grabDx, n.y + g2.grabDy);
+        engine.dragEnd(g2.id, { trash: R.hitTrash(p.x, p.y) });
+        return;
+      }
+      if (g2.kind === 'plate') {
+        const n = R.pxToNorm(p.x, p.y);
+        const nowT = performance.now();
+        const dt = nowT - lastPlateTap.t;
+        const dist = Math.hypot(p.x - lastPlateTap.x, p.y - lastPlateTap.y);
+        S.plateTapLog = S.plateTapLog || [];
+        if (dt <= PLATE_DBL_MS && dist <= PLATE_DBL_PX) {
+          // v17/v18: 더블탭(400ms 이내) → 그 자리에 선택한 재료로 반죽 올리기
+          lastPlateTap = { t: 0, x: 0, y: 0 };
+          const okp = engine.requestCraft(S.fill, { x: n.x, y: n.y });
+          S.plateTapLog.push({ type: okp ? 'double' : 'double-fail', x: +n.x.toFixed(3), y: +n.y.toFixed(3), t: Math.round(nowT) });
+          if (S.plateTapLog.length > 60) S.plateTapLog.shift();
+          if (okp) SFX.sfxUi();
+        } else {
+          // v17: 빈 철판 1회 탭으로는 반죽을 절대 올리지 않는다(오터치 차단) — 두 번 톡톡 또는 도마 생반죽 드래그 안내
+          lastPlateTap = { t: nowT, x: p.x, y: p.y };
+          // v18: 같은 빈 철판 오터치 안내 토스트는 쿨다운(4.5초에 1회) — 기름 부족·화재 같은 중요한 알림을 덮지 않는다
+          const showToast = (nowT - lastPlateToastAt) >= PLATE_TOAST_CD_MS;
+          S.plateTapLog.push({ type: 'single', x: +n.x.toFixed(3), y: +n.y.toFixed(3), t: Math.round(nowT), toast: showToast });
+          if (S.plateTapLog.length > 60) S.plateTapLog.shift();
+          if (showToast) { lastPlateToastAt = nowT; plateToastCount++; toast('빈 철판은 두 번 톡톡! 또는 도마 생반죽을 철판으로 끌어다 놓으세요', 'info'); }
+        }
+        return;
+      }
+    }
+    if (!dragSt) return;
+    const d = dragSt; dragSt = null; R.G.drag = null;
+    if (cancel) return;
+    if (!d.moved) {
+      if (d.id === 'board') {
+        // v25: 도마를 톡 → 반죽 펴기 → 속 넣기 → 오므리기 3단계 (빠른 톡톡은 2단계에서 ✨ 속 듬뿍)
+        const nowT = performance.now();
+        const dtb = nowT - lastBoardTap.t, distb = Math.hypot(p.x - lastBoardTap.x, p.y - lastBoardTap.y);
+        const dblb = dtb <= PLATE_DBL_MS && distb <= PLATE_DBL_PX;
+        if (dblb) lastBoardTap = { t: 0, x: 0, y: 0 }; else lastBoardTap = { t: nowT, x: p.x, y: p.y };
+        engine.tapBoard({ dbl: dblb });
+      } else engine.tapTub(d.id);
+      return;
+    }
+    const bk = R.hitBench(p.x, p.y);
+    const onPlate = R.hitPlate(p.x, p.y);
+    if (d.id === 'oil') {
+      if (onPlate) engine.pourOil();   // 기름병을 철판 위로 드래그해도 기름을 붓는다
+      return;
+    }
+    if (d.id === 'board') {
+      // v25: 도마 반죽을 빈 철판에 끌어다 놓기 — 3단계로 빚은 반죽이면 그 모양(✨ 속 듬뿍 포함) 그대로, 아직이면 기존 빠른 경로
+      if (onPlate) { const n = R.pxToNorm(p.x, p.y); engine.placeShapedBoard(n.x, n.y); }
+      else if (bk === 'board') engine.tapTub('dough');
+      return;
+    }
+    if (d.id === 'dough') {
+      if (bk === 'board' || onPlate) engine.tapTub('dough');
+      return;
+    }
+    if (onPlate) {
+      const n = R.pxToNorm(p.x, p.y);
+      engine.selectIng(d.id); engine.requestCraft(d.id, { x: n.x, y: n.y });
+    } else if (bk === 'board') { engine.tapTub(d.id); }
+  };
+  el.stove.addEventListener('pointerup', (e) => finishPointer(e, false));
+  el.stove.addEventListener('pointercancel', (e) => finishPointer(e, true));
+  window.addEventListener('pointerup', (e) => { if (ptr && ptr.kind === 'press') { const id = ptr.id; ptr = null; engine.pressUp(id); } });
+  if (window.ResizeObserver) {
+    const ro = new ResizeObserver(() => { R.resize('resize-observer'); });
+    ro.observe(el.stage);
+  }
+  window.addEventListener('resize', () => { R.resize('window-resize'); FX.resize(); OverFX.resize(); });
+  // v14: 가로↔세로 회전(orientationchange) — 일부 모바일 브라우저는 회전 직후 한 박자 늦게 크기가 확정된다
+  // v16: iOS Safari 가로 회전 직후 주소창·하단바 애니메이션으로 가용 높이(innerHeight/visualViewport)가 150~350ms 뒤에야 확정되는 문제 대비 —
+  //      150ms·350ms 지연 resize 를 함께 예약하고, visualViewport resize 도 같은 방식으로 따라간다
+  const settleResize = (src) => {
+    R.resize(src); FX.resize(); OverFX.resize();
+    setTimeout(() => { R.resize(src + '+150'); }, 150);
+    setTimeout(() => { R.resize(src + '+350'); FX.resize(); OverFX.resize(); }, 350);
+  };
+  window.addEventListener('orientationchange', () => {
+    settleResize('orientationchange');
+    setTimeout(() => { R.resize('orientationchange+160'); FX.resize(); OverFX.resize(); }, 160);
+    setTimeout(() => { R.resize('orientationchange+420'); }, 420);
+  });
+  if (window.screen && window.screen.orientation && window.screen.orientation.addEventListener) {
+    window.screen.orientation.addEventListener('change', () => { R.resize('so-change'); setTimeout(() => R.resize('so-change+180'), 180); });
+  }
+  if (window.visualViewport && window.visualViewport.addEventListener) {
+    window.visualViewport.addEventListener('resize', () => { settleResize('vv-resize'); });
+  }
+
+  // ---------- 상단/로비 버튼 ----------
+  el.verChip.textContent = 'v27 · ' + BUILD;
+  el.nick.value = S.name;
+  el.nick.addEventListener('input', () => {
+    S.name = cleanName(el.nick.value);
+    saveName();
+    if (RoomNet.ROOM.isHost && RoomNet.ROOM.players.length) {
+      const hp = RoomNet.ROOM.players.find((p) => p.id === 'host');
+      if (hp) hp.n = S.name || '사장님';
+      if (S.screen === 'room' || S.screen === 'game') LobbyUi.renderRoom();
+      Lobby.publishLobby(true);
+    }
+  });
+  el.btnSfx.setAttribute('aria-pressed', S.cfg.snd ? 'true' : 'false');
+  el.btnSfx.addEventListener('click', () => {
+    S.cfg.snd = !S.cfg.snd; saveCfg();
+    el.btnSfx.setAttribute('aria-pressed', S.cfg.snd ? 'true' : 'false');
+    if (S.cfg.snd) { SFX.ensureAudio(); SFX.sfxUi(); }
+  });
+  el.btnBgm.setAttribute('aria-pressed', S.cfg.bgm ? 'true' : 'false');
+  el.btnBgm.addEventListener('click', () => {
+    S.cfg.bgm = !S.cfg.bgm; saveCfg();
+    el.btnBgm.setAttribute('aria-pressed', S.cfg.bgm ? 'true' : 'false');
+    if (S.cfg.bgm) startBgm(); else stopBgm();
+  });
+  el.btnHelp.addEventListener('click', () => { SFX.sfxUi(); try { renderHelpMissions(); } catch (e) {} el.pHelp.hidden = false; });
+  el.btnHelpClose.addEventListener('click', () => { SFX.sfxUi(); el.pHelp.hidden = true; });
+
+  el.btnSolo.addEventListener('click', () => { SFX.ensureAudio(); SFX.sfxUi(); startSolo(); });
+  el.btnAiEasy.addEventListener('click', () => { SFX.ensureAudio(); SFX.sfxUi(); startAi('easy'); });
+  el.btnAiHard.addEventListener('click', () => { SFX.ensureAudio(); SFX.sfxUi(); startAi('hard'); });
+  if (el.btnSim) el.btnSim.addEventListener('click', () => { SFX.ensureAudio(); SFX.sfxUi(); startSim(); });
+
+  // ---------- 6차: 빨간 미니 소화기 (v10: 탭=즉시 소화기 모드/안내 · 불 있으면 자동 조준 홀드로 0.75초 진화) ----------
+  if (el.extBtn) {
+    el.extBtn.addEventListener('pointerdown', (e) => {
+      e.preventDefault(); SFX.ensureAudio();
+      if (S.fire && S.fire.active) {
+        engine.extinguisherAutoDown();               // 불 쪽으로 자동 조준하며 분사
+        el.extBtn.classList.add('aim');
+        try { el.extBtn.setPointerCapture(e.pointerId); } catch (err) {}
+      } else {
+        engine.extinguisherDown(); engine.extinguisherUp();
+        toast('🧯 소화기는 불이 났을 때! 불 위를 꾹 누르거나 🧯 버튼을 꾹 누르고 있으면 0.75초 만에 꺼져요', 'info');
+      }
+    });
+    el.extBtn.addEventListener('pointermove', (e) => { if (S.ext && S.ext.down && !S.ext.auto) engine.extinguisherMove(e.clientX, e.clientY); });
+    const extEnd = () => { engine.extinguisherUp(); el.extBtn.classList.remove('aim'); };
+    el.extBtn.addEventListener('pointerup', extEnd);
+    el.extBtn.addEventListener('pointercancel', extEnd);
+    el.extBtn.addEventListener('lostpointercapture', extEnd);
+  }
+  // ---------- v7: 하단 재료통 HUD (탭 → 자동 자리 빚기 · 철판으로 드래그 드롭 → 그 자리에 빚기) ----------
+  //  v10: 고구마 호떡 해금 시 5번째 버튼을 같은 핸들러로 붙인다
+  let tubDrag = null;
+  const bindTubBtn = (b) => {
+    if (!b || b._bound) return; b._bound = true;
+    b.addEventListener('pointerdown', (e) => {
+      SFX.ensureAudio();
+      if (S.phase !== 'play') return;
+      const id = b.dataset.tub;
+      tubDrag = { id, x0: e.clientX, y0: e.clientY, moved: false, pid: e.pointerId, btn: b };
+      // v24: 재료(맛) 버튼을 누르자마자 해당 맛으로 선택 — 꾹 누르거나 바로 끌어도 그 맛으로 빚는다
+      if (id !== 'dough' && ING[id]) {
+        engine.selectIng(id);
+        S.tubDragLog = S.tubDragLog || [];
+        S.tubDragLog.push({ id, phase: 'down', n: 0, t: Math.round(performance.now()) });
+        if (S.tubDragLog.length > 60) S.tubDragLog.shift();
+      }
+      try { b.setPointerCapture(e.pointerId); } catch (err) {}
+    });
+    b.addEventListener('pointermove', (e) => {
+      if (!tubDrag || tubDrag.pid !== e.pointerId) return;
+      if (!tubDrag.moved && Math.hypot(e.clientX - tubDrag.x0, e.clientY - tubDrag.y0) > 12) {
+        tubDrag.moved = true;
+        S.tubDragLog = S.tubDragLog || [];
+        S.tubDragLog.push({ id: tubDrag.id, phase: 'drag', n: S.tubDragLog.length, t: Math.round(performance.now()) });
+        if (S.tubDragLog.length > 60) S.tubDragLog.shift();
+      }
+      if (tubDrag.moved && R.G && R.G.W) {
+        const p = R.clientToCanvas(e.clientX, e.clientY);
+        const n = R.pxToNorm(p.x, p.y);
+        const fromBoard = tubDrag.id === 'dough';
+        R.G.drag = { ing: fromBoard ? (S.fill || 'honey') : tubDrag.id, fromBoard, fromTub: !fromBoard, src: tubDrag.id, x: p.x, y: p.y, target: R.hitBench(p.x, p.y), targetPlate: R.hitPlate(p.x, p.y), nx: n.x, ny: n.y };
+      }
+    });
+    const tubEnd = (e) => {
+      if (!tubDrag || tubDrag.pid !== e.pointerId) return;
+      const d = tubDrag; tubDrag = null; R.G.drag = null;
+      if (e.type === 'pointercancel') return;
+      if (!d.moved) { engine.tapTub(d.id); return; }
+      const p = R.clientToCanvas(e.clientX, e.clientY);
+      const onPlate = R.hitPlate(p.x, p.y);
+      S.tubDragLog = S.tubDragLog || [];
+      const n = R.pxToNorm(p.x, p.y);
+      S.tubDragLog.push({ id: d.id, phase: onPlate ? 'drop' : 'outside', nx: +n.x.toFixed(3), ny: +n.y.toFixed(3), t: Math.round(performance.now()) });
+      if (S.tubDragLog.length > 60) S.tubDragLog.shift();
+      if (onPlate) {
+        if (d.id === 'oil') engine.pourOil();
+        else if (d.id === 'dough') engine.requestCraft(S.fill || 'honey', { x: n.x, y: n.y });   // v17: 반죽 버튼도 철판으로 끌어다 놓으면 빚기
+        else { engine.selectIng(d.id); engine.requestCraft(d.id, { x: n.x, y: n.y }); }
+      }
+    };
+    b.addEventListener('pointerup', tubEnd);
+    b.addEventListener('pointercancel', tubEnd);
+  };
+  document.querySelectorAll('.tubbtn').forEach(bindTubBtn);
+  el.bindTubBtn = bindTubBtn;
+  // 찬바람 돌풍 천막 배너 닫기
+  if (el.gust) el.gust.addEventListener('click', () => { SFX.ensureAudio(); engine.closeGust(); });
+  // (v11: 길고양이·비둘기 방해 동물 제거 — #pest 버튼 없음)
+  // 업그레이드 상점 구매 버튼 (위임)
+  if (el.simShopList) el.simShopList.addEventListener('click', (e) => {
+    const b = e.target.closest ? e.target.closest('.ubuy') : null;
+    if (!b || b.disabled) return;
+    SFX.ensureAudio();
+    if (engine.buyUpgrade(b.dataset.upg)) { OverUi.renderSimShop(); if (S.result) S.result.settle = S.result.settle || {}; }
+  });
+
+  // 방 만들기
+  el.btnCreate.addEventListener('click', () => {
+    SFX.sfxUi(); LobbyUi.readName();
+    el.rTitle.value = S.name ? S.name + '의 호떡집' : '영통 호떡대첩';
+    el.errCreate.textContent = '';
+    el.pCreate.hidden = false;
+  });
+  el.btnCreateCancel.addEventListener('click', () => { el.pCreate.hidden = true; });
+  el.btnMake.addEventListener('click', () => { LobbyUi.makeRoom(); });
+  el.btnQuick.addEventListener('click', () => { LobbyUi.quickJoin(); });
+  el.btnJoin.addEventListener('click', () => { LobbyUi.joinByCode(); });
+  el.joinCode.addEventListener('keydown', (e) => { if (e.key === 'Enter') LobbyUi.joinByCode(); });
+  el.btnLchat.addEventListener('click', () => { const v = el.lchatIn.value; el.lchatIn.value = ''; Lobby.sendLobbyChat(v); });
+  el.lchatIn.addEventListener('keydown', (e) => { if (e.key === 'Enter') { const v = el.lchatIn.value; el.lchatIn.value = ''; Lobby.sendLobbyChat(v); } });
+  document.querySelectorAll('.ltab').forEach((b) => b.addEventListener('click', () => LobbyUi.setLtab(b.dataset.ltab)));
+
+  // 방 화면 버튼
+  el.btnCopy.addEventListener('click', () => {
+    try { navigator.clipboard && navigator.clipboard.writeText(RoomNet.ROOM.code); } catch (e) {}
+    toast('방 코드 ' + RoomNet.ROOM.code + ' 를 복사했어요', 'info');
+  });
+  el.btnRchat.addEventListener('click', () => { const v = el.rchatIn.value; el.rchatIn.value = ''; LobbyUi.sendRoomChat(v); });
+  el.rchatIn.addEventListener('keydown', (e) => { if (e.key === 'Enter') { const v = el.rchatIn.value; el.rchatIn.value = ''; LobbyUi.sendRoomChat(v); } });
+  el.btnReady.addEventListener('click', () => {
+    const me = RoomNet.ROOM.players.find((p) => p.id === RoomNet.ROOM.myId);
+    const cur = !!(me && me.ready);
+    if (RoomNet.ROOM.isHost) return;
+    RoomNet.guestSetReady(!cur);
+    el.btnReady.disabled = true; setTimeout(() => { el.btnReady.disabled = false; }, 350);
+  });
+  el.btnStart.addEventListener('click', () => {
+    if (!RoomNet.ROOM.isHost) return;
+    SFX.sfxUi();
+    RoomNet.hostStart();
+  });
+  el.btnLeaveRoom.addEventListener('click', () => { SFX.sfxUi(); LobbyUi.leaveToLobby(true); });
+  el.btnQuit.addEventListener('click', () => {
+    SFX.sfxUi();
+    if (S.tut && S.tut.active) { Tut.skipTutorial(); return; }
+    if (S.mode === 'multi') { toast('방에서 나왔어요', 'info'); LobbyUi.leaveToLobby(); return; }
+    engine.quitGame();
+  });
+
+  // 오버레이 버튼
+  el.btnAgain.addEventListener('click', () => { SFX.sfxUi(); OverUi.againFromOver(); });
+  el.btnMenu.addEventListener('click', () => { SFX.sfxUi(); OverUi.toMenuFromOver(); });
+  el.btnEndless.addEventListener('click', () => { SFX.sfxUi(); engine.continueEndless(); });
+
+  // ---------- 키보드 ----------
+  window.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape') {
+      if (S.tut && S.tut.active && !S.tut.completed) { Tut.skipTutorial(); return; }
+      if (el.pInstall && !el.pInstall.hidden) { PwaUi.closeGuide(); return; }
+      if (!el.pHelp.hidden) el.pHelp.hidden = true;
+      if (!el.pCreate.hidden) el.pCreate.hidden = true;
+      return;
+    }
+    if (S.screen === 'lobby' && e.key === 'Enter' && document.activeElement === el.joinCode) return;
+    if (document.activeElement && (document.activeElement.tagName === 'INPUT' || document.activeElement.tagName === 'SELECT')) return;
+    if (!el.pHelp.hidden) { if (e.key === 'Enter' || e.key === ' ') el.pHelp.hidden = true; return; }
+    if (S.screen !== 'game' || S.phase !== 'play') return;
+    const k = e.key.toLowerCase();
+    SFX.ensureAudio();
+    if (k === '1') { engine.selectIng('honey'); }
+    else if (k === '2') { engine.selectIng('seed'); }
+    else if (k === '3') { engine.selectIng('cheese'); }
+    else if (k === ' ' || k === 'spacebar') { e.preventDefault(); if (!e.repeat) engine.tapTub(S.fill); }   // 선택 재료로 가운데 빈 자리에 빚기
+    else if ('zxc'.includes(k)) { if (!e.repeat) engine.tapCustomer('zxc'.indexOf(k)); e.preventDefault(); }
+    else if (k === 'g') { if (!e.repeat) engine.greetAllCustomers(); e.preventDefault(); }   // v27: G = 손님 모두에게 인사
+    else if (k === 'o') { if (!e.repeat) engine.pourOil(); e.preventDefault(); }
+    else if ('4567'.includes(k)) { if (!e.repeat) engine.fireAttack(ATTACK_ORDER['4567'.indexOf(k)]); }
+  });
+
+  // ---------- RoomNet 이벤트 ----------
+  RoomNet.onRoom('state', () => {
+    LobbyUi.syncSroom();
+    if (S.screen === 'room') LobbyUi.renderRoom();
+    if (S.screen === 'game') LobbyUi.syncOthers();
+    if (RoomNet.ROOM.isHost) Lobby.publishLobby();
+  });
+  RoomNet.onRoom('players', () => { LobbyUi.syncSroom(); if (S.screen === 'room') LobbyUi.renderRoom(); if (RoomNet.ROOM.isHost) Lobby.publishLobby(); });
+  RoomNet.onRoom('chat', (m) => { LobbyUi.pushRoomChat(m); });
+  RoomNet.onRoom('attack', (m) => {
+    if (S.screen === 'game' && S.phase === 'play') engine.receiveAttack(m.kind, m.n || '친구');
+  });
+  RoomNet.onRoom('start', () => { if (S.screen === 'room') beginMultiGame(); });
+  RoomNet.onRoom('win', (m) => {
+    if (m.id === RoomNet.ROOM.myId) return;
+    if (S.screen === 'game') engine.opponentWon(m.n || '친구', m.m || 0);
+    else if (S.screen === 'room') toast((m.n || '친구') + '님이 먼저 목표 순수익을 달성했어요!', 'info');
+  });
+  RoomNet.onRoom('sample', (m) => {
+    if (S.screen === 'game' && S.phase === 'play') engine.receiveSample(m.ing, m.n || '친구');
+  });
+  RoomNet.onRoom('closed', () => {
+    if (S.screen === 'room' || S.screen === 'game' || S.screen === 'over') {
+      S.screen = 'lobby';
+      RoomNet.ROOM.code = '';
+      showScreen('lobby');
+      toast('방이 닫혔어요 (방장이 나갔어요)', 'warn');
+      Lobby.publishLobby(true);
+    }
+  });
+
+  // engine → ui 콜백
+  ui.toast = toast;
+  ui.showCount = OverUi.showCount;
+  ui.showOver = OverUi.showOver;
+  ui.hideOver = OverUi.hideOver;
+  ui.onPlayStart = onPlayStart;
+  ui.onFever = onFever;
+  ui.itemXY = (id) => R.itemCenter(id);
+  ui.plateGeom = () => R.plateGeom();
+  ui.benchXY = (key) => R.benchCenter(key);            // v7: 3D 투영(도마·기름병·쓰레기통) + HUD 재료통 버튼
+  ui.plateXY = () => R.plateCenter();
+  ui.oilXY = () => { const p = R.plateCenter(); return p ? { x: p.x, y: p.y } : null; };
+  ui.normPx = (nx, ny) => R.normCenter(nx, ny);        // v7: 클라이언트 px — firePx 가 FX·소화기 거리 판정에 공통 사용
+  ui.itemRPx = () => R.G.itemR;
+  ui.canvasToClient = (x, y) => R.canvasToClient(x, y);
+  ui.clientToCanvas = (x, y) => R.clientToCanvas(x, y);
+  ui.resetOverFx = () => { OverFX.clear(); };
+  ui.pulseHole = () => {};
+  ui.flashAtk = flashAtk;
+  ui.fxAttackOut = fxAttackOut;
+  ui.onServe = onServe;
+  ui.onPack = onPack;
+  ui.onTrayAdd = onTrayAdd;
+  ui.onGreet = onGreet;
+  ui.onGreetAll = onGreetAll;
+  ui.onLobbyUpdate = () => LobbyUi.renderLobby();
+  ui.saveBest = saveBest;
+  ui.flashTray = flashTray;
+
+  // net → engine 훅
+  net.publishScore = (m) => {
+    if (S.mode !== 'multi' || !RoomNet.ROOM.code) return;
+    if (RoomNet.ROOM.isHost) RoomNet.hostSetScore(m); else RoomNet.guestSetScore(m);
+  };
+  net.reportWin = (m) => {
+    if (S.mode !== 'multi' || !RoomNet.ROOM.code) return;
+    if (RoomNet.ROOM.isHost) RoomNet.hostDeclareWin('host', S.name || '나', m);
+    else RoomNet.guestSendWin(m);
+  };
+  net.sendAttack = (kind) => {
+    if (!RoomNet.ROOM.code) return;
+    if (RoomNet.ROOM.isHost) RoomNet.hostSendAttack(kind); else RoomNet.guestSendAttack(kind);
+  };
+  net.sendSample = (ing) => {
+    if (!RoomNet.ROOM.code) return;
+    if (RoomNet.ROOM.isHost) RoomNet.hostSendSample(ing); else RoomNet.guestSendSample(ing);
+  };
+
+  // v17: 인터랙티브 튜토리얼 — 로비/도움말 📖 버튼 · 최초 접속 자동 1회 안내
+  Tut.initTutorial({
+    toast,
+    startTutorialGame,
+    startSim,
+    toLobby: () => { el.pOver.hidden = true; if (el.simShop) el.simShop.hidden = true; showScreen('lobby'); },
+  });
+
+  Lobby.startLobby();
+  LobbyUi.renderLobby();
+  showScreen('lobby');
+  // 최초 접속이면 잠시 뒤 자동으로 한 번 튜토리얼 시작(?e2e=1 · S.skipTut 이면 건너뜀)
+  setTimeout(() => { try { Tut.maybeAutoStart(); } catch (e) {} }, 500);
+}
+
+// ================= 화면 전환 =================
+export function showScreen(name) {
+  S.screen = name === 'room' || name === 'game' ? name : 'lobby';
+  document.body.dataset.screen = S.screen;
+  el.pLobby.hidden = S.screen !== 'lobby';
+  el.pRoom.hidden = S.screen !== 'room';
+  el.pGame.hidden = S.screen !== 'game';
+  if (S.screen === 'lobby') { el.pOver.hidden = true; el.pCount.hidden = true; LobbyUi.renderLobby(); }
+  if (S.screen === 'game') requestAnimationFrame(() => R.resize());
+  try { Tut.onScreen(S.screen); } catch (e) {}
+}
+
+// ================= 게임 시작 =================
+function startSolo() {
+  LobbyUi.readName();
+  engine.resetGame('solo');
+  showScreen('game');
+  el.pOver.hidden = true;
+  prepareGameDom();
+  engine.startCountdown();
+}
+// v17: 튜토리얼 전용 게임 시작 — 자유 연습(solo) 판을 카운트다운 없이 바로 play 상태로 (마련한 손님·돌풍·화재는 tutorial.js 가 통제)
+function startTutorialGame() {
+  LobbyUi.readName();
+  engine.resetGame('solo');
+  showScreen('game');
+  el.pOver.hidden = true;
+  el.pOver.classList.remove('settle', 'win', 'lose');
+  if (el.simShop) el.simShop.hidden = true;
+  prepareGameDom();
+  engine.beginPlay();
+  R.resize();
+}
+// 6차: 혼자 장사 시뮬 (1일차~) — 하루 90초 영업 → 일일 정산서 → 업그레이드 상점 → 다음 영업일
+function startSim() {
+  LobbyUi.readName();
+  engine.resetGame('sim');
+  showScreen('game');
+  el.pOver.hidden = true; el.pOver.classList.remove('settle', 'win', 'lose');
+  if (el.simShop) el.simShop.hidden = true;
+  prepareGameDom();
+  engine.startCountdown();
+}
+function startAi(diff) {
+  LobbyUi.readName();
+  engine.resetGame('ai', { diff });
+  showScreen('game');
+  el.pOver.hidden = true;
+  prepareGameDom();
+  engine.startCountdown();
+}
+function beginMultiGame() {
+  LobbyUi.syncSroom();
+  engine.resetGame('multi');
+  showScreen('game');
+  el.pOver.hidden = true;
+  prepareGameDom();
+  engine.startCountdown();
+}
+// v10: 신메뉴(고구마 호떡) 해금 시 하단 재료통에 5번째 버튼 추가 / 미해금이면 제거
+function syncMenuButtons() {
+  if (!el.tubRow) return;
+  const unlocked = !!(S.mode === 'sim' && S.upg && S.upg.sweet);
+  let btn = el.tubRow.querySelector('.tubbtn[data-tub="sweet"]');
+  if (unlocked && !btn) {
+    const ing = ING.sweet;
+    btn = document.createElement('button');
+    btn.className = 'tubbtn menu-new'; btn.type = 'button'; btn.dataset.tub = 'sweet';
+    btn.setAttribute('aria-label', ing.name + ' 호떡 빚기');
+    btn.innerHTML = `<span class="te">${ing.emoji}</span><span class="tt2"><b>${ing.name}</b><small>${fmtWon(ing.price)}원</small></span>`;
+    el.tubRow.appendChild(btn);
+    if (el.bindTubBtn) el.bindTubBtn(btn);
+  } else if (!unlocked && btn) {
+    btn.remove();
+  }
+  el.tubRow.classList.toggle('five', unlocked);
+  el.tubRow.dataset.menu = unlocked ? '4' : '3';
+}
+function prepareGameDom() {
+  lastCustKey = ['', '', '']; lastTrayKey = ''; lastOppKey = '';
+  lastPlateTap = { t: 0, x: 0, y: 0 }; lastPlateToastAt = -99999; plateToastCount = 0;   // v18: 판마다 오터치 쿨다운 초기화
+  el.overTitle.textContent = '';
+  el.comboTag.hidden = true; el.feverBanner.hidden = true; el.fireTag.hidden = true;
+  el.toastBox.innerHTML = ''; el.toastBox.textContent = '';
+  if (el.toastBar) { el.toastBar.dataset.kind = 'info'; el.toastBar.classList.remove('pop'); }
+  el.pCount.hidden = true;
+  syncMenuButtons();
+  if (el.eventBanner) el.eventBanner.hidden = true;
+  R.resize();
+  updateHud(S.now || performance.now(), true);
+}
+
+function onPlayStart() {
+  document.body.dataset.screen = 'game';
+  el.pCount.hidden = true;
+  lastOppKey = '';
+  R.resize();
+}
+
+function onFever() { flashStage('fever'); }
+
+// ================= HUD =================
+export function updateHud(now, force) {
+  if (S.screen !== 'game') return;
+  const duel = S.mode === 'ai' || S.mode === 'multi';
+  const isSim = S.mode === 'sim';
+  const net = S.net || 0;
+  const l = S.ledger || { gross: 0, tips: 0, ingCost: 0, oilCost: 0, waste: 0 };
+  const remain = isSim && S.simDay && S.simDay.endsAt ? Math.max(0, S.simDay.endsAt - now)
+    : (duel && S.timeLimit ? Math.max(0, S.timeLimit - S.elapsed) : 0);
+  // 매출(자유 연습·시뮬) 또는 순수익(골목 대결) / 진행 바 / 타이머
+  if (duel) {
+    el.myMoney.textContent = fmtWon(net) + '원';
+    el.myBar.style.width = Math.min(100, Math.max(0, (net / (S.netTarget || NET_TARGET)) * 100)) + '%';
+    el.targetLabel.textContent = '/ 순수익 ' + fmtWon(S.netTarget || NET_TARGET) + '원';
+    el.targetLabel.classList.remove('goal-met'); delete el.targetLabel.dataset.goal;
+    el.timer.textContent = '⏱ ' + Math.ceil(remain / 1000) + '초';
+  } else if (isSim) {
+    // v24: 일차별 목표 순수익 — HUD 표시 + 진행 바 · 달성 시 황금색
+    const goal = S.simGoal || simDailyGoal(S.sim.day || 1);
+    const met = net >= goal;
+    el.myMoney.textContent = fmtWon(S.money) + '원';
+    el.myBar.style.width = Math.min(100, Math.max(0, (net / Math.max(1, goal)) * 100)) + '%';
+    el.targetLabel.textContent = '🎯 ' + (S.sim.day || 1) + '일차 목표 ' + fmtWon(goal) + '원';
+    el.targetLabel.dataset.goal = String(goal);
+    el.targetLabel.classList.toggle('goal-met', met);
+    el.timer.textContent = '남은 ' + Math.ceil(remain / 1000) + '초';
+  } else {
+    el.myMoney.textContent = fmtWon(S.money) + '원';
+    el.myBar.style.width = Math.min(100, (S.money / S.target) * 100) + '%';
+    el.targetLabel.textContent = '/ ' + fmtWon(S.target) + '원';
+    el.targetLabel.classList.remove('goal-met'); delete el.targetLabel.dataset.goal;
+    el.timer.textContent = (S.elapsed / 1000).toFixed(1) + '초';
+  }
+  const modeName = S.mode === 'solo' ? (S.endless ? '혼자 연습 · 무한' : '자유 연습')
+    : S.mode === 'sim' ? '🚚 장사 시뮬 ' + (S.sim.day || 1) + '일차'
+    : S.mode === 'ai' ? 'AI 골목 대결 ' + AI[S.diff].label : '친구와 골목 대결';
+  el.modeTag.textContent = modeName;
+  el.myName.textContent = S.mode === 'multi' ? (S.name || '나') : '🥞 나';
+  // v10: 대결 중에는 rivalChip(좌하단) · comboTag(좌상단) · pressHud(좌상단 아래) 겹침 없이 배치
+  el.stage.classList.toggle('duel', duel);
+  // v10: 시뮬레이터 일차별 이벤트 배너
+  if (el.eventBanner) {
+    const ev = isSim ? S.simEvent : null;
+    if (ev) {
+      const txt = ev.emoji + ' ' + (S.sim.day || 1) + '일차 이벤트 · ' + ev.name + ' — ' + ev.desc;
+      el.eventBanner.hidden = false;
+      if (el.eventBanner.dataset.ev !== ev.id) { el.eventBanner.dataset.ev = ev.id; el.eventBanner.textContent = txt; }
+    } else if (!el.eventBanner.hidden) { el.eventBanner.hidden = true; el.eventBanner.dataset.ev = ''; }
+  }
+
+  // 6차: 순수익 줄 (총 매출 − 재료·기름 원가 − 폐기 손실 + 단골 팁)
+  if (el.myNet) el.myNet.textContent = fmtWon(net) + '원';
+  if (el.netLine) el.netLine.classList.toggle('neg', net < 0);
+  if (el.netSub) el.netSub.textContent = '매출 ' + fmtWon(S.money) + ' · 원가 ' + fmtWon(l.ingCost + l.oilCost) + ' · 폐기 ' + fmtWon(l.waste) + ' · 팁 ' + fmtWon(l.tips) + (l.wage ? ' · 알바 ' + fmtWon(l.wage) : '');
+
+  // 상대 줄
+  const oppKey = S.mode === 'ai' ? 'ai-' + S.diff : S.mode === 'multi' ? 'mp-' + S.others.map((o) => o.id + ':' + o.n).join(',') : '';
+  if (oppKey !== lastOppKey || force) {
+    lastOppKey = oppKey;
+    if (S.mode === 'ai') {
+      const lb = AI[S.diff].label;
+      el.oppRow.innerHTML = `<div class="opp" id="oppAi"><span class="on">🤖 AI 사장님(${lb})</span><span class="om">0원</span><div class="obar"><i></i></div><span class="botdots">${'<span></span>'.repeat(6)}</span></div>`;
+    } else if (S.mode === 'multi') {
+      el.oppRow.innerHTML = (S.others.length ? S.others : [{ id: 'r', n: '친구', m: 0 }]).map((o) =>
+        `<div class="opp" data-oid="${esc(o.id)}"><span class="on">${esc(o.n)}</span><span class="om">0원</span><div class="obar"><i></i></div></div>`).join('');
+    } else {
+      el.oppRow.innerHTML = '';
+    }
+  }
+  let rivalBest = 0;
+  if (S.mode === 'ai' && S.opp) {
+    const onet = S.opp.net ? S.opp.net() : S.opp.money;
+    rivalBest = onet;
+    const box = el.oppRow.querySelector('#oppAi');
+    if (box) {
+      box.querySelector('.om').textContent = fmtWon(onet) + '원';
+      box.querySelector('.obar i').style.width = Math.min(100, Math.max(0, onet / (S.netTarget || NET_TARGET) * 100)) + '%';
+      const dots = box.querySelectorAll('.botdots span');
+      dots.forEach((d, i) => {
+        const h = S.opp.items ? S.opp.items[i] : null;
+        let cls = '';
+        if (!h) cls = '';
+        else if (h.stage === 'front') cls = h.cook >= 66 ? 'front gold' : 'front';
+        else if (h.stage === 'back') cls = h.cook >= 66 ? 'back gold' : 'back';
+        else if (h.stage === 'press') cls = 'front gold';
+        else if (h.stage === 'held') cls = 'front gold';
+        else if (h.frozenUntil > now) cls = '';
+        d.className = cls;
+        d.style.height = !h ? '3px' : (4 + Math.round(clamp(h.cook, 0, 100) / 100 * 8)) + 'px';
+      });
+    }
+  } else if (S.mode === 'multi') {
+    el.oppRow.querySelectorAll('.opp').forEach((box) => {
+      const o = S.others.find((x) => x.id === box.dataset.oid) || { m: 0, n: '친구' };
+      rivalBest = Math.max(rivalBest, o.m || 0);
+      box.querySelector('.om').textContent = fmtWon(o.m || 0) + '원';
+      box.querySelector('.obar i').style.width = Math.min(100, Math.max(0, (o.m || 0) / (S.netTarget || NET_TARGET) * 100)) + '%';
+    });
+  }
+  // 6차: 맞은편 경쟁 트럭 순수익 칩 (골목 창밖 뷰 위)
+  if (el.rivalChip) el.rivalChip.hidden = !duel;
+  if (el.rivalNet && duel) el.rivalNet.textContent = fmtWon(rivalBest) + '원';
+
+  // 손님
+  for (let i = 0; i < CUST_SLOTS; i++) {
+    const btn = document.getElementById('cust' + i);
+    const c = S.customers[i];
+    if (!c) {
+      if (performance.now() < custReactUntil[i]) continue;   // 서빙 직후 리액션 말풍선이 떠 있는 동안 카드를 비우지 않는다
+      const k = 'empty';
+      if (lastCustKey[i] !== k) {
+        lastCustKey[i] = k;
+        btn.className = 'cust empty'; btn.dataset.type = ''; btn.dataset.ing = ''; btn.dataset.pref = '';
+        btn.innerHTML = `<span class="c-emoji">…</span><span class="c-label">다음 손님</span>`;
+      }
+      continue;
+    }
+    const cu = CUST[c.type], ing = ING[c.ing];
+    const spx = c.extra && SPECIAL[c.extra] ? SPECIAL[c.extra] : null;
+    const k = `${c.id}|${c.type}|${c.ing}|${c.need}|${c.pref || ''}|${c.extra || ''}`;
+    if (lastCustKey[i] !== k) {
+      lastCustKey[i] = k;
+      btn.className = 'cust ' + c.type + (c.pref === 'crispy' ? ' pref-crispy' : '') + (spx ? ' has-extra' : '');
+      btn.dataset.type = c.type; btn.dataset.ing = c.ing; btn.dataset.pref = c.pref || ''; btn.dataset.extra = c.extra || '';
+      const tag = c.type === 'busy' ? '팁 2배' : c.type === 'gourmet' ? '완벽 +50%' : c.type === 'group' ? '단체' : c.type === 'bomb' ? '폭탄!' : c.type === 'vip' ? '👑 VIP · 팁 2배' : '';
+      // 5차(리얼리티): '🔥 바삭하게' 단골 취향 주문 배지 + v24: 특제 토핑 요청 배지 (v27: 카드 안 개별 인사 버튼 제거)
+      const prefBadge = c.pref === 'crispy' ? `<span class="c-pref">🔥 바삭하게</span>` : '';
+      const extraBadge = spx ? `<span class="c-extra">${esc(spx.badge)}</span>` : '';
+      const luredBadge = c.lured ? `<span class="c-pref c-lured" style="background:rgba(90,40,130,0.85);border-color:#c59bff">🥨 시식</span>` : '';
+      btn.innerHTML = (tag ? `<span class="c-tag">${tag}</span>` : '') + extraBadge + prefBadge + luredBadge +
+        `<span class="c-emoji">${cu.emoji}</span><span class="c-label">${cu.label}</span>` +
+        `<span class="c-order">${ing.emoji}<span style="font-size:11px">×</span><span class="need">${c.need}</span></span>` +
+        `<span class="c-trayhint"></span><span class="c-pbar"><i></i></span>`;
+    }
+    const ratio = clamp((c.until - now) / c.patience, 0, 1);
+    const bar = btn.querySelector('.c-pbar i'); if (bar) bar.style.width = (ratio * 100) + '%';
+    btn.classList.toggle('danger', ratio < 0.25);
+    btn.classList.toggle('warn', ratio >= 0.25 && ratio < 0.5);
+    btn.classList.toggle('impatient', ratio <= 0.30);
+    // v27: 서빙 안내 힌트 — armed 토핑 · 특제 요청 손님 카드가 즉시 반응한다
+    const has = S.tray.some((t) => t.ing === c.ing);
+    const armed = S.topping && SPECIAL[S.topping] ? SPECIAL[S.topping] : null;
+    const armedMatch = !!(armed && c.extra === S.topping);
+    const hint = btn.querySelector('.c-trayhint');
+    if (hint) {
+      let ht = '', hcls = 'c-trayhint';
+      if (armedMatch && has) { ht = `👆 ${armed.emoji} ${armed.short} 뿌려 서빙!`; hcls += ' sp-now'; }
+      else if (armedMatch) { ht = `${armed.emoji} ${armed.short} 뿌릴 준비!`; hcls += ' sp-now'; }
+      else if (has) { ht = armed ? `👆 ${armed.emoji} ${armed.short} 뿌려 서빙!` : '👆 탭! 서빙'; if (armed) hcls += ' sp-now'; }
+      else if (spx) { ht = `${spx.emoji} ${spx.short} 토핑 켜고 서빙!`; hcls += ' sp-tip'; }
+      if (hint.dataset.t !== ht) { hint.dataset.t = ht; hint.textContent = ht; }
+      if (hint.className !== hcls) hint.className = hcls;
+      hint.classList.toggle('show', !!ht);
+      hint.hidden = !ht;
+    }
+    btn.classList.toggle('greeted', !!c.greeted);
+    btn.classList.toggle('greet', !!(c.greetAt && now - c.greetAt < 1900));
+    if (c.shakeT && now - c.shakeT < 240) btn.classList.add('shake'); else btn.classList.remove('shake');
+  }
+
+  // 보온 쟁반 (기본 8칸 + 업그레이드 10칸)
+  const armedTop = S.topping && SPECIAL[S.topping] ? SPECIAL[S.topping] : null;
+  const trayKey = (S.trayCap || TRAY_CAP) + '|' + (S.topping || '') + '|' + S.tray.map((c) => c.ing + (c.perfect ? '*' : '') + (c.crispy ? '!' : '') + (c.cold ? 'c' : '') + ':' + c.fid).join(',');
+  if (trayKey !== lastTrayKey || force) {
+    lastTrayKey = trayKey;
+    for (let i = 0; i < TRAY_CAP_UPG; i++) {
+      const slot = document.getElementById('trayslot' + i);
+      if (!slot) continue;
+      if (i >= (S.trayCap || TRAY_CAP)) { slot.className = 'trayslot locked'; slot.innerHTML = ''; slot.dataset.crispy = ''; continue; }
+      const c = S.tray[i];
+      if (!c) { slot.className = 'trayslot'; slot.innerHTML = ''; slot.dataset.crispy = ''; continue; }
+      slot.className = 'trayslot filled' + (c.perfect ? ' perfect golden' : '') + (c.crispy ? ' crispy' : '') + (c.cold ? ' cold' : '') + (now - c.fresh < 260 ? ' fresh' : '') + (armedTop ? ' armed' : '');
+      // 5차(리얼리티): crispy 호떡은 쟁반 아이콘에도 작은 🔥 마크 / v18: 올 퍼펙트 호떡은 👑 황금 마크 + 황금빛 펄스
+      // v27: armed 토핑이면 칸 왼쪽 위에 뿌릴 토핑 마크(✨/🍯) — 쟁반 호떡이 즉시 반응
+      slot.innerHTML = ING[c.ing].emoji + (c.perfect ? '<span class="pstar">✦</span><span class="goldmark">👑</span>' : '') + (c.crispy ? '<span class="crispmark">🔥</span>' : '') + (c.cold ? '<span class="crispmark" style="left:1px;right:auto;filter:none">🥶</span>' : '') + (armedTop ? `<span class="armedmark">${armedTop.emoji}</span>` : '');
+      slot.dataset.ing = c.ing; slot.dataset.crispy = c.crispy ? '1' : '';
+      if (armedTop) slot.dataset.armed = S.topping; else delete slot.dataset.armed;
+    }
+  }
+  // v24: 보온 쟁반 칸 ↔ 손님 원터치 매칭 — 주문이 맞는 칸에 초록/황금 하이라이트
+  // v27: armed 토핑 — 지금 서빙하면 이 호떡에 토핑이 뿌려진다(armed · 토핑 요청 손님과 매칭되면 armed-match)
+  for (let i = 0; i < TRAY_CAP_UPG; i++) {
+    const slot = document.getElementById('trayslot' + i);
+    if (!slot) continue;
+    const c = S.tray[i];
+    let mci = -1, mGold = false, mArmedMatch = false;
+    if (c && (S.phase === 'play' || S.phase === 'count')) {
+      let bestRemain = Infinity;
+      for (let k = 0; k < S.customers.length; k++) {
+        const cu = S.customers[k];
+        if (!cu || cu.ing !== c.ing) continue;
+        const remain = cu.until - now - (cu.pref === 'crispy' ? 4000 : 0);
+        if (remain < bestRemain) { bestRemain = remain; mci = k; }
+      }
+      if (mci >= 0) {
+        const cu = S.customers[mci];
+        mGold = !!c.perfect || cu.type === 'vip' || (cu.pref === 'crispy' && !!c.crispy) || ((cu.until - now) / Math.max(1, cu.patience)) <= 0.35;
+      }
+      if (armedTop) mArmedMatch = S.customers.some((cu) => cu && cu.ing === c.ing && cu.extra === S.topping);
+    }
+    slot.classList.toggle('match', mci >= 0);
+    slot.classList.toggle('match-gold', mci >= 0 && mGold);
+    slot.classList.toggle('armed', !!armedTop && !!c);
+    slot.classList.toggle('armed-match', mArmedMatch);
+    if (mci >= 0) slot.dataset.match = String(mci); else delete slot.dataset.match;
+  }
+  el.trayCount.textContent = S.tray.length + '/' + (S.trayCap || TRAY_CAP);
+  el.trayHead.classList.toggle('full', S.tray.length >= (S.trayCap || TRAY_CAP));
+
+  // 견제 게이지/공격 버튼
+  const ten = clamp(S.tension, 0, TENSION_MAX);
+  el.tensionFill.style.width = ten + '%';
+  const canAtk = duel && ten >= TENSION_MAX && S.phase === 'play';
+  el.tgauge.classList.toggle('full', ten >= TENSION_MAX);
+  el.tensionLabel.textContent = !duel ? '견제 없음(연습)' : (ten >= TENSION_MAX ? '견제 준비 완료!' : '견제 게이지 ' + Math.floor(ten) + '%');
+  el.atkbtns.querySelectorAll('.atkbtn').forEach((b) => { b.disabled = !canAtk; });
+  // 6차: 🥨 시식 버튼
+  const sb = document.getElementById('btnSample');
+  if (sb) {
+    const sf = document.getElementById('sampleFill');
+    const smp = clamp(S.sample || 0, 0, SAMPLE_MAX);
+    if (sf) sf.style.width = (smp / SAMPLE_MAX * 100) + '%';
+    const ready = duel && S.phase === 'play' && smp >= SAMPLE_MAX;
+    sb.classList.toggle('ready', ready);
+    sb.disabled = !ready;
+  }
+
+  // v7: 하단 재료통 HUD 선택 표시
+  if (el.tubRow) {
+    el.tubRow.querySelectorAll('.tubbtn').forEach((b) => {
+      const id = b.dataset.tub;
+      b.classList.toggle('sel', id !== 'dough' && S.fill === id);
+    });
+  }
+  // 6차: 소화기 · 불길 · 찬바람 (v11: 길고양이·비둘기 HUD 제거)
+  if (el.extBtn) el.extBtn.classList.toggle('hot', !!(S.fire && S.fire.active));
+  if (el.gust) {
+    const gOn = !!(S.gust && !S.gust.closed) && S.phase === 'play';
+    el.gust.hidden = !gOn;
+    el.stage.classList.toggle('gusting', gOn);
+  }
+  if (S.fire && S.fire.active) { el.stage.classList.add('burning'); } else if (el.stage.classList.contains('burning')) el.stage.classList.remove('burning');
+
+  // 콤보/피버/강불
+  if (S.combo >= 2) { el.comboTag.hidden = false; el.comboTag.textContent = (S.combo >= 5 ? '🔥 ' : '✨ ') + S.combo + '콤보'; el.comboTag.classList.toggle('hot', S.combo >= 5); }
+  else el.comboTag.hidden = true;
+  if (now < S.feverUntil) {
+    el.feverBanner.hidden = false;
+    el.feverBanner.textContent = `🔥 골든 피버! 타지 않음 · 매출 2배 · ${((S.feverUntil - now) / 1000).toFixed(1)}초`;
+  } else el.feverBanner.hidden = true;
+  if (now < S.effects.fireUntil) {
+    el.fireTag.hidden = false; el.fireTag.textContent = `🔥 강불 테러! ${((S.effects.fireUntil - now) / 1000).toFixed(1)}초`;
+  } else el.fireTag.hidden = true;
+
+  // v26: 상단 보조 압력 미니 게이지(#pressHud) 제거 — 압력 게이지 바(#pressBar) 하나로 통일(중복·충돌 제거)
+  // v24: 원터치 기름 보충 버튼(35% 미만) · 특제 토핑 버튼 줄 — 3D 스테이지 빈 자리(HUD 슬롯)에 배치
+  if (el.oilQuick) {
+    const g = R.G.oilGauge;
+    const showOil = (S.phase === 'play' || S.phase === 'count') && !!(g && g.refill && g.refillBadge);
+    el.oilQuick.hidden = !showOil;
+    el.oilQuick.classList.toggle('show', showOil);
+    if (showOil) {
+      setStagePx(el.oilQuick, g.refillBadge);
+      el.oilQuick.dataset.mode = g.mode || '';
+      el.oilQuick.dataset.pct = String(g.pct == null ? '' : g.pct);
+      el.oilQuick.style.fontSize = (g.refillBadge.w >= 80 ? 13 : 12) + 'px';
+    }
+  }
+  // v27: 특제 토핑 버튼(#topRow)은 스테이지 밖 내 쪽 조리 바(#cookBar)에 고정 — 손님 얼굴을 가리지 않는다
+  if (el.topRow) {
+    const showTop = (S.phase === 'play' || S.phase === 'count');
+    el.topRow.hidden = !showTop;
+    el.topRow.querySelectorAll('.topbtn').forEach((b) => {
+      const on = S.topping === b.dataset.top;
+      b.classList.toggle('on', on);
+      b.setAttribute('aria-pressed', on ? 'true' : 'false');
+    });
+  }
+  // v27: 일괄 '👋 인사' 버튼 — 미인사 손님이 있을 때만 활성(카운트 강조), 없으면 비활성
+  if (el.btnGreet) {
+    const inPlay = S.phase === 'play' || S.phase === 'count';
+    let ungreeted = 0;
+    if (S.phase === 'play' && S.customers) for (let i = 0; i < S.customers.length; i++) { const c = S.customers[i]; if (c && !c.greeted) ungreeted++; }
+    el.btnGreet.hidden = !inPlay;
+    el.btnGreet.disabled = !(S.phase === 'play' && ungreeted > 0);
+    el.btnGreet.classList.toggle('ready', S.phase === 'play' && ungreeted > 0);
+    el.btnGreet.dataset.count = String(ungreeted);
+    el.btnGreet.classList.remove('fired');
+    if (el.greetCount) {
+      if (el.greetCount.textContent !== String(ungreeted)) el.greetCount.textContent = String(ungreeted);
+      el.greetCount.hidden = ungreeted === 0;
+    }
+    const lbl = ungreeted > 0 ? `손님 ${ungreeted}명에게 한 번에 인사하기` : '인사할 손님이 없어요';
+    if (el.btnGreet.getAttribute('aria-label') !== lbl) el.btnGreet.setAttribute('aria-label', lbl);
+  }
+  // v25: 도마 2단계(속 넣음)에서만 보이는 '✨ 속 듬뿍' 버튼 — 도마 옆 빈 자리(G.hudSlots.extraFill)
+  if (el.extraFill) {
+    const sh = S.bench && S.bench.shape;
+    const slot = R.G.hudSlots && R.G.hudSlots.extraFill;
+    const showEx = S.phase === 'play' && !!sh && sh.step === 2 && !sh.extra && !!slot;
+    el.extraFill.hidden = !showEx;
+    el.extraFill.classList.toggle('show', showEx);
+    if (showEx) {
+      setStagePx(el.extraFill, slot);
+      el.extraFill.style.fontSize = (slot.w >= 100 ? 12.5 : 11) + 'px';
+      el.extraFill.dataset.step = String(sh.step);
+      el.extraFill.dataset.ing = sh.ing || '';
+      el.extraFill.dataset.bonus = String(R.G.boardShape ? R.G.boardShape.extraPrice || 400 : 400);
+    }
+  }
+  // v18: 도움말이 열려 있으면 장사 미션·칭호 진행도를 0.5초마다 갱신
+  if (el.pHelp && el.pHelp.hidden === false && now - helpMissionAt > 500) { helpMissionAt = now; try { renderHelpMissions(); } catch (e) {} }
+}
+
+// v24: 캔버스 px 사각형 → #stage 내부 절대좌표(px)로 배치
+function setStagePx(node, r) {
+  if (!node || !r || !el.stage || !R.canvasToClient) return;
+  const st = el.stage.getBoundingClientRect();
+  const c = R.canvasToClient(r.x, r.y);
+  const c2 = R.canvasToClient(r.x + r.w, r.y + r.h);
+  node.style.left = Math.round(c.x - st.left - el.stage.clientLeft) + 'px';
+  node.style.top = Math.round(c.y - st.top - el.stage.clientTop) + 'px';
+  node.style.width = Math.round(c2.x - c.x) + 'px';
+  node.style.height = Math.round(c2.y - c.y) + 'px';
+}
+
+// v18: 장사 미션 · 달성 칭호 목록(도움말 안 + 게임 중 실시간 확인용)
+function renderHelpMissions() {
+  const box = document.getElementById('helpMissions');
+  if (!box) return;
+  const ms = engine.missionState();
+  const titles = ms.titles.map((id) => { const f = ms.list.find((x) => x.id === id); return f ? esc(f.title) : ''; }).filter(Boolean);
+  const list = ms.list.map((m) => `<li class="${m.done ? 'done' : (m.failed ? 'failed' : '')}">${m.done ? '✅' : (m.failed ? '💥' : '⬜')} <b>${esc(m.emoji)} ${esc(m.name)}</b> — ${esc(m.desc)}${m.failed ? ' · 폐기 발생!' : ''} <span class="hmp">${m.progress}/${m.goal}</span>${m.hadTitle ? ` <span class="hmt">🏅 ${esc(m.title)}</span>` : ''}</li>`).join('');
+  box.innerHTML = `<div class="hmhead">🏅 장사 미션 <b>${ms.doneCount}/${ms.total}</b>${ms.doneCount === ms.total ? ' · 🏆 올 클리어!' : ''} <span class="hmttl">${titles.length ? '내 칭호: ' + titles.map(esc).join(' · ') : '아직 칭호 없음'}</span></div><ul class="hmlist">${list}</ul>`;
+}
+
+// ---------- FX / 토스트 ----------
+// 3차: 토스트는 철판을 절대 가리지 않는 "손님 카드 ↔ 철판 사이 1줄 상태바"(#toastBar)에 띄운다
+export function toast(text, kind) {
+  const k = kind || 'info';
+  if (el.toastBox) el.toastBox.textContent = text;
+  if (el.toastBar) {
+    el.toastBar.dataset.kind = k;
+    el.toastBar.classList.remove('pop');
+    void el.toastBar.offsetWidth;
+    el.toastBar.classList.add('pop');
+  }
+}
+
+// v10: 하단 🧺 보온 쟁반 칸 반짝 — 3D 쟁반 탭과 하단 쟁반을 직관적으로 연결
+function flashTray(kind) {
+  if (!el.trayslots) return;
+  el.trayslots.classList.remove('flash', 'flash-serve', 'flash-miss');
+  void el.trayslots.offsetWidth;
+  el.trayslots.classList.add('flash', kind === 'serve' ? 'flash-serve' : 'flash-miss');
+  clearTimeout(trayFlashT);
+  trayFlashT = setTimeout(() => { try { el.trayslots.classList.remove('flash', 'flash-serve', 'flash-miss'); } catch (e) {} }, 900);
+}
+
+function flashStage(cls) {
+  el.stage.classList.remove('flash-fire', 'flash-smoke', 'flash-freeze', 'flash-rush');
+  void el.stage.offsetWidth;
+  el.stage.classList.add('flash-' + cls);
+  clearTimeout(atkFlashT[cls]);
+  atkFlashT[cls] = setTimeout(() => el.stage.classList.remove('flash-' + cls), 520);
+}
+function flashAtk(kind) { flashStage(kind); }
+
+function fxAttackOut(kind) {
+  const a = ATTACKS[kind]; if (!a || !R.G.W) return;
+  const from = R.canvasToClient(R.G.W / 2, R.G.H * 0.78);
+  FX.spawnFly(a.emoji, from.x, from.y, window.innerWidth - 30, 44);
+}
+
+function onServe(ci, cup, amount, perfect, info) {
+  const btn = document.getElementById('cust' + ci);
+  if (btn) {
+    btn.classList.remove('shake'); void btn.offsetWidth; btn.classList.add('shake', 'served');
+    setTimeout(() => { try { btn.classList.remove('served'); } catch (e) {} }, 420);
+    // 5차(리얼리티): 손님 리액션 말풍선 — '호호~ 뜨끈!' / '꿀맛!' / 취향 맞춤이면 '바삭해서 최고!'
+    const react = (info && info.reactText) || '호호~ 뜨끈!';
+    btn.dataset.react = react;
+    btn.classList.remove('react', 'react-pref', 'react-regular', 'react-special'); void btn.offsetWidth;
+    btn.classList.add('react');
+    if (info && info.prefMatch) btn.classList.add('react-pref');
+    if (info && (info.specialMatch || info.vip)) btn.classList.add('react-special');
+    // v10: 단골 보너스 피드백 — 연속 완벽 서빙 3회+ 또는 취향 맞춤이면 카드에 ⭐ 표시
+    if (info && info.regularKind) btn.classList.add('react-regular');
+    clearTimeout(custReactT[ci]);
+    custReactUntil[ci] = performance.now() + 1950;
+    custReactT[ci] = setTimeout(() => { try { btn.classList.remove('react', 'react-pref', 'react-regular', 'react-special'); btn.dataset.react = ''; } catch (e) {} }, 1950);
+  }
+  // 매출 카운터 펄스(돈이 꽂히는 순간)
+  if (el.myMoney) { el.myMoney.classList.remove('pop'); void el.myMoney.offsetWidth; el.myMoney.classList.add('pop'); }
+  clearTimeout(myMoneyPopT); myMoneyPopT = setTimeout(() => { if (el.myMoney) el.myMoney.classList.remove('pop'); }, 560);
+  // 2차: 손이 종이컵/봉투에 담아 건네고 동전·지폐가 매출로 날아드는 연출
+  const from = btn
+    ? (() => { const r = btn.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height * 0.42 }; })()
+    : { x: window.innerWidth / 2, y: 200 };
+  const to = el.myMoney
+    ? (() => { const r = el.myMoney.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; })()
+    : { x: window.innerWidth / 2, y: 60 };
+  OverFX.spawnServe({ ci, ing: (info && info.ing) || cup.ing, amount, perfect, thick: !!(info && info.thick), crispy: !!(info && info.crispy), prefMatch: !!(info && info.prefMatch), react: (info && info.reactText) || '호호~ 뜨끈!', from, to, cupExtra: !!(info && info.cupExtra), shaped: !!(info && cup.shaped),
+    topping: (info && info.topping) || null, specialMatch: !!(info && info.specialMatch) });
+  // v27: 서빙 순간 특제 토핑이 실제로 뿌려지는 파티클 — 시나몬 가루 톡톡 · 꿀 방울 줄줄
+  if (info && info.topping) {
+    const tsp = SPECIAL[info.topping];
+    FX.spawnTopping(info.topping, from.x, from.y - 8);
+    if (tsp && !info.specialMatch) FX.spawnText(from.x, Math.max(70, from.y - 30), tsp.emoji + ' ' + tsp.short + ' 뿌려서 서빙!', '#ffd98e', 13);
+  }
+  // v11: 알바가 포장·서빙하면 알바 머리 위로 짧은 대사 말풍선 ("포장 완료요!" 등)
+  if (info && info.staff && R.staffClientXY) {
+    const sp = R.staffClientXY();
+    if (sp) FX.spawnText(sp.x, sp.y - 18, '🧑‍🍳 "' + (info.staffQuote || '포장 완료요!') + '"', '#ffe6ac', 13);
+  }
+  // v10: 단골 보너스 피드백 강화 — 칭찬 문구·반짝 스파크·골드 토스트
+  if (info && info.regularKind) {
+    const msg = info.regularKind === 'pref'
+      ? '⭐ 단골 보너스! 🔥 바삭 취향 맞춤 +' + fmtWon(info.prefTip || 300) + '원 · 서빙 +' + fmtWon(amount) + '원'
+      : '⭐ 단골 보너스! 완벽 ' + (info.regularStreak || 3) + '연속 서빙! · +' + fmtWon(amount) + '원';
+    // v11: 알바가 서빙한 경우에는 알바 대사를 앞에 붙인다
+    const msg2 = (info.staff ? '🧑‍🍳 알바: "' + (info.staffQuote || '포장 완료요!') + '" ' : '') + msg;
+    FX.spawnText(from.x, Math.max(70, from.y - 30), msg2.replace(/^⭐ /, '⭐ '), '#ffe066', 15);
+    FX.spawnSparks(from.x, from.y, 12, '#ffe066');
+    toast(msg2, 'gold');
+  }
+  // v24: 특제 토핑 매칭 · VIP 단골 보너스 피드백
+  if (info && info.specialMatch) {
+    const sp = SPECIAL[info.extra] || SPECIAL[info.topping];
+    FX.spawnText(from.x, Math.max(70, from.y - 30), (sp ? sp.emoji : '✨') + ' 특제 토핑 성공! +' + fmtWon(info.specialTip || 500) + '원', '#ffe066', 15);
+    FX.spawnSparks(from.x, from.y, 10, '#ffd45e');
+  }
+  if (info && info.vip) {
+    FX.spawnText(from.x, Math.max(70, from.y - (info.specialMatch ? 48 : 30)), '👑 VIP 단골! 팁 +' + fmtWon(info.vipTip || 0) + '원 · 평판 +' + (info.vipRep || 0), '#ffe066', 15);
+    FX.spawnSparks(from.x, from.y, 10, '#ffe066');
+  }
+}
+function onTrayAdd(cup) {
+  lastTrayKey = '';
+  const p = R.plateCenter() || { x: window.innerWidth / 2, y: 200 };
+  FX.spawnText(p.x, p.y - 16, '쟁반 +1', '#9fe7ff', 13);
+}
+// v27: 손님 인사 피드백 — 손님마다 카드 위로 '👋 +8초' 말풍선이 톡 뜬다(카드의 .greet 애니메이션과 같은 박자)
+function onGreet(ci) {
+  const btn = document.getElementById('cust' + ci);
+  if (!btn) return;
+  const r = btn.getBoundingClientRect();
+  FX.spawnText(r.left + r.width / 2, Math.max(40, r.top + 8), '👋 +8초', '#d9e8ff', 12);
+}
+// v27: 일괄 인사 — 내 쪽 👋 인사 버튼 위로 몇 명에게 인사했는지 한 줄 피드백
+function onGreetAll(n) {
+  if (el.btnGreet) {
+    el.btnGreet.classList.remove('fired'); void el.btnGreet.offsetWidth; el.btnGreet.classList.add('fired');
+    const r = el.btnGreet.getBoundingClientRect();
+    FX.spawnText(r.left + r.width / 2, Math.max(30, r.top - 14), '👋 ' + n + '명에게 한 번에 인사! +8초', '#bfe3ff', 13);
+  }
+}
+// v25: 서빙 포장 마무리 — 집게로 반 접은 호떡을 종이컵에 쏙 꼽아 건네는 3D 모션 시작 (render.startPackFx)
+function onPack(ci, cup, amount, info) {
+  try { R.startPackFx(ci, cup, amount, info); } catch (e) {}
+}
+
+function esc(s) { return String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])); }
+
+// 분리된 모듈의 공개 함수 래퍼 (기존 ui.js export 유지)
+export const renderLobby = () => LobbyUi.renderLobby();
+export const pwaState = () => PwaUi.state();
+export const pwaRefresh = () => PwaUi.refresh();
+export const shareState = () => PwaUi.shareState();
+export const renderRoom = () => LobbyUi.renderRoom();
+export const renderSimShop = () => OverUi.renderSimShop();
+export const showOver = (r) => OverUi.showOver(r);
+export const hideOver = () => OverUi.hideOver();
+export const hideOverlayAll = () => OverUi.hideOverlayAll();
+// v17: 튜토리얼 훅
+export const updateTutorial = (now) => { try { Tut.update(now); } catch (e) {} };
+export const tutorialState = () => Tut.state();
+export const startTutorialManual = () => Tut.startTutorial('manual');
+export const skipTutorial = () => Tut.skipTutorial();
+export const tutorialCleanup = () => { if (S.tut && S.tut.active) { S.tut.active = false; } };

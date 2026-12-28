@@ -1,0 +1,9 @@
+__pycache__/
+*.pyc
+docs/e2e_local/
+docs/e2e_live/
+docs/e2e_relay_local/
+docs/e2e_rev11_local/
+docs/_probe/
+.vercel/
+node_modules/

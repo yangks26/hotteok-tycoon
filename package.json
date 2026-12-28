@@ -1,0 +1,9 @@
+{
+  "name": "hotteok-tycoon",
+  "version": "1.0.0",
+  "private": true,
+  "description": "달콤 바삭 호떡 타이쿤 — Vercel 정적 사이트 + 서버 대기실 API (Vercel Blob hotteok-tycoon/lobby-v1.json) + PeerJS P2P / MQTT 중계 멀티 대결",
+  "dependencies": {
+    "@vercel/blob": "3.0.0"
+  }
+}

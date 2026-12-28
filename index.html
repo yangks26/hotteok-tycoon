@@ -1,0 +1,1368 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0c1220">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" type="image/png" href="icon-192.png">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="호떡 타이쿤">
+<meta name="description" content="달콤 바삭 호떡 타이쿤 — 겨울 포장마차 트럭 통철판에서 가운데에서 굽고 눌러 옆으로 밀어두며 3만 원을 먼저 모아라! 혼자 연습 · AI 사장님 대결 · 친구와 멀티 대결.">
+<title>달콤 바삭 호떡 타이쿤</title>
+<!-- v15: 카톡·SNS 공유 미리보기 카드 (Open Graph / Twitter Card) -->
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="달콤 바삭 호떡 타이쿤">
+<meta property="og:locale" content="ko_KR">
+<meta property="og:url" content="https://hotteok-tycoon-iota.vercel.app/">
+<meta property="og:title" content="🥞 달콤 바삭 호떡 타이쿤">
+<meta property="og:description" content="골목 트럭에서 직접 반죽 누르고 굽는 3D 호떡 장사 시뮬레이터! 1인 플레이 &amp; 2인 대전 지원">
+<meta property="og:image" content="https://hotteok-tycoon-iota.vercel.app/og-image.png">
+<meta property="og:image:type" content="image/png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="달콤 바삭 호떡 타이쿤 — 겨울 밤 골목 호떡 트럭 3D 시뮬레이터">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="🥞 달콤 바삭 호떡 타이쿤">
+<meta name="twitter:description" content="골목 트럭에서 직접 반죽 누르고 굽는 3D 호떡 장사 시뮬레이터! 1인 플레이 &amp; 2인 대전 지원">
+<meta name="twitter:image" content="https://hotteok-tycoon-iota.vercel.app/og-image.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=DM+Mono:wght@400;500&family=Jua&family=Noto+Sans+KR:wght@400;500;700;900&display=swap">
+<style>
+/* ===== 달콤 바삭 호떡 타이쿤 — 겨울 밤 포장마차 (single-screen, no page scroll) ===== */
+:root {
+  --night0: #070b16;
+  --night1: #101a2e;
+  --night2: #1a2740;
+  --panel: #182236;
+  --panel2: #22304a;
+  --line: #34476b;
+  --warm: #ffb627;
+  --warm2: #ffd45e;
+  --warmink: #3b2300;
+  --cream: #f6e8cd;
+  --fg: #f7eedf;
+  --muted: #a9b4cb;
+  --bad: #ff6b5c;
+  --ok: #68d391;
+  --gold: #ffd166;
+  --ice: #8fd8ff;
+  --font-display: 'Jua', 'Noto Sans KR', 'Apple SD Gothic Neo', 'Malgun Gothic', system-ui, sans-serif;
+  --font-body: 'Noto Sans KR', 'Apple SD Gothic Neo', 'Malgun Gothic', system-ui, sans-serif;
+  --font-mono: 'DM Mono', ui-monospace, Menlo, Consolas, monospace;
+  color-scheme: dark;
+}
+*, *::before, *::after { box-sizing: border-box; }
+[hidden] { display: none !important; }
+button { font: inherit; color: inherit; cursor: pointer; }
+input, select { font: inherit; color: inherit; user-select: text; -webkit-user-select: text; }
+html, body { height: 100%; overflow: hidden; margin: 0; }
+@supports (height: 100dvh) { html, body { height: 100dvh; } }
+body {
+  background:
+    radial-gradient(1100px 420px at 50% -160px, rgba(255, 186, 80, 0.20), transparent 70%),
+    radial-gradient(2px 2px at 12% 18%, rgba(255,255,255,0.75), transparent 60%),
+    radial-gradient(2px 2px at 82% 12%, rgba(255,255,255,0.65), transparent 60%),
+    radial-gradient(1.6px 1.6px at 30% 40%, rgba(255,255,255,0.45), transparent 60%),
+    radial-gradient(1.6px 1.6px at 68% 30%, rgba(255,255,255,0.5), transparent 60%),
+    radial-gradient(2px 2px at 90% 52%, rgba(255,255,255,0.4), transparent 60%),
+    radial-gradient(1.6px 1.6px at 8% 62%, rgba(255,255,255,0.4), transparent 60%),
+    linear-gradient(180deg, var(--night1) 0%, var(--night0) 100%);
+  color: var(--fg);
+  font-family: var(--font-body);
+  font-size: 13px;
+  line-height: 1.35;
+  padding: env(safe-area-inset-top, 0px) env(safe-area-inset-right, 0px) env(safe-area-inset-bottom, 0px) env(safe-area-inset-left, 0px);
+  overscroll-behavior: none;
+  -webkit-user-select: none; user-select: none;
+  -webkit-touch-callout: none; -webkit-tap-highlight-color: transparent;
+  position: relative;
+}
+/* 전구 줄 — 화면 맨 위 따뜻한 백열등 (5차: 은은한 깜빡임 추가) */
+body::before {
+  content: ''; position: fixed; left: 0; right: 0; top: 0; height: 16px; pointer-events: none; z-index: 5;
+  background-image: radial-gradient(circle at 6px 5px, #ffe08a 0 2.6px, rgba(255,180,60,0.55) 3.4px, transparent 7px);
+  background-size: 46px 14px; background-repeat: repeat-x;
+  filter: drop-shadow(0 2px 6px rgba(255,170,50,0.65));
+  opacity: 0.9; animation: topTwinkle 2.8s ease-in-out infinite;
+}
+@keyframes topTwinkle { 0%, 100% { opacity: 0.72; filter: drop-shadow(0 2px 4px rgba(255,170,50,0.45)); } 50% { opacity: 1; filter: drop-shadow(0 2px 8px rgba(255,190,70,0.85)); } }
+#app {
+  height: 100%; max-width: 560px; margin: 0 auto; display: flex; flex-direction: column; gap: 6px; min-height: 0;
+  padding: calc(14px + env(safe-area-inset-top, 0px)) 10px calc(6px + env(safe-area-inset-bottom, 0px));
+  position: relative; z-index: 10;
+}
+body[data-screen="lobby"] #app { max-width: 1040px; padding-left: max(12px, env(safe-area-inset-left, 0px)); padding-right: max(12px, env(safe-area-inset-right, 0px)); }
+
+/* ---- 상단 바 ---- */
+.top { flex: none; display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 30px; }
+.brand { font-family: var(--font-display); font-size: 19px; letter-spacing: 0.01em; color: #ffe8b8; text-shadow: 0 2px 10px rgba(255,170,60,0.35); white-space: nowrap; }
+.topright { display: flex; align-items: center; gap: 6px; }
+.tbtn { background: var(--panel); border: 1px solid var(--line); border-radius: 999px; min-width: 34px; height: 30px; padding: 0 8px; font-size: 15px; display: inline-flex; align-items: center; justify-content: center; }
+.tbtn[aria-pressed="false"] { opacity: 0.45; }
+.tbtn:active { transform: scale(0.95); }
+.chip { display: inline-flex; align-items: center; gap: 4px; height: 24px; padding: 0 8px; border-radius: 999px; background: var(--panel); border: 1px solid var(--line); font-size: 11px; color: var(--muted); white-space: nowrap; }
+.chip b { color: var(--gold); font-weight: 700; }
+/* v23: 화면 방향 모드 선택(자동 / 세로 고정 / 가로 고정) — 상단 툴바 버튼 + 팝오버 */
+.topright { position: relative; }
+.tbtn.oribtn { font-size: 11.5px; font-family: var(--font-display); gap: 3px; letter-spacing: .01em; white-space: nowrap; }
+.oripop { position: absolute; top: calc(100% + 5px); right: 0; z-index: 40; display: flex; flex-direction: column; gap: 4px; min-width: 118px;
+  background: var(--panel); border: 1px solid var(--line); border-radius: 13px; padding: 6px; box-shadow: 0 12px 30px rgba(0, 0, 0, 0.55); }
+.oriopt { border: 1px solid var(--line); background: var(--panel2); border-radius: 9px; min-height: 34px; padding: 0 10px; font-size: 12.5px; font-weight: 700; text-align: left; white-space: nowrap; display: flex; align-items: center; gap: 6px; }
+.oriopt.on { background: linear-gradient(180deg, #ffcf5c, #f29f1e); color: var(--warmink); border-color: #ffdf8a; }
+.oriopt small { font-size: 9.5px; font-weight: 600; opacity: 0.72; margin-left: auto; }
+/* v23: 화면 방향 안내 토스트 — 로비·게임 어느 화면에서도 보이는 1줄 알림 */
+.ori-toast { position: fixed; left: 50%; bottom: calc(16px + env(safe-area-inset-bottom, 0px)); transform: translateX(-50%); z-index: 70; max-width: calc(100vw - 20px);
+  background: rgba(22, 15, 6, 0.95); border: 1.5px solid rgba(255, 206, 110, 0.92); color: #fff2d0; border-radius: 999px; padding: 8px 14px;
+  font: 700 12.5px var(--font-body); text-align: center; box-shadow: 0 8px 24px rgba(0, 0, 0, 0.55); pointer-events: none; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+/* v17: 📖 튜토리얼 버튼이 상단 바에 추가돼 좁은 세로 화면(≤480px)에서 상단 바가 넘치지 않게 살짝 줄인다 */
+@media (max-width: 480px) {
+  .top { gap: 3px; }
+  .brand { font-size: 15px; }
+  .topright { gap: 2px; }
+  .tbtn { min-width: 26px; height: 26px; padding: 0 4px; font-size: 13px; }
+  .tbtn.oribtn { min-width: 0; padding: 0 5px; font-size: 10px; }
+  .chip { height: 20px; font-size: 8.5px; padding: 0 4px; }
+}
+
+/* ---- 공통 버튼 ---- */
+.btn { border: 1px solid var(--line); background: var(--panel2); border-radius: 12px; padding: 8px 12px; font-weight: 700; font-size: 13px; display: inline-flex; align-items: center; justify-content: center; gap: 6px; white-space: nowrap; transition: transform .06s, filter .15s; }
+.btn:active { transform: translateY(1px) scale(0.985); }
+.btn:disabled { opacity: 0.42; cursor: not-allowed; }
+.btn.primary { background: linear-gradient(180deg, #ffcf5c, #f29f1e); color: var(--warmink); border-color: #ffdf8a; box-shadow: 0 3px 0 #9c6006, 0 6px 16px rgba(255,160,30,0.25); }
+.btn.primary:active { box-shadow: 0 1px 0 #9c6006; transform: translateY(2px); }
+.btn.ghost { background: transparent; }
+.btn.danger { border-color: #8a3a35; color: #ffb3ab; }
+.btn.sm { padding: 5px 9px; font-size: 12px; border-radius: 10px; }
+
+/* ================= 로비 ================= */
+#pLobby { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 8px; }
+.hero { flex: none; text-align: center; padding: 2px 0 0; }
+.htitle { margin: 0; font-family: var(--font-display); font-size: 26px; letter-spacing: 0.01em; color: #ffe3a6; text-shadow: 0 0 18px rgba(255,170,60,0.45), 0 2px 0 #6b3d05; }
+.hsub { margin: 2px 0 0; font-size: 12px; color: var(--muted); }
+.nickrow { flex: none; display: flex; align-items: center; gap: 8px; }
+.nickrow label { color: var(--muted); font-size: 12px; white-space: nowrap; }
+.nickrow input { flex: 0 1 150px; min-width: 80px; height: 32px; border-radius: 10px; border: 1px solid var(--line); background: var(--panel); padding: 0 10px; font-weight: 700; }
+#lobbyStat { margin-left: auto; font-size: 11.5px; color: var(--muted); text-align: right; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.modes { flex: none; display: grid; grid-template-columns: 1.15fr 1fr 1fr; gap: 8px; }
+.modebtn { border-radius: 14px; border: 1px solid var(--line); background: linear-gradient(180deg, var(--panel2), var(--panel)); padding: 9px 6px; display: flex; flex-direction: column; align-items: center; gap: 2px; min-height: 62px; }
+.modebtn b { font-size: 14px; font-family: var(--font-display); font-weight: 400; letter-spacing: .01em; }
+.modebtn small { font-size: 10.5px; color: var(--muted); }
+.modebtn .ico { font-size: 20px; line-height: 1; }
+.modebtn.solo { border-color: #ffcf5c; background: linear-gradient(180deg, #5a3d10, #3d2a0d); }
+.modebtn.solo b { color: #ffe3a6; }
+.modebtn:active { transform: scale(0.98); }
+.bestrow { flex: none; font-size: 11.5px; color: var(--muted); display: flex; justify-content: center; gap: 6px; flex-wrap: wrap; }
+.bestrow b { color: var(--gold); }
+.multirow { flex: none; display: grid; grid-template-columns: auto auto 1fr auto; gap: 6px; align-items: center; }
+.multirow input { height: 36px; border-radius: 10px; border: 1px solid var(--line); background: var(--panel); padding: 0 8px; min-width: 0; text-transform: lowercase; letter-spacing: .06em; font-family: var(--font-mono); }
+.multirow .btn { height: 36px; padding: 0 10px; }
+.ltabs { display: none; flex: none; gap: 4px; background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 3px; }
+.ltab { flex: 1; border: 0; background: transparent; border-radius: 8px; padding: 5px 0; font-size: 12px; font-weight: 700; color: var(--muted); }
+.ltab.on { background: var(--panel2); color: var(--warm2); }
+.lobbygrid { flex: 1; min-height: 0; display: grid; grid-template-columns: 1fr; grid-template-rows: 1fr auto; gap: 8px; }
+.roomsbox, .chatbox { min-height: 0; display: flex; flex-direction: column; border: 1px solid var(--line); border-radius: 14px; background: rgba(18, 26, 44, 0.86); overflow: hidden; }
+.lsub { flex: none; display: flex; align-items: center; justify-content: space-between; padding: 6px 10px 4px; font-size: 11.5px; color: var(--muted); font-weight: 700; }
+.lsub b { color: var(--warm2); }
+#rooms { list-style: none; margin: 0; padding: 0 8px 8px; overflow-y: auto; display: grid; grid-template-columns: 1fr; gap: 6px; align-content: start; min-height: 0; }
+#roomsEmpty { padding: 14px 10px 16px; text-align: center; color: var(--muted); font-size: 12px; }
+.room { width: 100%; text-align: left; border: 1px solid var(--line); background: var(--panel); border-radius: 12px; padding: 7px 9px; display: flex; flex-direction: column; gap: 3px; }
+.room:hover { border-color: #6b86b8; }
+.room .rc-top { display: flex; align-items: center; gap: 6px; }
+.room .c-no { font-family: var(--font-mono); font-size: 10.5px; color: var(--muted); }
+.room .c-title { font-weight: 700; font-size: 13.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; flex: 1; }
+.room .c-code { font-family: var(--font-mono); font-size: 10.5px; color: var(--gold); }
+.room .rc-bot { display: flex; align-items: center; gap: 6px; font-size: 11px; color: var(--muted); }
+.room .rc-bot .sp { flex: 1; }
+.room .c-st.wait { color: var(--ok); }
+.room .c-st { color: var(--warm); font-weight: 700; }
+.room.mine { border-color: #a97a22; background: #2b2317; }
+.room.play { opacity: 0.6; }
+.room.full { opacity: 0.55; }
+.room .c-note { color: var(--gold); }
+.chatbox { flex: none; height: 150px; }
+.chatlog { list-style: none; margin: 0; padding: 0 10px; flex: 1; min-height: 0; overflow-y: auto; font-size: 12px; display: flex; flex-direction: column; gap: 2px; }
+.chatlog li { color: #e3d8c4; word-break: break-word; }
+.chatlog li b { color: var(--gold); margin-right: 5px; font-weight: 700; }
+.chatlog li.me b { color: var(--ok); }
+.chatin { flex: none; display: flex; gap: 5px; padding: 6px; }
+.chatin input { flex: 1; min-width: 0; height: 32px; border-radius: 9px; border: 1px solid var(--line); background: var(--panel); padding: 0 8px; font-size: 12.5px; }
+.chatin .btn { height: 32px; padding: 0 10px; }
+@media (max-width: 759px) {
+  .ltabs { display: flex; }
+  body[data-ltab="chat"] .roomsbox { display: none; }
+  body[data-ltab="chat"] .lobbygrid { grid-template-rows: 1fr; }
+  body[data-ltab="chat"] .chatbox { display: flex; height: auto; flex: 1; }
+  body[data-ltab="rooms"] .chatbox { display: none; }
+  body[data-ltab="rooms"] .lobbygrid { grid-template-rows: 1fr; }
+}
+
+@media (min-width: 760px) {
+  .htitle { font-size: 32px; }
+  .lobbygrid { grid-template-columns: 1.25fr 1fr; grid-template-rows: 1fr; }
+  .chatbox { height: auto; }
+  #rooms { grid-template-columns: 1fr 1fr; }
+}
+
+/* ===== v12: PWA 앱 설치 버튼 · 홈 화면에 추가 안내 ===== */
+.installbar { flex: none; display: flex; align-items: center; gap: 8px; min-height: 42px; padding: 4px 5px 4px 10px; border: 1px solid #7a5a1c; border-radius: 13px; background: linear-gradient(90deg, rgba(74, 50, 12, 0.92), rgba(36, 28, 14, 0.92)); box-shadow: inset 0 0 0 1px rgba(255, 207, 92, 0.08), 0 2px 10px rgba(0, 0, 0, 0.25); }
+.installhint { flex: 1; min-width: 0; font-size: 11px; line-height: 1.3; color: #ecd9b0; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+.installbtn { flex: none; min-height: 34px; padding: 0 12px; border-radius: 10px; border: 1.5px solid #ffcf5c; background: linear-gradient(180deg, #ffcf5c, #f29f1e); color: var(--warmink); font-family: var(--font-display); font-weight: 400; font-size: 13.5px; letter-spacing: .01em; box-shadow: 0 2px 0 #9c6006, 0 4px 12px rgba(255, 160, 30, 0.28); white-space: nowrap; }
+.installbtn:active { transform: translateY(1px); box-shadow: 0 1px 0 #9c6006; }
+.installbtn.ready { animation: installPulse 1.6s ease-in-out infinite; }
+@keyframes installPulse { 0%, 100% { box-shadow: 0 2px 0 #9c6006, 0 0 0 0 rgba(255, 207, 92, 0.55); } 50% { box-shadow: 0 2px 0 #9c6006, 0 0 0 5px rgba(255, 207, 92, 0); } }
+.installbtn.isOn { border-color: #68d391; background: linear-gradient(180deg, #173a2b, #10261d); color: #b7f5cf; box-shadow: none; cursor: default; }
+.installcard { position: relative; gap: 10px; }
+.installcard h3 { font-size: 21px; padding: 0 22px; }
+.card p.installlead { text-align: center; font-size: 12.5px; color: #ffe0a0; }
+.installx { position: absolute; top: 8px; right: 9px; width: 30px; height: 30px; border-radius: 999px; border: 1px solid var(--line); background: var(--panel); color: var(--muted); font-size: 13px; line-height: 1; display: inline-flex; align-items: center; justify-content: center; }
+.installsteps { list-style: none; margin: 2px 0 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.installsteps li { display: flex; align-items: flex-start; gap: 9px; background: rgba(0, 0, 0, 0.24); border: 1px solid #3d5375; border-radius: 12px; padding: 9px 10px; font-size: 13px; line-height: 1.45; color: #f3e7d0; }
+.installsteps .num { flex: none; width: 22px; height: 22px; border-radius: 50%; background: linear-gradient(180deg, #ffcf5c, #f29f1e); color: var(--warmink); font-family: var(--font-display); font-size: 13px; display: inline-flex; align-items: center; justify-content: center; box-shadow: 0 1px 0 #9c6006; }
+.installsteps .st { flex: 1; min-width: 0; word-break: keep-all; }
+.installsteps .shareic { display: inline-block; padding: 0 5px; border-radius: 6px; background: #2b3d5e; color: #bfe1ff; font-weight: 800; font-size: 12px; white-space: nowrap; }
+.installsteps .hl { color: #ffe08a; }
+.card p.installnote { font-size: 11.5px; line-height: 1.45; color: #ffd98e; background: rgba(90, 61, 16, 0.45); border: 1px dashed #8a6229; border-radius: 10px; padding: 7px 9px; margin: 0; }
+.installcard .row1 { display: grid; grid-template-columns: 1fr; gap: 7px; }
+.installcard .btn { height: 42px; }
+@media (max-width: 759px) {
+  .installbar { min-height: 46px; padding: 4px 5px 4px 10px; }
+  .installbtn { min-height: 40px; font-size: 13px; padding: 0 11px; }
+  .installhint { font-size: 10.5px; }
+}
+@media (max-height: 720px) {
+  .installbar { min-height: 38px; }
+  .installbtn { min-height: 32px; font-size: 12.5px; }
+  .installhint { font-size: 10px; }
+}
+
+/* ===== v15: 친구에게 공유하기 버튼 (설치 바와 나란히 · 넓은 화면은 가로 2열, 세로 폰은 위아래) ===== */
+.pwaline { flex: none; display: flex; flex-direction: column; gap: 8px; }
+.sharebar { flex: none; display: flex; align-items: center; gap: 8px; min-height: 42px; padding: 4px 5px 4px 10px; border: 1px solid #2c6684; border-radius: 13px; background: linear-gradient(90deg, rgba(14, 50, 72, 0.92), rgba(13, 27, 43, 0.92)); box-shadow: inset 0 0 0 1px rgba(143, 216, 255, 0.08), 0 2px 10px rgba(0, 0, 0, 0.25); }
+.sharehint { flex: 1; min-width: 0; font-size: 11px; line-height: 1.3; color: #cfe8f7; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+.sharehint.done { color: #b7f5cf; }
+.sharebtn { flex: none; min-height: 34px; padding: 0 12px; border-radius: 10px; border: 1.5px solid #8fd8ff; background: linear-gradient(180deg, #a6e2ff, #45a8e6); color: #062236; font-family: var(--font-display); font-weight: 400; font-size: 13.5px; letter-spacing: .01em; box-shadow: 0 2px 0 #1b5a82, 0 4px 12px rgba(69, 168, 230, 0.28); white-space: nowrap; }
+.sharebtn:active { transform: translateY(1px); box-shadow: 0 1px 0 #1b5a82; }
+.sharebtn.done { border-color: #68d391; background: linear-gradient(180deg, #8ff0b6, #3dbb78); color: #07301c; box-shadow: 0 2px 0 #1b6a40; }
+@media (max-width: 759px) {
+  .sharebar { min-height: 46px; padding: 4px 5px 4px 10px; }
+  .sharebtn { min-height: 40px; font-size: 13px; padding: 0 11px; }
+  .sharehint { font-size: 10.5px; }
+}
+@media (max-height: 720px) {
+  .sharebar { min-height: 38px; }
+  .sharebtn { min-height: 32px; font-size: 12.5px; }
+  .sharehint { font-size: 10px; }
+}
+
+/* ================= 게임방(멀티 대기실) ================= */
+#pRoom { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 7px; }
+.roomhead { flex: none; display: flex; align-items: center; gap: 8px; }
+.roomhead h2 { margin: 0; font-family: var(--font-display); font-weight: 400; font-size: 20px; color: #ffe3a6; flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.codebox { display: inline-flex; align-items: center; gap: 4px; background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 3px 4px 3px 9px; }
+.codebox span { font-family: var(--font-mono); font-size: 15px; font-weight: 700; color: var(--gold); letter-spacing: .1em; }
+#roomSub { flex: none; margin: 0; color: var(--muted); font-size: 12px; }
+#plist { flex: none; list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+#plist li { border: 1px solid var(--line); border-radius: 12px; background: var(--panel); padding: 8px 9px; display: flex; align-items: center; gap: 7px; min-height: 44px; }
+#plist li.empty { border-style: dashed; opacity: 0.55; justify-content: center; color: var(--muted); font-size: 12px; }
+#plist li.me { border-color: #c08a2a; background: #2c2416; }
+#plist .av { width: 28px; height: 28px; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center; font-weight: 700; color: #2a1a00; flex: none; }
+#plist .nm { font-weight: 700; font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; flex: 1; min-width: 0; }
+#plist .tag { flex: none; font-size: 10px; font-weight: 700; padding: 2px 6px; border-radius: 999px; background: #4b3a12; color: #ffd97a; }
+#plist .tag.ready { background: #143b26; color: #7df0a8; }
+#plist .tag.not { background: #2a3550; color: var(--muted); }
+.roomchat { flex: 1; min-height: 90px; display: flex; flex-direction: column; border: 1px solid var(--line); border-radius: 14px; background: rgba(18,26,44,0.86); overflow: hidden; }
+.roomacts { flex: none; display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+.roomacts .btn { height: 42px; }
+.roomhint { flex: none; text-align: center; font-size: 11px; color: var(--muted); margin: 0; }
+
+/* ================= 인게임 ================= */
+#pGame { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 5px; position: relative; }
+.scorebar { flex: none; display: flex; flex-direction: column; gap: 4px; }
+.myline { display: flex; align-items: baseline; gap: 6px; }
+.myline .myname { font-size: 12px; color: var(--muted); font-weight: 700; }
+.myline #myMoney { font-family: var(--font-display); font-weight: 400; font-size: 23px; color: #ffe08a; line-height: 1; text-shadow: 0 2px 10px rgba(255,170,60,0.35); }
+.myline #targetLabel { font-size: 11.5px; color: var(--muted); }
+.myline #timer { margin-left: auto; font-family: var(--font-mono); font-size: 12px; color: var(--muted); }
+.myline #modeTag { font-size: 11px; font-weight: 700; color: var(--warm2); background: #3a2c12; border: 1px solid #7a5a1c; border-radius: 999px; padding: 1px 7px; }
+.bar { height: 8px; border-radius: 999px; background: #101828; border: 1px solid #2b3a58; overflow: hidden; }
+.bar > i { display: block; height: 100%; width: 0%; border-radius: 999px; background: linear-gradient(90deg, #f29f1e, #ffd45e); transition: width .18s ease-out; }
+#oppRow { display: flex; flex-wrap: wrap; gap: 4px 6px; min-height: 0; }
+.opp { flex: 1 1 40%; min-width: 0; display: flex; align-items: center; gap: 5px; background: var(--panel); border: 1px solid var(--line); border-radius: 9px; padding: 2px 6px; font-size: 11px; }
+.opp .on { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 42%; color: var(--muted); }
+.opp .om { font-family: var(--font-mono); font-weight: 700; color: #ffd9a0; font-size: 11.5px; white-space: nowrap; }
+.opp .obar { flex: 1; height: 5px; border-radius: 999px; background: #101828; overflow: hidden; min-width: 20px; }
+.opp .obar i { display: block; height: 100%; width: 0%; background: linear-gradient(90deg, #7f8cff, #b388eb); border-radius: 999px; }
+.botdots { display: inline-flex; gap: 1.5px; align-items: flex-end; height: 12px; }
+.botdots span { width: 4px; height: 3px; border-radius: 1.5px; background: #3a4763; align-self: flex-end; }
+.botdots span.front { background: #e8c97a; }
+.botdots span.back { background: #d6943a; }
+.botdots span.gold { background: #ffd75e; box-shadow: 0 0 4px #ffcf5c; }
+
+/* 손님 3슬롯 */
+#custs { flex: none; display: grid; grid-template-columns: repeat(3, 1fr); gap: 5px; }
+.cust { position: relative; border: 1px solid var(--line); border-radius: 12px; background: linear-gradient(180deg, #22304c, #182238); padding: 5px 4px 26px; min-height: 84px; display: flex; flex-direction: column; align-items: center; gap: 2px; overflow: hidden; text-align: center; transition: transform .06s; }
+.cust:active { transform: scale(0.97); }
+.cust.empty { opacity: 0.5; justify-content: center; padding-bottom: 8px; border-style: dashed; }
+.cust .c-emoji { font-size: 23px; line-height: 1.05; }
+.cust .c-label { font-size: 10px; color: var(--muted); font-weight: 700; white-space: nowrap; }
+.cust .c-order { display: inline-flex; align-items: center; gap: 2px; font-family: var(--font-display); font-size: 15px; color: #fff0c8; }
+.cust .c-order .need { font-family: var(--font-mono); font-size: 12px; font-weight: 700; color: var(--gold); }
+.cust .c-pbar { position: absolute; left: 5px; right: 5px; bottom: 8px; height: 6px; border-radius: 999px; background: #0e1626; overflow: hidden; }
+.cust .c-pbar i { display: block; height: 100%; width: 100%; border-radius: 999px; background: linear-gradient(90deg, #5fd38d, #b6f08f); }
+.cust.warn .c-pbar i { background: linear-gradient(90deg, #ffb347, #ffd76e); }
+.cust.danger .c-pbar i { background: linear-gradient(90deg, #ff5c4d, #ff8a7a); }
+.cust.busy { border-color: #6a8ad8; }
+.cust.gourmet { border-color: #c48de8; }
+.cust.group { border-color: #f2a65a; }
+.cust.bomb { border-color: #ff6b5c; background: linear-gradient(180deg, #4b2320, #2c1614); animation: bombpulse 0.7s infinite alternate; }
+.cust.bomb .c-label { color: #ffb3ab; }
+.cust.shake { animation: shake .22s; }
+.cust .c-tag { position: absolute; top: 3px; right: 4px; font-size: 9px; font-weight: 700; padding: 0 4px; border-radius: 6px; background: rgba(0,0,0,0.4); color: var(--gold); }
+.cust .c-trayhint { position: absolute; bottom: 17px; left: 0; right: 0; font-size: 9.5px; line-height: 10px; color: var(--ok); font-weight: 700; height: 10px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; padding: 0 2px; box-sizing: border-box; }
+.cust .c-trayhint.sp-now { color: #ffe066; text-shadow: 0 0 8px rgba(255,180,50,0.65); }
+.cust .c-trayhint.sp-tip { color: #ffd98e; font-size: 8.5px; letter-spacing: -0.02em; }
+@keyframes shake { 0%,100% { transform: translateX(0); } 25% { transform: translateX(-4px); } 75% { transform: translateX(4px); } }
+@keyframes bombpulse { from { box-shadow: 0 0 0 0 rgba(255,90,70,0.0); } to { box-shadow: 0 0 12px 2px rgba(255,90,70,0.55); } }
+
+/* 철판 무대 */
+.stage { position: relative; flex: 1; min-height: 200px; border-radius: 16px; overflow: hidden; background: linear-gradient(180deg, #0a1428 0%, #1c140c 52%, #120c08 100%); border: 1px solid #3b2a14; box-shadow: inset 0 0 30px rgba(0,0,0,0.6), 0 8px 22px rgba(0,0,0,0.45); }
+#stove { position: absolute; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; z-index: 1; }
+#ovcv { position: absolute; inset: 0; width: 100%; height: 100%; display: block; pointer-events: none; z-index: 2; }
+#fxcvs { position: fixed; inset: 0; width: 100%; height: 100%; pointer-events: none; z-index: 20; }
+/* v7: 하단 재료통 HUD */
+.tubrow { flex: none; display: grid; grid-template-columns: repeat(4, 1fr); gap: 5px; }
+.tubbtn { position: relative; border: 1px solid #5a4326; background: linear-gradient(180deg, #2c2114, #1c150c); border-radius: 12px; min-height: 46px; padding: 3px 4px 2px; display: flex; align-items: center; justify-content: center; gap: 4px; touch-action: none; }
+.tubbtn .te { font-size: 19px; line-height: 1; }
+.tubbtn .tt2 { display: flex; flex-direction: column; align-items: flex-start; line-height: 1.1; min-width: 0; }
+.tubbtn .tt2 b { font-size: 11.5px; color: #ffe8c0; font-weight: 800; white-space: nowrap; }
+.tubbtn .tt2 small { font-size: 9px; color: var(--muted); font-family: var(--font-mono); white-space: nowrap; }
+.tubbtn.sel { border-color: #ffcf5c; box-shadow: 0 0 10px rgba(255,190,70,0.4); background: linear-gradient(180deg, #4a3410, #2c1f0a); }
+.tubbtn:active { transform: scale(0.97); }
+.tubbtn.dragging { opacity: 0.7; }
+.hud { position: absolute; pointer-events: none; z-index: 3; }
+#feverBanner { left: 50%; top: 48px; transform: translateX(-50%); background: linear-gradient(90deg, #ff8a1e, #ffd45e, #ff8a1e); color: #3b1d00; font-family: var(--font-display); font-weight: 400; font-size: 13px; padding: 3px 12px; border-radius: 999px; white-space: nowrap; box-shadow: 0 0 18px rgba(255,170,40,0.8); max-width: 96%; overflow: hidden; text-overflow: ellipsis; }
+/* v10: 최상단 한 줄 — comboTag(왼쪽) · pressHud(그 오른쪽) · fireTag(오른쪽) · 취향 배지는 그 아래(y≥26) */
+#comboTag { left: 6px; top: 4px; font-family: var(--font-display); font-size: 15px; color: #ffe08a; text-shadow: 0 2px 8px rgba(0,0,0,0.8); }
+#comboTag.hot { color: #ff9b3d; text-shadow: 0 0 12px rgba(255,140,40,0.9); }
+#fireTag { right: 6px; top: 4px; font-size: 11.5px; font-weight: 700; color: #ffb199; background: rgba(90,20,10,0.72); border: 1px solid #a93e2f; border-radius: 999px; padding: 1px 8px; }
+#toastBar { flex: none; height: 26px; display: flex; align-items: center; justify-content: center; padding: 0 10px; border-radius: 999px; border: 1px solid #3b4d70; background: rgba(14, 20, 34, 0.9); color: #e9dfcc; font-size: 12px; font-weight: 700; overflow: hidden; }
+#toastBar #toastBox { display: block; min-width: 0; max-width: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#toastBar #toastBox:empty::before { content: '도마 생반죽을 철판으로 끌어다 놓기 · 빈 철판 두 번 탭=반죽 · 반죽 드래그=옆으로 밀기 · 꾹=누르개'; color: #8fa0bd; font-weight: 600; }
+#toastBar.pop { animation: toastpop .22s cubic-bezier(.2,1.5,.4,1); }
+@keyframes toastpop { 0% { transform: scale(0.96); filter: brightness(1.35); } 100% { transform: scale(1); filter: brightness(1); } }
+#toastBar[data-kind="money"] { border-color: #a97a22; color: #ffe08a; }
+#toastBar[data-kind="gold"] { border-color: #ffd166; color: #fff0b8; }
+#toastBar[data-kind="ok"] { border-color: #2e7a53; color: #b7f5cf; }
+#toastBar[data-kind="warn"] { border-color: #8a6a1c; color: #ffd98e; }
+#toastBar[data-kind="bad"] { border-color: #a33a2f; color: #ffb3ab; }
+#toastBar[data-kind="fever"] { border-color: #ff9b3d; color: #ffd0a0; background: rgba(70,30,6,0.92); }
+#toastBar[data-kind="atk"] { border-color: #7a5cd8; color: #d9ccff; background: rgba(34,24,60,0.92); }
+.stage.flash-fire { animation: fl-red .5s; }
+.stage.flash-smoke { animation: fl-grey .5s; }
+.stage.flash-freeze { animation: fl-ice .5s; }
+.stage.flash-rush { animation: fl-purple .5s; }
+@keyframes fl-red { 0% { box-shadow: inset 0 0 0 60px rgba(255,80,30,0.55); } 100% { box-shadow: inset 0 0 30px rgba(0,0,0,0.6); } }
+@keyframes fl-grey { 0% { box-shadow: inset 0 0 0 60px rgba(190,195,210,0.5); } 100% { box-shadow: inset 0 0 30px rgba(0,0,0,0.6); } }
+@keyframes fl-ice { 0% { box-shadow: inset 0 0 0 60px rgba(120,200,255,0.55); } 100% { box-shadow: inset 0 0 30px rgba(0,0,0,0.6); } }
+@keyframes fl-purple { 0% { box-shadow: inset 0 0 0 60px rgba(160,110,255,0.5); } 100% { box-shadow: inset 0 0 30px rgba(0,0,0,0.6); } }
+
+/* 견제 공격 줄 */
+.atkrow { flex: none; display: flex; align-items: center; gap: 5px; }
+.tgauge { flex: 0 0 68px; display: flex; flex-direction: column; gap: 2px; }
+.tgauge .tl { font-size: 9.5px; color: var(--muted); font-weight: 700; line-height: 1.1; }
+.tgauge .tbar { height: 9px; border-radius: 999px; background: #101828; border: 1px solid #2b3a58; overflow: hidden; }
+.tgauge .tbar i { display: block; height: 100%; width: 0%; border-radius: 999px; background: linear-gradient(90deg, #7f8cff, #c39bff); transition: width .15s; }
+.tgauge.full .tbar i { background: linear-gradient(90deg, #ff8a1e, #ffe066); box-shadow: 0 0 8px #ffb627; }
+.tgauge.full .tl { color: var(--gold); }
+.atkbtns { flex: 1; display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px; }
+.atkbtn { border: 1px solid var(--line); background: var(--panel); border-radius: 11px; padding: 3px 0 2px; display: flex; flex-direction: column; align-items: center; gap: 0; min-height: 44px; opacity: 0.5; }
+.atkbtn .ae { font-size: 17px; line-height: 1.1; }
+.atkbtn .an { font-size: 9.5px; color: var(--muted); font-weight: 700; white-space: nowrap; }
+.atkbtn:not(:disabled) { opacity: 1; border-color: #ffb627; background: linear-gradient(180deg, #4a3410, #2e210c); box-shadow: 0 0 12px rgba(255,170,40,0.35); }
+.atkbtn:not(:disabled) .an { color: #ffe08a; }
+.atkbtn:not(:disabled):active { transform: scale(0.95); }
+
+/* 재료 줄 → 2차: 재료통은 캔버스 작업대에 직접 그려짐 */
+.ingrow { display: none; }
+
+/* 보온 쟁반 */
+.trayrow { flex: none; display: flex; align-items: center; gap: 6px; border: 1px solid #5a3f1c; background: linear-gradient(180deg, #2b2114, #1d160d); border-radius: 12px; padding: 5px 7px; }
+.trayhead { flex: none; display: flex; flex-direction: column; align-items: center; line-height: 1.1; min-width: 46px; }
+.trayhead .tt { font-size: 10.5px; font-weight: 700; color: #ffd9a0; white-space: nowrap; }
+.trayhead .tc { font-family: var(--font-mono); font-size: 10.5px; color: var(--muted); }
+.trayhead.full .tc { color: var(--bad); }
+.trayslots { flex: 1; display: grid; grid-template-columns: repeat(10, 1fr); gap: 3px; }
+.trayslot { height: 34px; border-radius: 8px; border: 1px dashed #4a3a22; background: rgba(0,0,0,0.25); display: flex; align-items: center; justify-content: center; font-size: 17px; position: relative; }
+.trayslot.filled { border-style: solid; border-color: #c08a2a; background: radial-gradient(circle at 50% 30%, #6b4a18, #34250c); }
+.trayslot.perfect { border-color: #ffe066; box-shadow: 0 0 8px rgba(255,204,80,0.55); }
+.trayslot.fresh { animation: pop .25s; }
+/* v18: 명품 황금 호떡(올 퍼펙트) — 쟁반 칸이 황금빛으로 은은하게 펄스 */
+.trayslot.golden { border: 1.5px solid #ffe066; background: radial-gradient(circle at 50% 30%, #8f6a14, #4a3306); animation: goldPulse 1.2s ease-in-out infinite; }
+@keyframes goldPulse { 0%, 100% { box-shadow: 0 0 7px rgba(255,214,80,0.65), inset 0 0 6px rgba(255,236,150,0.35); } 50% { box-shadow: 0 0 14px rgba(255,224,110,1), inset 0 0 10px rgba(255,240,170,0.65); } }
+.trayslot .goldmark { position: absolute; bottom: -2px; left: 1px; font-size: 8px; line-height: 1; filter: drop-shadow(0 0 2px rgba(255,200,60,0.9)); }
+.trayslot .pstar { position: absolute; top: -1px; right: 1px; font-size: 8px; color: #ffe066; }
+@keyframes pop { 0% { transform: scale(1.25); } 100% { transform: scale(1); } }
+.gamefoot { flex: none; display: flex; align-items: center; justify-content: flex-end; gap: 6px; min-height: 22px; }
+.gamefoot .hint { display: none; font-size: 10.5px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }   /* v27: 세로 하단 바 왼쪽은 내 쪽 조리 바(#cookBar) 자리 */
+
+/* ================= 2차: 오버레이 손맛 연출 캔버스 ================= */
+#fxcv { position: fixed; inset: 0; width: 100%; height: 100%; pointer-events: none; z-index: 45; }  /* 6차: 모달(z 50) 아래로 — 정산서·결과 위에 서빙 연출이 겹치지 않게 */
+#myMoney.pop { animation: coinpop .5s cubic-bezier(.2,1.6,.4,1); }
+@keyframes coinpop { 0% { transform: scale(1); } 30% { transform: scale(1.28); color: #fff3b0; text-shadow: 0 0 18px #ffcf5c; } 100% { transform: scale(1); } }
+.cust.served { animation: servedpop .38s; }
+@keyframes servedpop { 0% { transform: scale(1); } 35% { transform: scale(1.09); box-shadow: 0 0 0 3px rgba(255,214,94,0.85), 0 0 18px rgba(255,200,70,0.7); } 100% { transform: scale(1); } }
+
+/* ================= 5차: 겨울 포장마차 연출 & 손님 리액션 ================= */
+/* 겨울 밤 포장마차: 화면 상단 줄전구 은은한 깜빡임 · 트럭 비닐 천막 가장자리 · 따뜻한 조명 */
+.stage .xmas { position: absolute; inset: 0; pointer-events: none; z-index: 1; overflow: hidden; }
+.xmas-glow { position: absolute; left: -12%; right: -12%; top: -50%; height: 96%; background: radial-gradient(ellipse at 50% 42%, rgba(255,196,110,0.30), rgba(255,170,70,0.10) 42%, rgba(255,170,70,0) 72%); }
+.xmas-tarp { position: absolute; top: 0; bottom: 0; width: 24px; }
+.xmas-tarp.l { left: 0; background: linear-gradient(90deg, rgba(226,240,255,0.20), rgba(226,240,255,0.05) 46%, rgba(226,240,255,0) 100%); border-right: 1px dashed rgba(226,240,255,0.22); }
+.xmas-tarp.r { right: 0; background: linear-gradient(270deg, rgba(226,240,255,0.20), rgba(226,240,255,0.05) 46%, rgba(226,240,255,0) 100%); border-left: 1px dashed rgba(226,240,255,0.22); }
+.xmas-lights { position: absolute; top: 0; left: 0; right: 0; height: 22px; display: flex; justify-content: space-around; align-items: flex-start; }
+.xmas-lights::before { content: ''; position: absolute; left: 0; right: 0; top: 2px; height: 8px; border-bottom: 2px solid rgba(30,22,14,0.85); border-radius: 0 0 50% 50% / 0 0 100% 100%; }
+.xmas-lights .bulb { width: 6px; height: 8px; margin-top: 6px; border-radius: 50% 50% 60% 60%; background: #ffd66e; box-shadow: 0 0 8px 2px rgba(255,196,90,0.85); animation: bulbTwinkle 1.9s ease-in-out infinite; }
+.xmas-lights .bulb:nth-child(3n) { background: #ff8f6b; box-shadow: 0 0 8px 2px rgba(255,140,100,0.8); animation-delay: -0.6s; }
+.xmas-lights .bulb:nth-child(3n+1) { background: #a8e6ff; box-shadow: 0 0 8px 2px rgba(150,220,255,0.8); animation-delay: -1.2s; }
+@keyframes bulbTwinkle { 0%,100% { opacity: 0.45; transform: scale(0.92); } 50% { opacity: 1; transform: scale(1.1); } }
+/* '🔥 바삭하게' 취향 주문 배지 */
+.cust .c-pref { position: absolute; top: 3px; left: 4px; font-size: 8.5px; font-weight: 700; padding: 0 4px; border-radius: 6px; background: rgba(120,48,10,0.85); color: #ffe0a8; border: 1px solid rgba(255,170,70,0.65); white-space: nowrap; }
+.cust.pref-crispy { border-color: #ff9b3d; box-shadow: inset 0 0 0 1px rgba(255,150,60,0.35); }
+/* 손님 서빙 리액션 말풍선: '호호~ 뜨끈!' / '꿀맛!' / '바삭해서 최고!' + 김 */
+.cust.react::after { content: attr(data-react); position: absolute; left: 50%; top: 54%; transform: translate(-50%, -50%); max-width: 96%; padding: 2px 6px; border-radius: 10px 10px 10px 2px; background: #fff6dc; color: #5a3408; font-size: 10px; font-weight: 800; white-space: normal; text-align: center; line-height: 1.15; word-break: keep-all; box-shadow: 0 2px 10px rgba(0,0,0,0.5); z-index: 4; animation: reactPop 0.3s cubic-bezier(.2,1.6,.4,1); }
+.cust.react::before { content: '♨'; position: absolute; left: 50%; top: 42%; transform: translate(-50%, -50%); font-size: 13px; color: #fff4d8; z-index: 4; pointer-events: none; animation: steamUp 0.9s ease-out; }
+.cust.react-pref::after { background: #ffe2a6; color: #6a2a04; box-shadow: 0 0 14px rgba(255,170,70,0.8); }
+@keyframes reactPop { 0% { transform: translate(-50%, -40%) scale(0.6); opacity: 0; } 100% { transform: translate(-50%, -50%) scale(1); opacity: 1; } }
+@keyframes steamUp { 0% { opacity: 0; transform: translate(-50%, -30%) scale(0.7); } 40% { opacity: 0.95; } 100% { opacity: 0; transform: translate(-50%, -190%) scale(1.3); } }
+/* 보온 쟁반 crispy 호떡 아이콘의 작은 🔥 마크 */
+.trayslot.crispy { border-color: #ff9b3d; box-shadow: 0 0 8px rgba(255,140,50,0.55); }
+.trayslot.golden.crispy { border-color: #ffe066; }
+.trayslot .crispmark { position: absolute; bottom: -2px; right: 1px; font-size: 8px; line-height: 1; filter: drop-shadow(0 0 2px rgba(255,120,30,0.9)); }
+
+/* ================= 오버레이 ================= */
+.overlay { position: fixed; inset: 0; z-index: 50; background: rgba(6, 9, 18, 0.78); backdrop-filter: blur(3px); display: flex; align-items: center; justify-content: center; padding: 16px; }
+.card { width: min(420px, 100%); max-height: 94vh; overflow-y: auto; background: linear-gradient(180deg, #22304a, #151e31); border: 1px solid #45597f; border-radius: 18px; padding: 16px 16px 14px; box-shadow: 0 18px 50px rgba(0,0,0,0.6); display: flex; flex-direction: column; gap: 9px; }
+.card h2 { margin: 0; font-family: var(--font-display); font-weight: 400; font-size: 24px; text-align: center; color: #ffe3a6; }
+.card h3 { margin: 0; font-family: var(--font-display); font-weight: 400; font-size: 20px; text-align: center; color: #ffe3a6; }
+.card p { margin: 0; font-size: 12.5px; color: #d9d2c4; }
+.card .muted { color: var(--muted); font-size: 12px; }
+.card .row { display: grid; grid-template-columns: 1fr 1fr; gap: 7px; }
+.card .row3 { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 7px; }
+.card .btn { height: 42px; }
+.field { display: flex; flex-direction: column; gap: 4px; font-size: 12px; color: var(--muted); }
+.field input, .field select { height: 38px; border-radius: 10px; border: 1px solid var(--line); background: var(--panel); padding: 0 10px; font-weight: 700; color: var(--fg); }
+.err { min-height: 16px; font-size: 12px; color: #ffb3ab; margin: 0; }
+#overStats { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }
+#overStats li { display: flex; justify-content: space-between; gap: 8px; font-size: 12.5px; border-bottom: 1px dashed #32425f; padding-bottom: 3px; }
+#overStats li b { color: #ffe08a; font-family: var(--font-mono); font-weight: 700; }
+#pOver.win h2 { color: #ffe066; text-shadow: 0 0 20px rgba(255,200,70,0.6); }
+#pOver.lose h2 { color: #ffb3ab; }
+#pOver .best { text-align: center; font-size: 12px; color: #ffe08a; min-height: 16px; }
+#pCount { background: rgba(6,9,18,0.35); pointer-events: none; }
+#cnt { font-family: var(--font-display); font-size: 96px; color: #ffe08a; text-shadow: 0 0 30px rgba(255,170,50,0.8), 0 4px 0 #6b3d05; animation: cntpop .4s; }
+@keyframes cntpop { 0% { transform: scale(1.6); opacity: 0.2; } 100% { transform: scale(1); opacity: 1; } }
+.help-list { margin: 0; padding-left: 16px; font-size: 12.5px; color: #e3d9c6; display: flex; flex-direction: column; gap: 4px; }
+.help-list b { color: #ffe08a; }
+/* v18: 장사 미션 · 달성 칭호 (도움말 안 실시간 진행도 + 결과/정산서 미션 박스) */
+.helpmissions { border: 1px dashed #8a6229; background: rgba(72, 50, 12, 0.4); border-radius: 10px; padding: 6px 8px; font-size: 11.5px; color: #f4e6c8; }
+.helpmissions .hmhead { font-family: var(--font-display); font-size: 13px; color: #ffe6ac; display: flex; flex-wrap: wrap; gap: 4px 6px; align-items: baseline; }
+.helpmissions .hmhead b { color: #ffe066; font-family: var(--font-mono); }
+.helpmissions .hmttl { flex-basis: 100%; font-size: 10.5px; color: #ffd98e; }
+.helpmissions .hmlist { list-style: none; margin: 4px 0 0; padding: 0; display: flex; flex-direction: column; gap: 2px; }
+.helpmissions .hmlist li { font-size: 11px; color: #ecdfc4; }
+.helpmissions .hmlist li.done { color: #d8ffd6; }
+.helpmissions .hmlist li.failed { color: #ffb8a8; text-decoration: line-through; opacity: 0.8; }
+.helpmissions .hmp { font-family: var(--font-mono); color: #ffe08a; }
+.helpmissions .hmt { color: #ffe066; font-weight: 700; }
+.missionbox { border: 1px solid #6b5a2a; background: rgba(60, 44, 14, 0.5); border-radius: 12px; padding: 7px 9px; display: flex; flex-direction: column; gap: 4px; }
+.missionbox .mshead { display: flex; justify-content: space-between; align-items: baseline; font-family: var(--font-display); font-size: 14px; color: #ffe6ac; }
+.missionbox .mshead b { font-family: var(--font-mono); font-size: 12px; color: #ffe066; }
+.missionbox .mstitles { font-size: 11px; color: #ffd98e; }
+.missionbox ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 3px; }
+.missionbox li { display: flex; align-items: center; gap: 5px; flex-wrap: wrap; font-size: 11.5px; color: #eadfc8; border-bottom: 1px dashed #4a3d22; padding-bottom: 2px; }
+.missionbox li .msn { display: flex; flex-direction: column; flex: 1; min-width: 120px; line-height: 1.25; }
+.missionbox li .msn b { font-size: 11.5px; color: #fff0c8; }
+.missionbox li .msn small { font-size: 10px; color: #cdbf9f; }
+.missionbox li .msp { font-family: var(--font-mono); font-size: 11px; color: #ffe08a; }
+.missionbox li .mst { font-size: 10.5px; color: #ffe066; font-weight: 700; }
+.missionbox li.done { color: #d8ffd6; }
+.missionbox li.done .msn b { color: #d8ffd6; }
+.missionbox li.failed { opacity: 0.72; }
+.missionbox li.failed .msn b { color: #ffb8a8; text-decoration: line-through; }
+.help-atk { display: grid; grid-template-columns: 1fr 1fr; gap: 5px; font-size: 11.5px; }
+.help-atk div { background: rgba(0,0,0,0.25); border: 1px solid #34476b; border-radius: 9px; padding: 4px 7px; }
+.help-atk b { color: #ffe08a; }
+
+/* ================= 6차: 2.5D 골목 트럭 시뮬레이터 ================= */
+/* 로비: 혼자 장사 시뮬(1일차~) 풀폭 버튼 + 3열 모드 */
+.modes { grid-template-columns: 1fr 1fr 1fr; }
+.modebtn.sim { grid-column: 1 / -1; flex-direction: row; gap: 8px; min-height: 46px; padding: 6px 10px; border-color: #68d391; background: linear-gradient(180deg, #173a2b, #10261d); }
+.modebtn.sim .ico { font-size: 22px; }
+.modebtn.sim b { color: #b7f5cf; font-size: 15px; }
+.modebtn.sim small { text-align: left; color: #9fd9b8; }
+.modebtn.sim .simday { margin-left: auto; font-family: var(--font-mono); font-size: 11.5px; color: #ffe08a; white-space: nowrap; }
+
+/* 게임: 순수익 줄 */
+.netline { display: flex; align-items: baseline; gap: 5px; font-size: 10.5px; color: var(--muted); white-space: nowrap; overflow: hidden; }
+.netline b { font-family: var(--font-mono); font-size: 13px; color: #ffe08a; }
+.netline .nsub { margin-left: auto; font-size: 9.5px; color: #8fa0bd; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.netline.neg b { color: #ff9b8a; }
+
+/* 겨울 밤 골목 트럭 창밖 뷰 — 손님 영역 위 */
+.alley { position: relative; flex: none; height: 66px; border-radius: 14px; overflow: hidden; border: 1px solid #2c3f63; background: #0a1222; box-shadow: inset 0 0 18px rgba(0,0,0,0.55); }
+#alleyCv { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+.rivalChip { position: absolute; left: 6px; top: 5px; z-index: 4; font-size: 9.5px; font-weight: 700; color: #ecd9ff; background: rgba(46, 24, 78, 0.88); border: 1px solid #9a6be0; border-radius: 999px; padding: 1px 7px; white-space: nowrap; pointer-events: none; box-shadow: 0 0 10px rgba(150,100,255,0.35); }
+.rivalChip b { font-family: var(--font-mono); color: #ffe08a; }
+
+/* 트럭 옆에 걸린 빨간 미니 소화기 */
+.extbtn { position: absolute; right: 5px; top: 30px; z-index: 4; opacity: 0.92; width: 36px; height: 46px; border-radius: 10px; border: 1.5px solid #b3372c; background: linear-gradient(180deg, #e74a3a, #a51f16); box-shadow: 0 2px 0 #5c100a, 0 4px 10px rgba(0,0,0,0.45); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 0; font-size: 19px; line-height: 1; touch-action: none; padding: 0; }
+.extbtn span { font-size: 8px; font-weight: 900; color: #ffe1dc; letter-spacing: -0.02em; }
+.extbtn.hot { animation: extPulse 0.55s infinite alternate; border-color: #ffe066; box-shadow: 0 0 0 3px rgba(255,180,60,0.5), 0 0 16px rgba(255,120,40,0.9); }
+.extbtn.aim { transform: scale(0.94); }
+@keyframes extPulse { from { filter: brightness(1); } to { filter: brightness(1.35); } }
+
+/* 찬바람 돌풍 — 비닐 천막 배너 */
+.gust { position: absolute; left: 50%; top: 48px; transform: translateX(-50%); z-index: 5; border: 1.5px solid #9fd8ff; background: rgba(22, 52, 88, 0.94); color: #e6f5ff; border-radius: 999px; padding: 3px 11px; font-size: 11px; font-weight: 700; white-space: nowrap; box-shadow: 0 0 14px rgba(120,200,255,0.55); }
+.gust .gustIn { display: inline-block; animation: gustWobble 0.32s infinite alternate; }
+.gust b { color: #ffe08a; }
+@keyframes gustWobble { from { transform: rotate(-2.5deg); } to { transform: rotate(2.5deg); } }
+.stage.gusting .xmas-tarp.l { animation: tarpFlapL 0.26s infinite alternate; }
+.stage.gusting .xmas-tarp.r { animation: tarpFlapR 0.26s infinite alternate; }
+@keyframes tarpFlapL { from { transform: skewY(0deg); } to { transform: skewY(4deg) translateX(-4px); background: linear-gradient(90deg, rgba(226,240,255,0.42), rgba(226,240,255,0.12) 46%, rgba(226,240,255,0) 100%); } }
+@keyframes tarpFlapR { from { transform: skewY(0deg); } to { transform: skewY(-4deg) translateX(4px); background: linear-gradient(270deg, rgba(226,240,255,0.42), rgba(226,240,255,0.12) 46%, rgba(226,240,255,0) 100%); } }
+
+/* v11: 방해 동물(길고양이·비둘기) 제거 — #pest 스타일 삭제 */
+.trayrow { position: relative; }
+
+/* v27: 손님 카드 개별 '👋 인사' 버튼 제거 → 내 쪽 조리 바(#cookBar)의 일괄 '👋 인사' 버튼 1개로 통일(서빙 탭과 겹침 없음) */
+.cust { padding: 5px 4px 30px; }
+.cust .c-pbar { bottom: 5px; }
+.cust .c-trayhint { bottom: 18px; }
+.cust.greet::after { content: '금방 구워드릴게요~'; position: absolute; left: 50%; top: 40%; transform: translate(-50%, -50%); padding: 2px 6px; border-radius: 10px 10px 10px 2px; background: #eaf4ff; color: #1c3a66; font-size: 9.5px; font-weight: 800; white-space: nowrap; z-index: 5; box-shadow: 0 2px 10px rgba(0,0,0,0.5); animation: reactPop 0.3s cubic-bezier(.2,1.6,.4,1); }
+.cust.greet::before { content: '😊'; position: absolute; left: 50%; top: 24%; transform: translate(-50%, -50%); font-size: 13px; z-index: 5; pointer-events: none; animation: steamUp 0.9s ease-out; }
+
+/* 시식 버튼 (공격 줄 안 5번째 칸) */
+.atkbtns.five { grid-template-columns: repeat(5, 1fr); }
+.samplebtn { border: 1px solid var(--line); background: var(--panel); border-radius: 11px; padding: 2px 0 1px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px; min-height: 44px; opacity: 0.5; position: relative; overflow: hidden; }
+.samplebtn .ae { font-size: 15px; line-height: 1; }
+.samplebtn .an { font-size: 9px; color: var(--muted); font-weight: 700; white-space: nowrap; }
+.samplebtn .sg { position: absolute; left: 4px; right: 4px; bottom: 2px; height: 4px; border-radius: 999px; background: #0d1626; overflow: hidden; }
+.samplebtn .sg b { display: block; height: 100%; width: 0%; background: linear-gradient(90deg, #ff9b3d, #ffe066); }
+.samplebtn.ready { opacity: 1; border-color: #ffd166; background: linear-gradient(180deg, #5a3d10, #3a260c); box-shadow: 0 0 12px rgba(255,190,60,0.45); }
+.samplebtn.ready .an { color: #ffe08a; }
+.trayslot.locked { opacity: 0.28; border-style: dotted; }
+
+/* ===== v10: UI 톤 통일 — 따뜻한 흑갈색 바탕 · 황금 테두리 · Jua 제목 · 둥근 모서리 ===== */
+:root { --warmline: #6d4b1f; --warmline2: #8a6229; --warmcard: rgba(34, 24, 10, 0.9); }
+.chip, .tbtn { background: var(--warmcard); border-color: var(--warmline); }
+.chip { font-family: var(--font-display); letter-spacing: .01em; }
+.cust { border-color: var(--warmline); border-radius: 13px; background: linear-gradient(180deg, #2a2318, #1b1610); }
+.cust.empty { border-color: #4a3a22; }
+.tubbtn { border-color: var(--warmline2); }
+.trayrow { border-color: var(--warmline2); border-radius: 13px; }
+#toastBar { border-color: var(--warmline2); background: rgba(26, 18, 8, 0.92); color: #f5e6c8; font-family: var(--font-display); }
+.tgauge .tbar, .bar { border-color: var(--warmline); background: #17120c; }
+.atkbtn, .samplebtn { border-color: var(--warmline); background: var(--warmcard); }
+.extbtn { border-color: #b3372c; border-radius: 12px; }
+.presshud { transition: border-color .1s; }
+
+/* v10: 시뮬레이터 일차별 이벤트 배너 */
+.eventBanner { flex: none; min-height: 22px; display: flex; align-items: center; justify-content: center; padding: 2px 10px; border-radius: 999px; border: 1.5px solid #ffcf6a; background: linear-gradient(90deg, rgba(84, 52, 8, 0.94), rgba(52, 34, 10, 0.94)); color: #ffeab4; font-family: var(--font-display); font-size: 11.5px; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; box-shadow: 0 0 12px rgba(255, 190, 70, 0.32); }
+/* v10: 하단 🧺 보온 쟁반 칸 반짝 — 3D 쟁반 탭과 직관적 연결 */
+.trayslots.flash { animation: trayFlash .45s ease-in-out 2; }
+.trayslots.flash-serve { box-shadow: 0 0 0 2px rgba(255, 214, 96, 0.75), 0 0 14px rgba(255, 190, 70, 0.6); border-radius: 9px; }
+.trayslots.flash-miss { box-shadow: 0 0 0 2px rgba(255, 120, 90, 0.75), 0 0 12px rgba(255, 90, 60, 0.5); border-radius: 9px; }
+@keyframes trayFlash { 0%, 100% { filter: brightness(1); transform: translateY(0); } 50% { filter: brightness(1.6); transform: translateY(-2px); } }
+/* v10: 고구마 호떡 해금 시 5칸 재료통 · 신메뉴 버튼 */
+.tubrow.five { grid-template-columns: repeat(5, 1fr); gap: 4px; }
+.tubrow.five .tubbtn { padding: 3px 2px; gap: 2px; }
+.tubrow.five .tubbtn .te { font-size: 17px; }
+.tubrow.five .tubbtn .tt2 { min-width: 0; }
+.tubrow.five .tubbtn .tt2 b { font-size: 10px; letter-spacing: -0.02em; }
+.tubrow.five .tubbtn .tt2 small { font-size: 7.5px; letter-spacing: -0.03em; }
+.tubbtn.menu-new { border-color: #e08a3a; background: linear-gradient(180deg, #45280e, #2a1808); box-shadow: inset 0 0 0 1px rgba(255, 180, 90, 0.22); }
+.tubbtn.menu-new .te { filter: drop-shadow(0 0 4px rgba(255, 150, 60, 0.75)); }
+/* v10: 연속 완벽/취향 맞춤 단골 보너스 리액션 강조 */
+.cust.react-regular::after { background: #fff0c2; color: #7a3c04; box-shadow: 0 0 16px rgba(255, 190, 70, 0.95), 0 2px 10px rgba(0,0,0,0.5); }
+.cust.impatient { border-color: #ff9b5c; }
+.cust.impatient .c-pbar { box-shadow: 0 0 8px rgba(255, 130, 70, 0.6); }
+/* v10: 대결 중 상단 HUD 겹침 정리 — rivalChip 은 스테이지 우하단 2줄 컴팩트 칩(기름병 잔량 바/쓰레기 라벨과 겹치지 않음) */
+.rivalChip { left: auto; right: 6px; top: auto; bottom: 6px; display: flex; flex-direction: column; align-items: flex-end; line-height: 1.18; text-align: right; padding: 3px 7px; border-radius: 10px; }
+
+/* 일일 정산서 업그레이드 상점 */
+#pOver.settle h2 { color: #b7f5cf; text-shadow: 0 0 18px rgba(100,220,150,0.45); }
+.simShop { display: flex; flex-direction: column; gap: 5px; border-top: 1px dashed #3d5375; padding-top: 7px; }
+.simShop h4 { margin: 0; font-family: var(--font-display); font-weight: 400; font-size: 14px; color: #ffe3a6; display: flex; align-items: center; gap: 5px; }
+.simShop h4 b { margin-left: auto; font-family: var(--font-mono); font-size: 12px; color: #ffe08a; }
+#simShopList { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }
+#simShopList li { display: flex; align-items: center; gap: 6px; background: rgba(0,0,0,0.22); border: 1px solid #34476b; border-radius: 10px; padding: 4px 6px; }
+#simShopList .ue { font-size: 17px; flex: none; }
+#simShopList .ut { flex: 1; min-width: 0; display: flex; flex-direction: column; line-height: 1.2; }
+#simShopList .ut b { font-size: 12px; color: #ffe8c0; }
+#simShopList .ut small { font-size: 9.5px; color: var(--muted); }
+#simShopList .ubuy { flex: none; border: 1px solid #ffcf5c; background: linear-gradient(180deg, #5a3d10, #3a260c); color: #ffe08a; border-radius: 9px; font-size: 10.5px; font-weight: 800; padding: 4px 7px; min-width: 62px; white-space: nowrap; }
+#simShopList .ubuy:disabled { opacity: 0.4; border-color: var(--line); background: var(--panel); color: var(--muted); }
+#simShopList li.owned { border-color: #2e7a53; background: rgba(20, 60, 40, 0.4); }
+#simShopList li.owned .ubuy { border-color: #2e7a53; background: transparent; color: #9fe7bb; }
+/* v11: 알바 레벨 배지 · 부분 보유(고용됨) 행 */
+#simShopList li.partial { border-color: #6a7f3a; background: rgba(46, 54, 18, 0.4); }
+#simShopList li.partial .ubuy { border-color: #ffcf5c; background: linear-gradient(180deg, #5a3d10, #3a260c); color: #ffe08a; }
+#simShopList .slv { display: inline-block; font-style: normal; font-size: 8.5px; font-weight: 700; color: #b7f5cf; border: 1px solid #2e7a53; border-radius: 6px; padding: 0 4px; margin-left: 3px; vertical-align: 1px; white-space: nowrap; }
+.settleRows li.staffwage b { color: #ffc9a8; }
+.settleRows li.staffserve b { color: #c8f2ff; }
+.settleRows li.net { border-top: 1px solid #ffd166; padding-top: 4px; }
+.settleRows li.net b { color: #b7f5cf; font-size: 14px; }
+
+@media (max-height: 720px) {
+  .alley { height: 56px; }
+  .modebtn.sim { min-height: 40px; }
+  .htitle { font-size: 22px; }
+  .modebtn { min-height: 54px; padding: 6px 4px; }
+  .cust { min-height: 74px; }
+  .cust .c-emoji { font-size: 19px; }
+  .ingbtn { min-height: 44px; }
+  .atkbtn { min-height: 40px; }
+  .trayslot { height: 28px; font-size: 15px; }
+  .chatbox { height: 110px; }
+}
+
+/* v27: 내 쪽 조리 바 — 특제 토핑(시나몬·꿀+) + 손님 일괄 인사. 스테이지 밖(내 쪽)이라 손님 얼굴을 가리지 않는다
+   · 세로(기본): 하단 바(#gamefoot, '그만 굽기' 옆) 왼쪽에 절대 배치 — 스테이지 높이를 줄이지 않아 3D 화면 비율 그대로
+   · 가로·데스크톱: 왼쪽 재료 날개 맨 아래에 흐름 배치(landscape 미디어 쿼리에서 position: static) */
+.cookbar { box-sizing: border-box; position: absolute; left: 0; bottom: 0; z-index: 7; display: flex; align-items: center; justify-content: flex-start; gap: 6px; }
+.toprow { box-sizing: border-box; display: flex; gap: 4px; align-items: center; }
+.toprow[hidden] { display: none; }
+.topbtn { position: relative; box-sizing: border-box; width: 64px; height: 28px; padding: 0 4px; border-radius: 999px; border: 1.4px solid rgba(255,206,120,0.72); background: rgba(34,24,10,0.86); color: #ffe9c4; font-family: Jua, "Noto Sans KR", sans-serif; font-weight: 800; font-size: 11px; line-height: 1; white-space: nowrap; display: flex; align-items: center; justify-content: center; cursor: pointer; touch-action: manipulation; }
+.topbtn.on { border-color: #ffe066; background: linear-gradient(180deg, #7a520f, #4a3108); color: #fff6cc; box-shadow: 0 0 0 2px rgba(255,220,110,0.55), 0 0 12px rgba(255,180,60,0.85); animation: topArmedPulse 0.7s ease-in-out infinite alternate; }
+.topbtn.on::after { content: '뿌림'; position: absolute; top: -8px; right: -5px; font-size: 8px; padding: 0 3px; border-radius: 6px; background: #ffe066; color: #4a2e00; line-height: 12px; box-shadow: 0 1px 4px rgba(0,0,0,0.5); }
+@keyframes topArmedPulse { from { box-shadow: 0 0 0 2px rgba(255,220,110,0.42), 0 0 7px rgba(255,180,60,0.55); } to { box-shadow: 0 0 0 3px rgba(255,224,102,0.82), 0 0 16px rgba(255,190,70,0.98); } }
+.greetall { box-sizing: border-box; display: inline-flex; align-items: center; justify-content: center; gap: 3px; height: 28px; padding: 0 9px; border-radius: 999px; border: 1.5px solid #5b7bc4; background: rgba(24, 40, 74, 0.95); color: #d9e8ff; font-family: Jua, "Noto Sans KR", sans-serif; font-weight: 800; font-size: 11px; line-height: 1; white-space: nowrap; cursor: pointer; touch-action: manipulation; }
+.greetall[hidden] { display: none; }
+.greetall .gcount { font-family: var(--font-mono); font-size: 10px; font-weight: 800; min-width: 15px; height: 15px; line-height: 15px; padding: 0 3px; border-radius: 999px; background: #2f5aa8; color: #ffffff; text-align: center; }
+.greetall .gcount[hidden] { display: none; }
+.greetall:disabled { opacity: 0.42; cursor: default; }
+.greetall.ready { border-color: #8fd3ff; color: #f0f8ff; background: linear-gradient(180deg, rgba(42, 74, 134, 0.96), rgba(22, 40, 78, 0.96)); animation: greetReadyPulse 0.7s ease-in-out infinite alternate; }
+.greetall.ready:active { transform: scale(0.95); }
+@keyframes greetReadyPulse { from { box-shadow: 0 0 0 1px rgba(140,210,255,0.25), 0 0 6px rgba(90,170,255,0.45); } to { box-shadow: 0 0 0 2px rgba(140,210,255,0.5), 0 0 14px rgba(90,170,255,0.85); } }
+/* ===== v14: 세로·가로 반응형 와이드 모드 ===== */
+/* 세로(기본): .sidepanel · .wing 은 display:contents — 자식들이 #pGame 플렉스 항목으로 기존 순서 그대로 놓인다 */
+#pGame > .scorebar { order: 1; }
+#pGame > #custs { order: 2; }
+#pGame > #toastBar { order: 3; }
+#eventBanner { order: 4; }
+#pGame > .stage { order: 5; }
+.sidepanel, .wing { display: contents; }
+#tubRow { order: 6; }
+.atkrow { order: 7; }
+#trayRow { order: 8; }
+.gamefoot { order: 9; }
+
+@media (orientation: landscape) and (min-width: 520px) {
+  #app { max-width: 1380px; width: 100%; gap: 3px;
+    padding: calc(3px + env(safe-area-inset-top, 0px)) max(8px, env(safe-area-inset-right, 0px)) calc(3px + env(safe-area-inset-bottom, 0px)) max(8px, env(safe-area-inset-left, 0px)); }
+  body[data-screen="lobby"] #app { max-width: 1040px; }
+  body::before { height: 9px; opacity: 0.7; }
+  .top { min-height: 21px; gap: 6px; }
+  .brand { font-size: 13px; }
+  .topright { gap: 4px; }
+  .tbtn { min-width: 24px; height: 22px; font-size: 12px; padding: 0 6px; }
+  .chip { height: 17px; font-size: 9px; padding: 0 6px; }
+
+  /* ---- 인게임(v22): 3열 대칭 — 왼쪽 날개(재료) · 정중앙 메인(점수·손님 3·토스트·3D 불판) · 오른쪽 날개(쟁반·견제/시식·힌트/그만 굽기) ----
+     불판이 화면 정중앙에 오고 양쪽 날개는 같은 폭이라 좌우 균형이 맞는다. */
+  #pGame { display: grid; flex: 1; min-height: 0;
+    grid-template-columns: clamp(86px, 11.5vw, 130px) minmax(0, 1fr) clamp(86px, 11.5vw, 130px);
+    grid-template-rows: auto auto auto minmax(0, 1fr);
+    grid-template-areas: "left score right" "left custs right" "left toast right" "left stage right";
+    column-gap: 6px; row-gap: 3px; }
+  .wing { display: flex; flex-direction: column; gap: 4px; min-width: 0; min-height: 0; overflow: hidden; }
+  .wing > *, .wing > #trayRow, .wing > #tubRow, .wing > #eventBanner, .wing > .atkrow, .wing > .gamefoot { order: 0; }
+  .wingL { grid-area: left; }
+  .wingR { grid-area: right; }
+  .scorebar { grid-area: score; display: grid; gap: 2px 8px; align-items: center;
+    grid-template-columns: minmax(40px, 1fr) minmax(0, auto); grid-template-areas: "my my" "bar net" "opp opp"; }
+  .myline { grid-area: my; }
+  .scorebar .bar { grid-area: bar; height: 5px; }
+  .netline { grid-area: net; max-width: 230px; justify-content: flex-end; }
+  #oppRow { grid-area: opp; }
+  .myline { gap: 5px; }
+  .myline .myname { font-size: 10px; }
+  .myline #myMoney { font-size: 17px; }
+  .myline #targetLabel { font-size: 10px; }
+  .myline #timer { font-size: 10.5px; }
+  .myline #modeTag { font-size: 9.5px; padding: 0 6px; }
+  .netline { font-size: 9px; }
+  .netline b { font-size: 11px; }
+  .netline .nsub { font-size: 8px; }
+  .opp { padding: 1px 5px; font-size: 10px; }
+  .opp .om { font-size: 10px; }
+
+  #custs { grid-area: custs; gap: 4px; }
+  .cust { min-height: 52px; padding: 2px 6px 13px; flex-direction: row; align-items: center; justify-content: center; gap: 5px; border-radius: 11px; }
+  .cust.empty { padding-bottom: 6px; }
+  .cust .c-emoji { font-size: 19px; line-height: 1; }
+  .cust .c-label { font-size: 9px; }
+  .cust .c-order { font-size: 13px; gap: 1px; }
+  .cust .c-order .need { font-size: 10.5px; }
+  .cust .c-pbar { left: 5px; right: 5px; bottom: 3px; height: 5px; }
+  .cust .c-trayhint { bottom: 10px; left: 5px; right: 5px; text-align: left; font-size: 8.5px; height: 11px; line-height: 11px; }
+  .cust .c-trayhint.sp-tip { font-size: 8px; }
+  .cust .c-pref { top: 2px; left: 3px; font-size: 7.5px; padding: 0 3px; }
+  .cust .c-tag { top: 2px; right: 3px; font-size: 8px; padding: 0 3px; }
+  .cust.react::after { top: 44%; font-size: 9px; }
+
+  #toastBar { grid-area: toast; height: 20px; font-size: 10.5px; }
+  .stage { grid-area: stage; min-height: 0; height: 100%; border-radius: 13px; }
+  .extbtn { right: 4px; top: 25px; width: 30px; height: 38px; font-size: 16px; border-radius: 10px; }
+  .extbtn span { font-size: 7px; }
+  /* v26: 가로에서 피버 배너·돌풍 버튼이 3D 손님 배지(y 26~43)와 겹치지 않도록 그 아래로 내린다 */
+  #feverBanner { top: 46px; font-size: 11px; padding: 2px 10px; }
+  .gust { top: 46px; font-size: 10px; padding: 2px 9px; }
+  .rivalChip { font-size: 8.5px; padding: 2px 6px; }
+  .hud { font-size: 10px; }
+  #comboTag { font-size: 13px; }
+  #fireTag { font-size: 10px; padding: 0 6px; }
+
+  /* 왼쪽 날개: 재료 버튼 세로 1열 — 왼손 엄지로 누르기 편한 큰 버튼(최대 420px) + v27: 맨 아래 내 쪽 조리 바(토핑 2종 · 일괄 인사) */
+  .wingL { justify-content: center; }
+  .wingL > #tubRow { flex: 0 1 420px; height: auto; max-height: none; min-height: 0; margin: 0; display: grid; grid-template-columns: 1fr; grid-template-rows: repeat(4, minmax(0, 1fr)); gap: 4px; }
+  .wingL > #tubRow.five { grid-template-columns: 1fr; grid-template-rows: repeat(5, minmax(0, 1fr)); gap: 3px; }
+  .cookbar { position: static; left: auto; bottom: auto; z-index: auto; flex-direction: column; align-items: stretch; justify-content: center; gap: 3px; width: 100%; }
+  .gamefoot { justify-content: space-between; }
+  .gamefoot .hint { display: block; }
+  .cookbar .toprow { width: 100%; gap: 2px; }
+  .topbtn { flex: 1 1 0; width: auto; min-width: 0; height: 22px; padding: 0 1px; font-size: 8.5px; letter-spacing: -0.03em; }
+  .topbtn.on::after { display: none; }
+  .greetall { width: 100%; height: 24px; padding: 0 4px; font-size: 10px; gap: 2px; }
+  .greetall .gcount { font-size: 9px; min-width: 13px; height: 13px; line-height: 13px; padding: 0 2px; }
+  .tubrow { grid-template-columns: 1fr; gap: 4px; }
+  .tubrow.five { grid-template-columns: 1fr; gap: 3px; }
+  /* v23: 슬림 날개(clamp(86px,11.5vw,130px)) — 97px 폭에서도 글자 잘림 없이 터치 높이 유지 */
+  .tubbtn { min-height: 0; height: 100%; padding: 2px 3px; border-radius: 12px; gap: 1px; flex-direction: column; }
+  .tubbtn .te { font-size: 23px; }
+  .tubbtn .tt2 { align-items: center; }
+  .tubbtn .tt2 b { font-size: 12.5px; }
+  .tubbtn .tt2 small { font-size: 9px; }
+  .tubrow.five .tubbtn { min-height: 0; padding: 2px 3px; }
+  .tubrow.five .tubbtn .te { font-size: 19px; }
+  .tubrow.five .tubbtn .tt2 b { font-size: 11.5px; }
+  .tubrow.five .tubbtn .tt2 small { font-size: 8.5px; }
+
+  /* 오른쪽 날개: 보온 쟁반(2열×5행) → 이벤트 배너 → 견제/시식(2열×3행) → 힌트/그만 굽기 */
+  #trayRow { display: flex; flex-direction: column; align-items: stretch; gap: 2px; padding: 3px 4px 4px; border-radius: 11px; }
+  .trayhead { flex-direction: row; justify-content: space-between; align-items: center; min-width: 0; gap: 2px; }
+  .trayhead .tt { font-size: 9px; white-space: nowrap; }
+  .trayhead .tc { font-size: 9px; }
+  .trayslots { flex: none; grid-template-columns: repeat(2, minmax(0, 1fr)); grid-auto-rows: auto; gap: 2px; }
+  .trayslot { height: 28px; font-size: 15px; border-radius: 7px; }
+  .trayslot .pstar { font-size: 7.5px; }
+  .trayslot .crispmark { font-size: 7.5px; }
+  .trayslot .goldmark { font-size: 7.5px; }
+
+  .wingR > .atkrow { flex-direction: column; align-items: stretch; gap: 2px; }
+  .wingR { justify-content: space-between; }
+  .atkrow { flex-direction: column; align-items: stretch; gap: 2px; }
+  .tgauge { flex: none; width: 100%; flex-direction: row; align-items: center; gap: 3px; }
+  .tgauge .tl { font-size: 8.5px; white-space: nowrap; }
+  .tgauge .tbar { flex: 1; height: 6px; min-width: 0; }
+  .atkbtns, .atkbtns.five { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 2px; }
+  .atkbtns.five > :last-child { grid-column: 1 / -1; }
+  .atkbtn, .samplebtn { min-height: 44px; padding: 1px 0; border-radius: 9px; }
+  .atkbtn .ae, .samplebtn .ae { font-size: 16px; }
+  .atkbtn .an, .samplebtn .an { font-size: 8px; }
+  .samplebtn { flex-direction: row; gap: 3px; min-height: 28px; }
+  .samplebtn .sg { left: 3px; right: 3px; bottom: 1px; height: 3px; }
+
+  .eventBanner { min-height: 16px; font-size: 9px; padding: 1px 6px; }
+  .gamefoot { min-height: 34px; gap: 4px; }
+  .gamefoot .hint { font-size: 8.5px; }
+  .gamefoot .btn { min-height: 34px; height: 34px; padding: 0 8px; font-size: 11.5px; }
+
+  /* 로비·게임방: 가로 저높이에서도 한 화면 */
+  body[data-screen="lobby"] .hsub { display: none; }
+  body[data-screen="lobby"] .hero { padding-top: 0; }
+  /* v15: 가로(폰 가로·데스크톱)에서는 설치 바와 공유 바를 한 줄 2열로 — 세로 높이를 늘리지 않는다 */
+  .pwaline { flex-direction: row; gap: 8px; }
+  .pwaline > .installbar, .pwaline > .sharebar { flex: 1 1 0; min-width: 0; }
+  .sharebtn { min-height: 32px; padding: 0 10px; font-size: 12.5px; }
+  .installhint, .sharehint { -webkit-line-clamp: 1; font-size: 10px; }
+  #pRoom .roomacts .btn { height: 38px; }
+}
+@media (orientation: landscape) and (min-width: 1000px) {
+  .cust { min-height: 56px; }
+  .cust .c-emoji { font-size: 23px; }
+  .cust .c-label { font-size: 10.5px; }
+  .cust .c-order { font-size: 15px; }
+  .cust .c-order .need { font-size: 12px; }
+  .cust .c-trayhint { font-size: 9.5px; height: 12px; line-height: 12px; }
+  .myline #myMoney { font-size: 20px; }
+  .tubbtn { min-height: 0; }
+  .tubbtn .te { font-size: 28px; }
+  .tubbtn .tt2 b { font-size: 14.5px; }
+  .tubbtn .tt2 small { font-size: 10px; }
+  .tubrow.five .tubbtn .te { font-size: 24px; }
+  .sidepanel { justify-content: normal; }
+  .wing { gap: 5px; }
+  .wingR > .atkrow { margin-top: 0; }
+  .wingR > #trayRow { flex: none; }
+  .trayhead .tt, .trayhead .tc { font-size: 10px; }
+  .trayslots { grid-auto-rows: 34px; }
+  .trayslot { height: 34px; font-size: 18px; }
+  .atkbtns, .atkbtns.five { gap: 3px; }
+  .atkbtn, .samplebtn { min-height: 56px; }
+  .samplebtn { min-height: 40px; }
+  .atkbtn .ae, .samplebtn .ae { font-size: 21px; }
+  .atkbtn .an, .samplebtn .an { font-size: 9.5px; }
+  .gamefoot { min-height: 38px; }
+  .gamefoot .hint { font-size: 9.5px; }
+  .gamefoot .btn { min-height: 38px; height: 38px; padding: 0 10px; font-size: 12.5px; }
+  /* v27: 데스크톱 — 왼쪽 재료 날개 아래 내 쪽 조리 바 크기 */
+  .topbtn { height: 24px; font-size: 10px; }
+  .greetall { height: 26px; font-size: 11px; }
+}
+
+/* ===== v16: 저높이 가로(아이폰 Safari 가로 — 주소창·하단바로 가용 높이 280~340px까지 줄어든다) =====
+   · 세로를 잡아먹는 상단 바·점수 줄·손님 카드·토스트·사이드 패널을 더 낮게 압축해 3D 스테이지(.stage)가
+     가용 높이의 60% 이상(320px 뷰포트에서 185px 이상)을 갖게 한다
+   · 844×390·932×430 같은 일반 가로에서도 적용 — 터치 최소 높이(재료 44 · 공격/시식 44 · 그만 굽기 32)는 유지
+   · 340px 이하 초저높이(iPhone SE 가로 등)에서는 버튼을 한 단계 더 낮추고 로비 제목·기록 줄을 접는다 */
+@media (orientation: landscape) and (max-height: 440px) {
+  #app { gap: 2px; padding: calc(2px + env(safe-area-inset-top, 0px)) max(8px, env(safe-area-inset-right, 0px)) calc(2px + env(safe-area-inset-bottom, 0px)) max(8px, env(safe-area-inset-left, 0px)); }
+  body::before { height: 6px; }
+  .top { min-height: 18px; gap: 5px; }
+  .brand { font-size: 12px; }
+  .tbtn { min-width: 22px; height: 19px; font-size: 11px; padding: 0 5px; }
+  .chip { height: 15px; font-size: 8.5px; padding: 0 5px; }
+
+  /* 인게임 — 점수 줄을 2줄(매출·순수익 / 진행 바 / 상대 줄)로 접고 상단·손님·토스트를 압축 */
+  #pGame { column-gap: 5px; row-gap: 1px; grid-template-columns: clamp(86px, 11.5vw, 130px) minmax(0, 1fr) clamp(86px, 11.5vw, 130px); }
+  .scorebar { gap: 0 6px; grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: "my net" "bar bar" "opp opp"; }
+  .myline { gap: 4px; flex-wrap: nowrap; white-space: nowrap; overflow: hidden; }
+  .myline > * { flex: none; }
+  .myline .myname { font-size: 9px; }
+  .myline #myMoney { font-size: 14px; line-height: 1; }
+  .myline #targetLabel { font-size: 9px; }
+  .myline #timer { font-size: 9.5px; }
+  .myline #modeTag { font-size: 8.5px; padding: 0 5px; }
+  .scorebar .bar { height: 4px; }
+  .netline { max-width: 200px; font-size: 8.5px; gap: 3px; }
+  .netline b { font-size: 10px; }
+  .netline .nsub { font-size: 7.5px; }
+  .opp { padding: 0 4px; font-size: 8.5px; line-height: 1.2; }
+  .opp .om { font-size: 9px; }
+  .opp .obar { height: 4px; }
+
+  #custs { gap: 3px; }
+  .cust { min-height: 36px; padding: 1px 5px 11px; gap: 4px; }
+  .cust .c-emoji { font-size: 16px; }
+  .cust .c-label { font-size: 8px; }
+  .cust .c-order { font-size: 11.5px; }
+  .cust .c-order .need { font-size: 9px; }
+  .cust .c-pbar { bottom: 2px; height: 4px; }
+  .cust .c-trayhint { bottom: 8px; font-size: 7.5px; height: 10px; line-height: 10px; }
+  .cust .c-pref { top: 1px; left: 2px; font-size: 7px; padding: 0 3px; }
+  .cust .c-tag { top: 1px; right: 2px; font-size: 7.5px; padding: 0 3px; }
+  .cust.react::after { font-size: 8.5px; }
+
+  #toastBar { height: 15px; font-size: 9.5px; padding: 0 8px; }
+  .stage { border-radius: 11px; }
+  .extbtn { right: 3px; top: 22px; width: 27px; height: 34px; font-size: 14px; }
+  #feverBanner { top: 46px; font-size: 10px; padding: 1px 8px; }
+  .gust { top: 46px; font-size: 9.5px; padding: 1px 8px; }
+  #comboTag { font-size: 12px; }
+  #fireTag { font-size: 9px; }
+  .hud { font-size: 9px; }
+
+  /* 양쪽 날개 — 한 줄이라도 더 줄여 스크롤·잘림 없이 모두 보이게 */
+  .wing { gap: 3px; }
+  .wingL > #tubRow { gap: 3px; }
+  .tubrow { gap: 3px; }
+  .tubbtn { min-height: 0; padding: 1px 3px; gap: 1px; }
+  .tubbtn .te { font-size: 22px; }
+  .tubbtn .tt2 b { font-size: 12.5px; }
+  .tubbtn .tt2 small { font-size: 9px; }
+  .tubrow.five, .wingL > #tubRow.five { gap: 2px; }
+  .tubrow.five .tubbtn { min-height: 0; padding: 1px 2px; }
+  .tubrow.five .tubbtn .te { font-size: 18px; }
+  .tubrow.five .tubbtn .tt2 b { font-size: 11px; }
+  .tubrow.five .tubbtn .tt2 small { font-size: 8px; }
+  #trayRow { gap: 2px; padding: 3px 4px 4px; }
+  .trayhead .tt { font-size: 8px; }
+  .trayhead .tc { font-size: 8.5px; }
+  .trayslots { gap: 2px; }
+  .trayslot { height: 22px; font-size: 13px; border-radius: 7px; }
+  .trayslot .pstar, .trayslot .crispmark, .trayslot .goldmark { font-size: 7px; }
+  .atkrow, .wingR > .atkrow { gap: 2px; }
+  .atkbtns, .atkbtns.five { gap: 2px; }
+  .tgauge { gap: 4px; }
+  .tgauge .tl { font-size: 8.5px; }
+  .tgauge .tbar { height: 6px; }
+  .atkbtn { min-height: 44px; padding: 1px 0; border-radius: 9px; }
+  .samplebtn { min-height: 30px; padding: 1px 0; border-radius: 9px; }
+  .atkbtn .ae, .samplebtn .ae { font-size: 16px; }
+  .atkbtn .an, .samplebtn .an { font-size: 8px; }
+  .eventBanner { min-height: 14px; font-size: 9px; padding: 0 8px; }
+  .gamefoot { min-height: 32px; gap: 4px; }
+  .gamefoot .hint { font-size: 8px; }
+  .gamefoot .btn { min-height: 32px; height: 32px; padding: 0 9px; font-size: 11px; }
+  /* v27: 저높이 가로 — 내 쪽 조리 바 압축 */
+  .cookbar { gap: 2px; }
+  .topbtn { height: 20px; font-size: 8px; }
+  .greetall { height: 22px; font-size: 9.5px; }
+
+  /* 로비·게임방도 저높이에서 방 목록이 보이도록 압축 */
+  #pLobby { gap: 4px; }
+  .hero { padding-top: 0; }
+  .htitle { font-size: 18px; }
+  .nickrow { gap: 6px; }
+  .nickrow label { font-size: 10.5px; }
+  .nickrow input { height: 28px; }
+  #lobbyStat { font-size: 10px; }
+  .modes { gap: 5px; }
+  .modebtn { min-height: 44px; padding: 4px 4px 3px; gap: 1px; }
+  .modebtn .ico { font-size: 16px; }
+  .modebtn b { font-size: 12px; }
+  .modebtn small { font-size: 9.5px; }
+  .modebtn.sim { min-height: 30px; padding: 2px 8px; gap: 6px; }
+  .modebtn.sim .ico { font-size: 16px; }
+  .modebtn.sim b { font-size: 12.5px; }
+  .modebtn.sim small { font-size: 9px; }
+  .modebtn.sim .simday { font-size: 10px; }
+  .bestrow { font-size: 10px; }
+  .multirow { gap: 4px; }
+  .multirow input, .multirow .btn { height: 30px; }
+  .multirow .btn { padding: 0 8px; font-size: 11.5px; }
+  .pwaline { gap: 5px; }
+  .installbar, .sharebar { min-height: 32px; padding: 2px 4px 2px 8px; }
+  .installbtn, .sharebtn { min-height: 30px; font-size: 11.5px; padding: 0 8px; }
+  .installhint, .sharehint { font-size: 9px; }
+  .ltabs { padding: 2px; }
+  .ltab { padding: 3px 0; font-size: 11px; }
+  .lsub { padding: 4px 8px 2px; font-size: 10px; }
+  #rooms { gap: 4px; padding: 0 6px 6px; }
+  .room { padding: 5px 7px; gap: 2px; }
+  .room .c-title { font-size: 12px; }
+  #roomsEmpty { padding: 10px 8px; font-size: 11px; }
+  .chatbox { height: 84px; }
+  .chatlog { font-size: 11px; }
+  .chatin { padding: 4px; gap: 4px; }
+  .chatin input, .chatin .btn { height: 26px; }
+  #pRoom { gap: 5px; }
+  .roomhead h2 { font-size: 17px; }
+  #plist li { min-height: 36px; padding: 5px 7px; }
+  .roomchat { min-height: 60px; }
+  #pRoom .roomacts .btn { height: 32px; }
+}
+/* 340px 이하 초저높이(iPhone SE 가로 568×280 · 주소창 있는 844×320) — 한 단계 더 압축 */
+@media (orientation: landscape) and (max-height: 340px) {
+  body[data-screen="lobby"] .hero, body[data-screen="lobby"] .bestrow { display: none; }
+  #pLobby { overflow-y: auto; }
+  .lobbygrid { flex: 1 0 96px; }
+  .tubbtn { min-height: 0; }
+  .tubbtn .te { font-size: 17px; }
+  .tubbtn .tt2 b { font-size: 11px; }
+  .tubbtn .tt2 small { font-size: 8px; }
+  .trayslot { height: 19px; font-size: 12px; }
+  .atkbtn { min-height: 36px; }
+  .samplebtn { min-height: 24px; }
+  .atkbtn .ae, .samplebtn .ae { font-size: 14px; }
+  .gamefoot { min-height: 26px; }
+  .gamefoot .btn { min-height: 26px; height: 26px; font-size: 10.5px; padding: 0 7px; }
+  .topbtn { height: 19px; font-size: 7.5px; }
+  .greetall { height: 21px; font-size: 9px; }
+  .eventBanner { min-height: 12px; font-size: 8.5px; }
+}
+/* 좁은 저높이 가로(568px급) — 점수 줄이 한 줄에 들어가도록 순수익 상세 꼬리표를 접는다(매출 줄바꿈으로 점수 줄이 높아지는 것 방지) */
+@media (orientation: landscape) and (max-width: 620px) and (max-height: 440px) {
+  .netline .nsub { display: none; }
+  .myline #targetLabel { font-size: 8.5px; }
+  .gamefoot .hint { display: none; }
+  .gamefoot .btn { flex: 1; }
+  .wing { gap: 2px; }
+  .tubbtn .te { font-size: 16px; }
+  .atkbtn { min-height: 32px; }
+  .samplebtn { min-height: 22px; }
+  .trayslot { height: 17px; }
+}
+
+/* ===== v17: 인터랙티브 튜토리얼 레이어 — 실제 철판·도마·손님 위 하이라이트 링 · 화살표 · 말풍선 ===== */
+.tutlayer { position: fixed; inset: 0; z-index: 46; pointer-events: none; }
+.tutring { position: fixed; border: 3px dashed #ffd75e; border-radius: 18px; animation: tutpulse 1s ease-in-out infinite; pointer-events: none; box-sizing: border-box; }
+@keyframes tutpulse { 0%, 100% { box-shadow: 0 0 0 3px rgba(255, 215, 94, 0.22), 0 0 16px rgba(255, 200, 80, 0.55), inset 0 0 14px rgba(255, 210, 100, 0.18); } 50% { box-shadow: 0 0 0 6px rgba(255, 215, 94, 0.12), 0 0 26px rgba(255, 200, 80, 0.95), inset 0 0 18px rgba(255, 210, 100, 0.26); } }
+.tutarrow { position: fixed; font-size: 26px; line-height: 1; transform: translate(-50%, -50%); filter: drop-shadow(0 2px 6px rgba(0, 0, 0, 0.65)); animation: tutbob 0.7s ease-in-out infinite; pointer-events: none; z-index: 2; }
+@keyframes tutbob { 0%, 100% { margin-top: 0; } 50% { margin-top: -7px; } }
+.tutbubble { position: fixed; left: 50%; transform: translateX(-50%); background: linear-gradient(180deg, rgba(48, 32, 10, 0.97), rgba(26, 18, 8, 0.97)); border: 2px solid #ffcf6a; border-radius: 16px; padding: 6px 10px 7px; box-shadow: 0 10px 30px rgba(0, 0, 0, 0.6), 0 0 18px rgba(255, 190, 70, 0.25); font-family: var(--font-display); color: #fff2d6; pointer-events: none; z-index: 3; box-sizing: border-box; }
+.tuttop { display: flex; align-items: center; gap: 6px; }
+.tutstep { flex: none; font: 800 10px var(--font-mono); background: #ffcf5c; color: #3b2300; border-radius: 999px; padding: 1px 7px; }
+.tuttitle { flex: 1; min-width: 0; font-size: 14px; color: #ffe3a6; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.tutskip { flex: none; border: 1px solid #8a6229; background: rgba(255, 255, 255, 0.08); color: #ffdca0; border-radius: 999px; font-size: 10px; padding: 2px 8px; font-family: var(--font-body); font-weight: 700; pointer-events: auto; }
+.tuttext { font-family: var(--font-body); font-size: 12.5px; line-height: 1.4; color: #fff6e2; margin-top: 3px; word-break: keep-all; }
+.tuttip { font-family: var(--font-body); font-size: 11px; color: #ffd98e; margin-top: 2px; }
+.tutdots { display: flex; gap: 4px; margin-top: 4px; }
+.tutdots i { width: 16px; height: 4px; border-radius: 999px; background: rgba(255, 255, 255, 0.18); }
+.tutdots i.on { background: #ffcf5c; }
+.tutdots i.done { background: #7bd88f; }
+.tutdone { position: fixed; left: 50%; top: 50%; transform: translate(-50%, -50%); width: min(88vw, 360px); background: linear-gradient(180deg, #2a3a26, #16211a); border: 2px solid #8fe0a2; border-radius: 18px; padding: 14px 14px 12px; text-align: center; box-shadow: 0 18px 50px rgba(0, 0, 0, 0.65), 0 0 30px rgba(120, 230, 150, 0.35); pointer-events: auto; z-index: 4; }
+.tutdonetitle { font-family: var(--font-display); font-size: 22px; color: #d8ffd6; }
+.tutdonetext { font-size: 12.5px; color: #d6ead2; margin: 5px 0 9px; }
+.tutdonebtns { display: grid; grid-template-columns: 1.2fr 1fr; gap: 7px; }
+.tutdonebtns .btn { height: 40px; }
+body:not([data-screen="game"]) .tutlayer { display: none; }
+@media (max-height: 440px) {
+  .tutbubble { padding: 4px 8px 5px; }
+  .tuttitle { font-size: 12px; }
+  .tuttext { font-size: 11px; }
+  .tuttip { font-size: 10px; }
+  .tutarrow { font-size: 22px; }
+}
+/* ===== v24: 쟁반 원터치 매칭 · 특제 토핑 · 원터치 기름 보충 · VIP · 목표 · 꾸미기 ===== */
+.trayslot.match:not(.golden) { border-style: solid; border-color: #7dffb0; box-shadow: 0 0 0 2px rgba(125,255,176,0.55), 0 0 10px rgba(255,214,90,0.75); animation: matchPulse .75s ease-in-out infinite alternate; }
+.trayslot.match-gold:not(.golden) { border-color: #ffe066; box-shadow: 0 0 0 2px rgba(255,224,102,0.7), 0 0 12px rgba(255,190,70,0.95); }
+.trayslot.match.golden { outline: 2.5px solid #7dffb0; outline-offset: -1px; }
+@keyframes matchPulse { from { filter: brightness(1); } to { filter: brightness(1.28); } }
+.trayslot.match::after { content: '👆'; position: absolute; top: -7px; right: -2px; font-size: 9px; filter: drop-shadow(0 1px 2px rgba(0,0,0,.8)); pointer-events: none; }
+.oilquick { box-sizing: border-box; position: absolute; z-index: 6; display: flex; align-items: center; justify-content: center; border-radius: 999px; border: 1.8px solid rgba(255,190,72,0.96); background: rgba(78,42,4,0.94); color: #fff2c4; font-family: Jua, "Noto Sans KR", sans-serif; font-weight: 800; padding: 0; margin: 0; line-height: 1; white-space: nowrap; box-shadow: 0 2px 8px rgba(0,0,0,0.45); cursor: pointer; touch-action: manipulation; animation: oilQuickPulse 0.62s ease-in-out infinite alternate; }
+.oilquick[hidden] { display: none; }
+.oilquick[data-mode="low"] { border-color: rgba(255,120,80,0.98); background: rgba(96,18,8,0.94); color: #ffe0d2; }
+@keyframes oilQuickPulse { from { filter: brightness(1); box-shadow: 0 2px 8px rgba(0,0,0,0.45), 0 0 0 rgba(255,200,80,0); } to { filter: brightness(1.35); box-shadow: 0 2px 8px rgba(0,0,0,0.45), 0 0 14px rgba(255,190,70,0.95); } }
+/* v27: armed 토핑 — 보온 쟁반 호떡 칸이 즉시 반응(뿌릴 준비 표시), 매칭 손님이면 더 강하게 */
+.trayslot.armed { border-style: solid; border-color: #ffd166; box-shadow: inset 0 0 0 1px rgba(255,209,102,0.55); }
+.trayslot.armed-match { border-color: #ffe066; box-shadow: 0 0 0 2px rgba(255,224,102,0.8), 0 0 13px rgba(255,180,60,0.95); animation: matchPulse 0.6s ease-in-out infinite alternate; }
+.trayslot .armedmark { position: absolute; top: -5px; left: -3px; font-size: 10px; line-height: 1; filter: drop-shadow(0 1px 2px rgba(0,0,0,0.9)); pointer-events: none; z-index: 2; }
+/* v25: 도마 2단계(속 넣음)에서 한 스푼 더 — '✨ 속 듬뿍' 버튼 */
+.extrafill { box-sizing: border-box; position: absolute; z-index: 6; display: flex; align-items: center; justify-content: center; border-radius: 999px; border: 1.8px solid rgba(255,224,102,0.98); background: linear-gradient(180deg, rgba(122,82,15,0.96), rgba(74,49,8,0.96)); color: #fff6cc; font-family: Jua, "Noto Sans KR", sans-serif; font-weight: 800; font-size: 12.5px; padding: 0; margin: 0; line-height: 1; white-space: nowrap; box-shadow: 0 2px 8px rgba(0,0,0,0.45); cursor: pointer; touch-action: manipulation; animation: extraFillPulse 0.7s ease-in-out infinite alternate; }
+.extrafill[hidden] { display: none; }
+@keyframes extraFillPulse { from { filter: brightness(1); box-shadow: 0 2px 8px rgba(0,0,0,0.45), 0 0 0 rgba(255,200,80,0); } to { filter: brightness(1.28); box-shadow: 0 2px 8px rgba(0,0,0,0.45), 0 0 14px rgba(255,196,70,0.95); } }
+.cust.vip { border-color: #ffd24a; background: linear-gradient(180deg, #4a3a10, #2a2108); box-shadow: inset 0 0 0 1px rgba(255,214,90,0.4), 0 0 10px rgba(255,190,60,0.35); }
+.cust.vip .c-label { color: #ffe08a; }
+.cust .c-extra { position: absolute; top: 3px; left: 4px; font-size: 8.5px; font-weight: 700; padding: 0 4px; border-radius: 6px; background: rgba(60,44,10,0.92); color: #ffe9b8; border: 1px solid rgba(255,196,92,0.75); white-space: nowrap; z-index: 2; }
+.cust.has-extra .c-pref:not(.c-lured) { top: 16px; }
+.cust.react-special::after { background: #fff3c4; color: #6a3a04; box-shadow: 0 0 16px rgba(255,200,80,0.95), 0 2px 10px rgba(0,0,0,0.5); }
+.myline #targetLabel.goal-met { color: #9ff5b8; font-weight: 800; text-shadow: 0 0 8px rgba(110,240,150,0.5); }
+@media (orientation: landscape) and (max-height: 440px) {
+  .cust .c-extra { top: 1px; left: 2px; font-size: 7px; padding: 0 3px; }
+  .cust.has-extra .c-pref:not(.c-lured) { top: 10px; }
+}
+</style>
+</head>
+<body data-screen="lobby" data-ltab="rooms">
+<div id="app">
+  <header class="top">
+    <div class="brand">🥞 호떡 타이쿤</div>
+    <div class="topright">
+      <span class="chip" id="verChip">v1</span>
+      <button class="tbtn" id="btnSfx" type="button" aria-label="효과음" aria-pressed="true">🔊</button>
+      <button class="tbtn" id="btnBgm" type="button" aria-label="배경음악" aria-pressed="false">🎵</button>
+      <button class="tbtn" id="btnTutorial" type="button" aria-label="튜토리얼" title="튜토리얼">📖</button>
+      <button class="tbtn" id="btnHelp" type="button" aria-label="도움말">❓</button>
+      <!-- v23: 화면 방향 모드 선택(자동 / 세로 고정 / 가로 고정) — 로비·게임 공통 상단 툴바 -->
+      <button class="tbtn oribtn" id="btnOri" type="button" aria-haspopup="menu" aria-expanded="false" aria-controls="oriPop" aria-label="화면 방향: 자동" title="화면 방향 (자동 / 세로 고정 / 가로 고정)">🔄 자동</button>
+      <div class="oripop" id="oriPop" role="menu" aria-label="화면 방향 선택" hidden>
+        <button class="oriopt on" id="oriAuto" type="button" role="menuitemradio" aria-checked="true" data-ori="auto">🔄 자동 <small>기기 회전</small></button>
+        <button class="oriopt" id="oriPortrait" type="button" role="menuitemradio" aria-checked="false" data-ori="portrait">📱 세로 고정</button>
+        <button class="oriopt" id="oriLandscape" type="button" role="menuitemradio" aria-checked="false" data-ori="landscape">🖥 가로 고정</button>
+      </div>
+    </div>
+  </header>
+
+  <!-- ================= 로비 ================= -->
+  <section id="pLobby" aria-label="로비">
+    <div class="hero">
+      <h1 class="htitle">달콤 바삭 호떡 타이쿤</h1>
+      <p class="hsub">겨울 밤 골목 호떡 트럭 시뮬레이터 — 통철판에서 굽고 눌러 밀어 보온하며 · 영업일 정산·업그레이드 · 맞은편 트럭과 순수익 대결!</p>
+    </div>
+    <div class="nickrow">
+      <label for="nick">사장님 이름</label>
+      <input id="nick" maxlength="10" autocomplete="off" placeholder="사장님">
+      <span id="lobbyStat">대기실 연결 중…</span>
+    </div>
+    <div class="modes">
+      <button class="modebtn sim" id="btnSim" type="button"><span class="ico">🚚</span><span><b>혼자 장사 시뮬</b> <small>· 영업일 정산·업그레이드</small></span><span class="simday" id="simChip">1일차</span></button>
+      <button class="modebtn solo" id="btnSolo" type="button"><span class="ico">🍯</span><b>자유 연습</b><small>최단 시간·최고 매출</small></button>
+      <button class="modebtn" id="btnAiEasy" type="button"><span class="ico">🔰</span><b>AI 골목 대결</b><small>보통 사장님</small></button>
+      <button class="modebtn" id="btnAiHard" type="button"><span class="ico">🔥</span><b>AI 골목 대결</b><small>어려움 사장님</small></button>
+    </div>
+    <div class="bestrow" id="bestInfo"></div>
+    <div class="multirow">
+      <button class="btn primary" id="btnCreate" type="button">＋ 방 만들기</button>
+      <button class="btn" id="btnQuick" type="button">⚡ 빠른 입장</button>
+      <input id="joinCode" maxlength="5" autocomplete="off" placeholder="방 코드 5자리" aria-label="방 코드">
+      <button class="btn" id="btnJoin" type="button">입장</button>
+    </div>
+    <!-- v12: PWA 앱 설치 버튼 · 홈 화면에 추가 안내 / v15: 친구에게 공유하기 버튼 -->
+    <div class="pwaline" id="pwaShareLine">
+      <div class="installbar" id="installBar">
+        <button class="btn installbtn" id="btnInstall" type="button" aria-haspopup="dialog" aria-controls="pInstall">📲 앱으로 설치</button>
+        <span class="installhint" id="installHint">홈 화면에 추가하면 주소창 없이 전체 화면으로 열려요</span>
+      </div>
+      <div class="sharebar" id="shareBar">
+        <button class="btn sharebtn" id="btnShare" type="button">🔗 친구에게 공유하기</button>
+        <span class="sharehint" id="shareHint">카톡·문자로 보내 같이 해요</span>
+      </div>
+    </div>
+    <div class="ltabs" role="tablist">
+      <button class="ltab on" type="button" data-ltab="rooms">🏠 방 목록</button>
+      <button class="ltab" type="button" data-ltab="chat">💬 대기실 채팅</button>
+    </div>
+    <div class="lobbygrid">
+      <div class="roomsbox">
+        <div class="lsub"><span>방 목록</span><span id="roomsSub"></span></div>
+        <ul id="rooms"></ul>
+        <div id="roomsEmpty">아직 열린 방이 없어요.<br>첫 번째 포장마차를 열어 보세요!</div>
+      </div>
+      <div class="chatbox">
+        <div class="lsub"><span>💬 대기실 채팅</span><span>서로 인사해요</span></div>
+        <ul class="chatlog" id="lchatLog"></ul>
+        <div class="chatin">
+          <input id="lchatIn" maxlength="80" autocomplete="off" placeholder="한 줄 채팅(80자)">
+          <button class="btn" id="btnLchat" type="button">보내기</button>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ================= 멀티 게임방(대기실) ================= -->
+  <section id="pRoom" hidden aria-label="게임방">
+    <div class="roomhead">
+      <h2 id="roomTitle">게임방</h2>
+      <div class="codebox"><span id="roomCode">-----</span><button class="btn sm" id="btnCopy" type="button">복사</button></div>
+    </div>
+    <p id="roomSub">1/4명</p>
+    <ul id="plist"></ul>
+    <div class="roomchat">
+      <ul class="chatlog" id="rchatLog"></ul>
+      <div class="chatin">
+        <input id="rchatIn" maxlength="80" autocomplete="off" placeholder="방 안 채팅">
+        <button class="btn" id="btnRchat" type="button">보내기</button>
+      </div>
+    </div>
+    <p class="roomhint" id="roomHint">방 코드를 친구에게 알려 주세요! 친구가 대기실 방 목록에서 클릭하거나 코드로 입장해요.</p>
+    <div class="roomacts">
+      <button class="btn" id="btnReady" type="button">준비</button>
+      <button class="btn primary" id="btnStart" type="button">시작</button>
+      <button class="btn danger" id="btnLeaveRoom" type="button">나가기</button>
+    </div>
+  </section>
+
+  <!-- ================= 인게임 ================= -->
+  <main id="pGame" hidden aria-label="게임 화면">
+    <div class="scorebar">
+      <div class="myline">
+        <span id="modeTag">혼자 연습</span>
+        <span class="myname" id="myName">나</span>
+        <b id="myMoney">0원</b>
+        <span id="targetLabel">/ 30,000원</span>
+        <span id="timer">0.0초</span>
+      </div>
+      <div class="bar"><i id="myBar"></i></div>
+      <div class="netline" id="netLine"><span>순수익</span><b id="myNet">0원</b><span class="nsub" id="netSub"></span></div>
+      <div id="oppRow"></div>
+    </div>
+
+    <div id="custs" aria-label="손님 주문"></div>
+
+    <!-- 자막(토스트)은 3D 스테이지를 가리지 않는 손님 카드 ↔ 스테이지 사이 1줄 상태바 -->
+    <div id="toastBar" data-kind="info" role="status" aria-live="polite"><span id="toastBox"></span></div>
+
+    <!-- v7: 하나의 통합 1인칭 3D WebGL 스테이지 (트럭 창문·겨울 골목·3D 손님·경쟁 트럭·통철판·도마·소화기) -->
+    <div class="stage" id="stage">
+      <canvas id="stove" aria-label="1인칭 3D 호떡 트럭 통철판 · 겨울 골목"></canvas>
+      <canvas id="ovcv" aria-hidden="true"></canvas>
+      <div class="hud" id="comboTag" hidden>🔥 0콤보</div>
+      <div class="hud" id="feverBanner" hidden>🔥 골든 피버 타임! 빠른 굽기 · 타지 않음 · 매출 2배</div>
+      <div class="hud" id="fireTag" hidden>🔥 강불 테러!</div>
+      <span class="rivalChip" id="rivalChip" hidden><span>🥞 맞은편 경쟁 트럭</span><span>순수익 <b id="rivalNet">0원</b></span></span>
+      <!-- 3D 빨간 미니 소화기 위에 겹치는 HUD 핫스팟 -->
+      <button class="extbtn" id="extBtn" type="button" aria-label="빨간 미니 소화기">🧯<span>소화기</span></button>
+      <button class="gust" id="gust" type="button" hidden><span class="gustIn">🌬️ 찬바람! <b>천막 닫기</b></span></button>
+      <!-- v24: 원터치 기름 보충 버튼(35% 미만일 때만) · 특제 토핑 버튼 2종 (render.js 가 빈 자리에 배치) -->
+      <button class="oilquick" id="oilQuick" type="button" hidden aria-label="기름 보충">🛢 기름 보충!</button>
+      <!-- v25: 도마 2단계(속 넣음)에서 한 스푼 더 넣는 '✨ 속 듬뿍' 버튼 (render.js 가 도마 옆 빈 자리에 배치) -->
+      <button class="extrafill" id="extraFill" type="button" hidden aria-label="속 듬뿍 넣기" title="✨ 속 듬뿍 — 소를 한 스푼 더 넣어요 (단가 +400원 · 과압 구간 78%로 더 민감)">✨ 속 듬뿍</button>
+      <!-- v27: 특제 토핑 버튼(#topRow)은 손님 얼굴을 가리지 않도록 내 쪽 조리 바(#cookBar, 왼쪽 재료 날개 아래)로 내렸다 -->
+    </div>
+
+    <!-- v22: 재료 통·쟁반 영역.
+         · 세로: .sidepanel · .wing 모두 display:contents — 자식들이 #pGame 플렉스 흐름(재료통→견제/공격→보온 쟁반→하단 힌트)을
+           order 값 그대로 잇는다(기존 세로 레이아웃 무회귀).
+         · 가로: 왼쪽 날개(.wingL = 재료 버튼, 왼손 엄지) + 정중앙 메인(점수·손님·토스트·3D 불판) + 오른쪽 날개(.wingR = 보온 쟁반·
+           이벤트·견제/시식·힌트/그만 굽기, 오른손 엄지) 3열 대칭 — 불판이 화면 정중앙에 온다 -->
+    <div class="sidepanel" id="sidePanel">
+      <!-- 왼쪽 날개: v7 HUD 재료통 (반죽·꿀·씨앗·치즈·고구마) -->
+      <div class="wing wingL" id="wingL">
+        <div class="tubrow" id="tubRow" aria-label="재료통">
+          <button class="tubbtn" type="button" data-tub="dough" aria-label="도마 생반죽 올리기"><span class="te">🥟</span><span class="tt2"><b>반죽</b><small>생반죽</small></span></button>
+          <button class="tubbtn" type="button" data-tub="honey" aria-label="꿀 호떡 빚기"><span class="te">🍯</span><span class="tt2"><b>꿀</b><small>1,500원</small></span></button>
+          <button class="tubbtn" type="button" data-tub="seed" aria-label="씨앗 호떡 빚기"><span class="te">🌻</span><span class="tt2"><b>씨앗</b><small>2,000원</small></span></button>
+          <button class="tubbtn" type="button" data-tub="cheese" aria-label="치즈 호떡 빚기"><span class="te">🧀</span><span class="tt2"><b>치즈</b><small>2,500원</small></span></button>
+        </div>
+        <!-- v27: 내 쪽 조리 바 — 특제 토핑(✨ 시나몬 · 🍯 꿀+) + 손님 일괄 👋 인사 버튼.
+             세로에서는 3D 스테이지 바로 아래(#cookBar order 6), 가로·데스크톱에서는 왼쪽 재료 날개 맨 아래에 놓인다.
+             손님 얼굴·몸통(3D 창문)을 절대 가리지 않고, 손님 카드 위 서빙 탭과도 겹치지 않는다. -->
+        <div class="cookbar" id="cookBar" aria-label="내 쪽 조리 도구">
+          <div class="toprow" id="topRow" hidden aria-label="특제 토핑">
+            <button class="topbtn" type="button" data-top="cinnamon" aria-pressed="false" title="✨ 시나몬 톡톡 — 누르면 다음에 서빙하는 호떡에 자동으로 뿌려져요 (시나몬 요청 손님이면 +500원)">✨ 시나몬</button>
+            <button class="topbtn" type="button" data-top="extraHoney" aria-pressed="false" title="🍯 꿀 한 스푼 더 — 누르면 다음에 서빙하는 호떡에 자동으로 뿌려져요 (꿀+ 요청 손님이면 +500원)">🍯 꿀+</button>
+          </div>
+          <button class="greetall" id="btnGreet" type="button" hidden aria-label="손님 모두에게 인사하기" title="👋 한 번 누르면 지금 앞에 있는 손님 모두에게 인사해요 (손님마다 대기시간 +8초 · 손님당 1회)"><span class="gtxt">👋 인사</span><b class="gcount" id="greetCount" hidden>0</b></button>
+        </div>
+      </div>
+
+      <!-- 오른쪽 날개: 보온 쟁반 → (이벤트 배너) → 견제/시식 → 힌트/그만 굽기 -->
+      <div class="wing wingR" id="wingR">
+        <div class="trayrow" id="trayRow">
+          <div class="trayhead" id="trayHead">
+            <span class="tt">🧺 보온 쟁반</span>
+            <span class="tc" id="trayCount">0/8</span>
+          </div>
+          <div class="trayslots" id="trayslots"></div>
+          <!-- v11: 길고양이·비둘기 방해 동물 제거 -->
+        </div>
+
+        <!-- v10: 시뮬레이터 일차별 이벤트 배너 (2일차~) -->
+        <div class="eventBanner" id="eventBanner" hidden></div>
+
+        <div class="atkrow">
+          <div class="tgauge" id="tgauge">
+            <span class="tl" id="tensionLabel">견제 게이지 0%</span>
+            <div class="tbar"><i id="tensionFill"></i></div>
+          </div>
+          <div class="atkbtns" id="atkbtns"></div>
+        </div>
+
+        <div class="gamefoot">
+          <span class="hint" id="keyHint">도마 생반죽 드래그→철판에 올리기 · 빈 철판 두 번 탭→반죽 · 황금 링 탭→뒤집기 · 꾹→누르개 · 손님 탭→서빙!</span>
+          <button class="btn sm danger" id="btnQuit" type="button">그만 굽기</button>
+        </div>
+      </div>
+    </div>
+  </main>
+</div>
+
+<!-- ================= 오버레이 ================= -->
+<canvas id="fxcv" aria-hidden="true"></canvas>
+<canvas id="fxcvs" aria-hidden="true"></canvas>
+<div class="ori-toast" id="oriToast" role="status" aria-live="polite" hidden></div>
+<div class="overlay" id="pCount" hidden><div id="cnt">3</div></div>
+
+<div class="overlay" id="pOver" hidden>
+  <div class="card">
+    <h2 id="overTitle">영업 종료</h2>
+    <p class="muted" id="overSub" style="text-align:center"></p>
+    <p class="best" id="overBest"></p>
+    <ul id="overStats"></ul>
+    <!-- v18: 장사 미션 · 달성 칭호 (overUi.renderMissionBox 가 채운다) -->
+    <div class="missionbox" id="missionBox" hidden></div>
+    <div class="simShop" id="simShop" hidden>
+      <h4>🔧 트럭 업그레이드 상점 <b id="simBank">0원</b></h4>
+      <ul id="simShopList"></ul>
+    </div>
+    <div class="row">
+      <button class="btn primary" id="btnAgain" type="button">한 판 더</button>
+      <button class="btn" id="btnMenu" type="button">처음으로</button>
+    </div>
+    <button class="btn" id="btnEndless" type="button" hidden>계속 굽기 (최고 매출 도전)</button>
+  </div>
+</div>
+
+<div class="overlay" id="pCreate" hidden>
+  <div class="card">
+    <h3>＋ 멀티 방 만들기</h3>
+    <label class="field">방 제목 (14자)
+      <input id="rTitle" maxlength="14" autocomplete="off" placeholder="예: 영통 호떡대첩">
+    </label>
+    <label class="field">정원
+      <select id="rMax">
+        <option value="2">2명</option>
+        <option value="3">3명</option>
+        <option value="4" selected>4명</option>
+      </select>
+    </label>
+    <p class="err" id="errCreate"></p>
+    <div class="row">
+      <button class="btn primary" id="btnMake" type="button">방 열기</button>
+      <button class="btn" id="btnCreateCancel" type="button">취소</button>
+    </div>
+  </div>
+</div>
+
+<div class="overlay" id="pHelp" hidden>
+  <div class="card">
+    <h3>🥞 호떡 타이쿤 하는 법</h3>
+    <ol class="help-list">
+      <li><b>자유 철판 · 반죽 올리기(오터치 방지)</b>: 고정 칸(QWEASD)이 없어요! <b>도마의 생반죽을 철판으로 끌어다 놓으면</b> 선택한 재료(🥟반죽통·🍯꿀·🌻씨앗·🧀치즈)로 그 자리에 빚어 올려요. 또는 <b>빈 철판을 빠르게 두 번 탭(더블탭)</b>해도 그 자리에 올라가요 — <b>빈 철판을 한 번만 탭하면 반죽이 올라가지 않아요</b>(뒤집다 살짝 빗나가도 안전!). 재료통을 탭하면 가운데 빈 자리에 자동으로 올라요(최대 8개, 겹치지 않게 자동 보정). 끌고 있는 동안에는 따라오는 반죽 고스트와 드롭 자리 링이 보여요</li>
+      <li><b>가운데 강불 화구 · 가장자리 약불/보온</b>: 가운데 주황빛 화구(굽기 1.0×)에서 굽고, <b>반죽을 손가락/마우스로 끌어(드래그) 옆 가장자리로 쓱 밀어</b> 보온하세요(약불 0.40× — 가장자리에서도 은근히 익어요, 다 익은 호떡은 0.12×로 거의 타지 않아요). 반죽끼리 닿으면 서로 밀려나요 — <b>가운데서 굽고 눌러 옆으로 밀어두고, 빈 가운데에 새 반죽!</b></li>
+      <li><b>제스처</b>: <b>짧은 탭</b>=뒤집기/건져내기/탄 호떡 버리기 · <b>꾹 누르기(홀드)</b>=업소용 누르개로 압착(황금 게이지 55~85%에서 떼면 <b>👌 딱 좋음!</b>) · <b>드래그</b>=옆으로 밀어 이동(누르다 끌면 밀기로 바뀌어요) · <b>도마 생반죽 드래그</b>=원하는 철판 자리에 반죽 올리기 · <b>빈 철판 더블탭</b>=그 자리에 반죽 올리기 · <b>호떡 위 2D 맛 배지(🍯/🌻/🧀/🍠)와 3D 토핑</b>으로 굽는 동안에도 무슨 맛인지 한눈에 보여요</li>
+      <li><b>1인칭 3D · 실시간 누름 압력 게이지</b>: 3D 호떡을 뒤집은 뒤 누르개로 꾹 누르면 반죽이 실시간으로 납작해지며 주변 압력 링이 <b>연두(0~55%) → 황금 55~85% → 빨강 과압(85~100%)</b>으로 변해요. <b>황금 구간(55~85%)에서 떼면 👌 딱 좋게 눌림!</b> 완벽 압착, 85%를 넘겨 100%까지 누르면 과압으로 속이 터지고, 55% 미만에서 떼면 덜 눌림 → 이어서 다시 누를 수 있어요.</li>
+      <li><b>정성스러운 굽기 템포</b>: 게이지가 황금 링에 닿으면 <b>'띡띡!'</b> — 탭해서 <b>뒤집기 1/3</b> → <b>누르개로 꾹!</b> → <b>뒤집기 2/3</b> → <b>뒤집기 3/3</b> → 마지막 면이 황금이 되면 <b>'칭~' 건져내기!</b> (라운드당 약 4초, 황금 구간은 천천히 차요). 마지막 면에서 게이지가 <b>83% 이상(또는 기름 바삭 보너스 중)</b>이면 배지가 <b>'🔥 바삭!'</b>으로 바뀌고 링이 진한 주황·금빛으로 빛나요</li>
+      <li><b>누르개 과압 · 기름 코팅</b>: <b>0.78초를 넘겨 계속 누르면</b> 누르개가 떨리며 경고 → <b>0.9초에 반죽 옆구리가 터져 속이 새어 나와요</b>(가격 -20%). 기름이 부족하거나 누르개 코팅이 말랐을 때 누르면 <b>'찌익' 달라붙어요</b> — 기름병을 탭해 부으면 누르개 코팅도 새로 젖어 <b>반짝— 매끄럽게</b> 떨어져요</li>
+      <li><b>손님 취향 주문</b>: 가끔 <b>'🔥 바삭하게'</b> 취향 손님이 와요. 일반 호떡도 서빙되지만 <b>🔥 바삭(cook 83% 이상 또는 기름 바삭 보너스)</b> 호떡을 주면 <b>추가 팁 +300원</b>과 <b>'바삭해서 최고!'</b> 칭찬 리액션! 서빙하면 손님이 <b>'호호~ 뜨끈!'</b> 하고 반가워해요</li>
+      <li>뒤집을 때마다 표면이 생반죽 → 연노릇 → 황금 갈색으로 변해요. 한 면만 방치하면 빨개지며 <b>'삐빗!'</b> 경고 → <b>새까만 숯덩이</b> + 🚨 <b>'탐! 버리기'</b> 배지(탭해서 버리기, 콤보 초기화)</li>
+      <li><b>🛢 식용유 병 · 기름 잔량 바</b>: 굽는 동안 기름이 조금씩 줄어요. 도마·생반죽·쓰레기통을 가리지 않는 화면 빈 모서리에 뜨는 <b>기름 잔량 바(🛢 기름 72%)</b>가 항상 지금 기름 양을 보여 줘요 — <b>35% 미만이면 주황 바 + '🛢 기름 보충!' 배지</b>가 펄스하며 기름병이 발광하고 철판 광택이 메말라 <b>지금 기름을 둘 때</b>를 알려 줘요. <b>25% 미만이면 빨강 깜빡임</b> 경고! <b>기름병 탭(또는 철판 위로 드래그, 키 O)</b>으로 기름을 붓면 <b>치이익~</b> 바삭 보너스! 기름이 부족하면 빨리 타고 덜 바삭해져요</li>
+      <li><b>손님 말풍선 탭</b>: 손이 호떡을 <b>종이컵/기름종이 봉투</b>에 쏙 담아 건네고, 동전·지폐가 짤랑거리며 매출로 꽂혀요! 연타로 여러 주문을 한 번에!</li>
+      <li>모든 뒤집기+압착+마지막 면이 완벽 구간이면 <b>✨완벽(+30%)</b>, 기름 부은 직후엔 <b>🛢️바삭(+10%)</b>, 빠른 서빙은 팁, 연속 서빙은 콤보!</li>
+      <li>5콤보마다 <b>🔥 골든 피버</b> 8초 · 견제 게이지가 차면 🔥강불 · 💨연기 · ❄️얼리기 · 📢단체 손님 폭탄 발사!</li>
+      <li><b>🚚 혼자 장사 시뮬</b>: 90초 하루 영업 → <b>일일 정산서</b>(총 매출 − 재료·기름 원가 − 폐기 손실 + 단골 팁 − 알바 일당 = 오늘의 순수익 · 단골 평판 ★) → 누적 순수익으로 <b>트럭 업그레이드 상점</b>(넓은 철판 8→10 · 코팅 누르개 · 고급 식용유 · 보온 쟁반 8→10칸 · 🍠 고구마 호떡 메뉴 해금 3,000원 · <b>🧑‍🍳 서빙 알바 고용 3,500원</b>)에서 구매 후 다음 영업일! (localStorage 저장) · <b>2일차부터는 일차별 이벤트</b>(❄️ 눈 오는 날 따뜻한 호떡 러시 · 🏃 퇴근길 직장인 피크 · 🧐 단골 미식가 방문)가 배너로 뜨고 손님·가격·팁에 적용돼요</li>
+      <li><b>🧑‍🍳 서빙 알바(시뮬레이터)</b>: 정산서 상점에서 <b>서빙 알바</b>를 고용하면(3,500원 · 하루 일당 1,800원) 다음 영업일부터 트럭 안 카운터 옆에 앞치마·모자를 쓴 3D 알바생이 서서 <b>3.2초마다</b> 손님 앞 보온 쟁반에서 완성 호떡을 집어 <b>자동으로 포장·서빙</b>해요(급한 손님 우선 · 🔥 바삭 취향이면 바삭 호떡 우선). <b>⚡ 숙련 알바 승급</b>(5,500원 · 일당 2,600원)은 <b>1.6초마다</b> 빠르게 서빙하고 기다리는 손님에게 <b>자동 인사</b>(+8초)도 해요. 알바가 판 매출·팁도 사장님 매출에 그대로 들어오고, 하루 일당은 정산서에서 차감돼요</li>
+      <li><b>🧺 손님 앞 보온 쟁반</b>: 쟁반은 손님들이 보이는 <b>창문 앞 카운터 턱</b>에 있어요. 쟁반 위 미니 호떡은 <b>맛별 색·토핑(🍯 꿀 · 🌻 씨앗 · 🧀 치즈 · 🍠 고구마)</b>으로 구분되고, 쟁반 위 배지에 <b>맛별 개수(🍯×2 등)와 🔥 바삭 개수</b>가 표시돼요. 3D 쟁반을 톡 탭하면 대기 중인 손님 중 가장 급한 맞는 주문에 바로 서빙되고, 맞는 주문이 없으면 아래 🧺 보온 쟁반 칸이 반짝여요</li>
+      <li><b>🧯 화재 & 빨간 미니 소화기</b>: 기름이 부족한 채 오래 있거나(26초) 탄 호떡을 놓아둘 때(14초) 철판에 불이 붙어요. 트럭 옆 <b>빨간 소화기</b>를 불 위에 끌어다 대고 꾹 누르거나, 불이 났을 때 오른쪽 위 <b>🧯 소화기 버튼을 꾹</b> 누르면 불 쪽으로 자동 조준해 하얀 분말로 <b>0.75초 만에 진화!</b> 탄 호떡은 탭하거나 철판 옆 <b>쓰레기통</b>으로 버리세요(폐기 손실 −원가)</li>
+      <li><b>👋 손님 인사</b>: <b>내 쪽 조리 바</b>(세로는 3D 불판 바로 아래 · 가로는 왼쪽 재료 날개 맨 아래)의 작은 <b>👋 인사</b> 버튼을 한 번 누르면 지금 앞에 있는 <b>손님 모두에게 한꺼번에 인사</b>해요 — “어서오세요! 금방 구워드릴게요~” 손님이 웃으며 손님마다 대기시간 <b>+8초</b>(손님당 1회). 버튼의 숫자는 인사할 손님 수이고, 미인사 손님이 없으면 버튼이 꺼져요. 손님 카드 탭 = 즉시 서빙(카드 안에 따로 누를 버튼이 없어 서빙 탭과 겹치지 않아요)</li>
+      <li><b>🌬️ 찬바람 돌풍</b>: 가끔 찬바람이 비닐 천막을 들면 <b>천막 배너를 탭해 닫아</b> 보온 유지(놓치면 쟁반 호떡이 식어 품질 ×0.9). (v11: 보온 쟁반 호떡을 노리던 길고양이·비둘기 방해 동물은 제거됐어요)</li>
+      <li><b>🥨 골목 맞은편 경쟁 트럭 대결(AI·멀티)</b>: 승부는 <b>순수익</b>(매출 − 재료·기름 원가 − 폐기 손실) 목표 <b>20,000원 선착순</b> 또는 제한 시간 120초(순수익 높은 쪽 승리). 잘 구워 팔수록 차는 <b>🥨 시식 게이지</b>가 차면 <b>시식 돌리기</b> — 잘 구운 호떡으로 맞은편 트럭·골목 손님을 우리 쪽으로 끌어오고 평판이 오른다!</li>
+      <li>목표: 자유 연습 <b>30,000원 선착순</b>. 연기 낀 호떡은 탭해서 닦기, 얼은 호떡은 3번 탭해서 깨기</li>
+      <li><b>👑 명품 황금 호떡 · 맛별 리액션</b>: 모든 뒤집기(3번)와 압착을 완벽하게(올 퍼펙트) 끝내면 <b>황금빛 명품 호떡</b>이 돼요 — 쟁반 칸·3D 호떡·쟁반 위 <b>👑×N 배지</b>가 황금빛으로 빛나요. 손님은 호떡 맛에 맞춰 "<b>치즈가 쭉 늘어나네요!</b>" 같은 생생한 리액션을 보여 줘요(꿀·씨앗·고구마도 각 맛별 반응)</li>
+      <li><b>🏅 장사 미션 · 칭호</b>: 완벽 압착 5회 · 폐기 0회 깔끔 장사 · 명품 황금 호떡 · 5콤보 달성 · 빠른 서빙 3회 미션을 달성하면 칭호를 얻어요. 진행도는 이 도움말(게임 중 ❓)과 영업 종료·일일 정산서에서 확인! (앱 진동을 지원하는 휴대폰에서는 뒤집기·딱 좋음 압착·서빙 때 짧게 진동해요)</li>
+      <li><b>🧺 쟁반 원터치 서빙 · ✨ 특제 토핑 · 🛢 원터치 기름 보충</b>: 주문한 맛과 맞는 <b>보온 쟁반 칸</b>이 초록/황금빛으로 빛나요 — 그 칸을 톡 누르면 기다리는 손님에게 바로 서빙! (맞는 손님이 없으면 안내만) · 손님 카드에 <b>'✨ 시나몬 톡톡'</b>·<b>'🍯 꿀 한 스푼 더'</b> 특제 요청이 붙으면, <b>내 쪽 조리 바</b>(불판 아래·왼쪽 재료 날개 아래)의 <b>[✨ 시나몬] · [🍯 꿀+]</b> 버튼을 콕 한 번 눌러 주세요 — 버튼이 <b>반짝이며 '뿌림'</b>으로 바뀌고, 보온 쟁반 호떡 칸과 요청 손님 카드에 <b>'👆 ✨ 시나몬 뿌려 서빙!'</b> 안내가 바로 떠요! 그 상태에서 호떡을 서빙하면 <b>시나몬 가루·꿀 방울이 뿌려져 나가고</b> 요청 손님이면 <b>+500원</b> 추가 팁과 전용 리액션! (버튼을 다시 누르면 해제 · 내가 서빙하는 호떡 1개에 한 번 뿌려요) · 기름이 35% 미만이면 빨리 반짝이는 <b>🛢 기름 보충!</b> 버튼을 톡 누르면 즉시 기름을 부어요 · 재료 버튼은 누르는 순간 선택되고 그대로 철판까지 끌어다 놓으면 그 자리에 반죽이 올라가요</li>
+      <li><b>🎯 일일 목표 순수익 · 🏆 효자 메뉴 · 👑 VIP 단골 · 💡 꾸미기</b>: 혼자 장사 시뮬은 일차별 목표 순수익(1일차 8,000원, 날마다 +2,000원)을 달성하면 <b>보너스 팁 +1,500원</b>과 평판 보너스를 받고, 일일 정산서에서 그날 가장 많이 팔린 <b>'오늘의 효자 메뉴'</b>를 알려줘요. 5콤보 피버 타임에는 트럭 조명이 황금빛으로 빛나고 <b>👑 VIP 단골</b>(주문 1개 · 팁 2배 · 평판 보너스)이 찾아와요. 누적 평판★과 업그레이드를 모으면 창틀 줄전구·'🏆 맛집 인증' 배너가 늘고, 단골 평판이 높을수록 손님 머리 위에 ❤️ 단골 마크가 표시돼요</li>
+      <li><b>📱 화면 방향 (자동 · 세로 고정 · 가로 고정)</b>: 상단 툴바의 <b>🔄 자동</b> 버튼을 눌러 고를 수 있어요. <b>가로 고정</b>은 안드로이드 폰의 OS 자동 회전이 꺼져 있어도 가로로 고정되고 손목이 흔들려도 세로로 튀지 않아요(전체 화면 + 화면 방향 잠금). <b>세로 고정</b>은 세로로 붙잡아 두고, <b>자동</b>은 기기 회전에 따라 바뀌어요. 고른 모드는 다음에 열어도 그대로 유지되고, 아이폰 Safari 처럼 화면 방향 고정을 지원하지 않는 브라우저에서는 기기 자동 회전을 켜고 직접 가로로 눕혀 주세요</li>
+    </ol>
+    <p class="muted">PC 키보드: 1·2·3 재료 선택 · Space 선택 재료로 가운데에 빚기 · O 기름 붓기 · Z X C 손님 1·2·3 · 4~7 공격 (뒤집기·밀기는 마우스로!)</p>
+    <!-- v18: 장사 미션 · 달성 칭호 진행도 (게임 중에도 ❓ 도움말로 확인) -->
+    <div class="helpmissions" id="helpMissions"></div>
+    <button class="btn" id="btnTutHelp" type="button">📖 튜토리얼로 직접 배우기</button>
+    <button class="btn primary" id="btnHelpClose" type="button">알겠어요!</button>
+  </div>
+</div>
+
+<!-- v17: 첫 게임 인터랙티브 튜토리얼 레이어 — 실제 철판·도마·손님 위에 하이라이트 링 · 화살표 · 말풍선 -->
+<div id="tutLayer" class="tutlayer" hidden aria-live="polite">
+  <div class="tutring" id="tutRing" hidden></div>
+  <div class="tutarrow" id="tutArrow" hidden>👆</div>
+  <div class="tutbubble" id="tutBubble">
+    <div class="tuttop"><span class="tutstep" id="tutStep">1 / 4</span><span class="tuttitle" id="tutTitle">튜토리얼</span><button class="tutskip" id="btnTutSkip" type="button" aria-label="튜토리얼 건너뛰기">건너뛰기 ✕</button></div>
+    <div class="tuttext" id="tutText"></div>
+    <div class="tuttip" id="tutTip"></div>
+    <div class="tutdots" id="tutDots"></div>
+  </div>
+  <div class="tutdone" id="tutDone" hidden>
+    <div class="tutdonetitle">🎉 튜토리얼 완료!</div>
+    <div class="tutdonetext" id="tutDoneText">호떡 굽는 법을 모두 배웠어요. 이제 진짜 장사를 시작해 볼까요?</div>
+    <div class="tutdonebtns">
+      <button class="btn primary" id="btnTutGo" type="button">🚚 실전 시작</button>
+      <button class="btn" id="btnTutBack" type="button">처음으로</button>
+    </div>
+  </div>
+</div>
+
+<!-- v12: PWA 앱 설치 / 홈 화면에 추가 안내 모달 (iOS Safari 2단계 · Android Chrome·삼성 인터넷 · 데스크톱) -->
+<div class="overlay" id="pInstall" hidden role="dialog" aria-modal="true" aria-labelledby="installTitle">
+  <div class="card installcard" id="installCard">
+    <button class="installx" id="btnInstallClose" type="button" aria-label="닫기">✕</button>
+    <h3 id="installTitle">📲 앱으로 설치</h3>
+    <p class="installlead" id="installLead"></p>
+    <ol class="installsteps" id="installSteps"></ol>
+    <p class="installnote" id="installNote"></p>
+    <div class="row1"><button class="btn primary" id="btnInstallOk" type="button">알겠어요!</button></div>
+  </div>
+</div>
+
+<!-- v7: PeerJS 1.5.4 로컬 번들(외부 CDN 의존 제거 · sw.js 캐시) -->
+<script src="./vendor/peerjs.min.js"></script>
+<script type="module" src="src/main.js"></script>
+</body>
+</html>
