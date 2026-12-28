@@ -15,8 +15,8 @@ import {
   BOARD_STEP_MS, EXTRA_FILL_PRICE, pressOverZoneOf, PACK_FX_MS, PRESS_SPREAD_R, PRESS_FLAT_T, PRESS_GLOSS_MS,
   // v29: 6종 호떡 생김새 차별화 · 후반 업그레이드(트럭 3D · 골드 코팅 누르개)
   ALL_MENU, unlockedNewMenus, upgLv, GOLD_COAT_OVER_BONUS, fmtWon,
-  // v30: 🧂 시나몬 톡톡 — 종이컵 호떡 + 3D 시나몬 병 팝업 월드 배치
-  CINNA_POPUP,
+  // v31: 🧂 시나몬 상시 병 도구 — 뿌리기 모션 시간
+  CINNA_SHOWER_MS,
 } from '../config.js';
 import { S } from '../state.js';
 import { FX } from './fx.js';
@@ -62,9 +62,10 @@ export const G = {
   pressFx: null,                // 누르는 중 압착 연출 상태 {id, q, oilRich, oil, gloss, spread, flat, bubbles, sizzle, roughness}
   packFx: { active: false, phase: 'idle', k: 0, ci: -1, ing: null, cupVisible: false, tongsVisible: false, folded: false, foldK: 0, count: 0, x: 0, y: 0, z: 0 },
   packCount: 0,
-  // ===== v30: 🧂 시나몬 톡톡 — 3D 팝업 상태 · 오버레이 안내/건너뛰기 자리 =====
-  cinna3d: null,                // { active, showDone, taps, need, slot, pop, bottle, cup, spout, cupTop, tilt, shakeK, shakeAge, visible }
-  cinnaUi: { active: false },   // { active, taps, need, slot, text, label:{x,y,w,h}, skip:{x,y,w,h}, tap:{x,y,w,h}, pop, bottle, cup }
+  // ===== v31: 🧂 시나몬 상시 병 도구 — 조리대 시나몬 병 · 뿌리기 모션 · 드래그 고스트 =====
+  cinna3d: null,                // { active, phase, via, targetKind, slot, itemId, age, tilt, pos:{x,y,z}, home, bottleRect, homeRect, spout, cupTop, powder, haloOn, visible }
+  cinnaUi: { active: false },   // { active, dragging, x, y, targetItem, hoverTray }
+  cinnaDrag: null,              // 드래그 중 시나몬 고스트 { x, y, targetItem, targetTray, nx, ny }
   forcePortraitSigns: false,
   // ===== v11: 손님 앞 보온 쟁반 맛 표시 · 3D 알바생 =====
   trayStrip: null,              // 이번 프레임 쟁반 위 맛 배지 스트립 { x,y,w,h,cx,cy, chips:[{id,text,x,y,w,h}], tray:{x,y,w,h}, hover }
@@ -433,6 +434,7 @@ function refreshOilAvoid() {
   add(_boxP(B.board.x - B.board.w / 2 - 0.035, B.board.x + B.board.w / 2 + 0.035, 0.92, 1.16, B.board.z - B.board.d / 2 - 0.035, B.board.z + B.board.d / 2 + 0.035), 3);
   add(_boxP(B.oil.x - 0.07, B.oil.x + 0.07, 0.92, 1.20, B.oil.z - 0.07, B.oil.z + 0.07), 2);
   add(_boxP(B.trash.x - 0.12, B.trash.x + 0.12, 0.92, 1.20, B.trash.z - 0.12, B.trash.z + 0.12), 3);
+  add(_boxP(B.cinna.x - 0.050, B.cinna.x + 0.050, 0.92, 1.170, B.cinna.z - 0.050, B.cinna.z + 0.050), 1);   // v31: 🧂 시나몬 병 도구
   add(_boxP(Tr.x - Tr.w / 2, Tr.x + Tr.w / 2, Tr.y, Tr.topY + 0.06, Tr.z - Tr.d / 2, Tr.z + Tr.d / 2), 2);
   for (let i = 0; i < 3; i++) add(_boxP(LAYOUT.custX[i] - 0.21, LAYOUT.custX[i] + 0.21, LAYOUT.groundY + 1.22, LAYOUT.groundY + 1.72, LAYOUT.custZ - 0.14, LAYOUT.custZ + 0.14), 2);
   add(_boxP(St.x - 0.20, St.x + 0.20, 1.10, 1.72, St.z - 0.14, St.z + 0.14), 2);
@@ -500,11 +502,15 @@ function pickOilBadgeSlot(rw, rbh, gx, gy, gw, gh) {
   };
   const cands = [
     [gx + gw - rw, gy - rbh - 4], [gx, gy - rbh - 4], [gx + Math.round((gw - rw) / 2), gy - rbh - 4],
+    [gx + gw - rw, gy - rbh], [gx, gy - rbh], [gx + Math.round((gw - rw) / 2), gy - rbh],
     [gx + gw - rw, gy + gh + 4], [gx, gy + gh + 4],
     [gx + gw + 4, gy + Math.round((gh - rbh) / 2)], [gx - rw - 4, gy + Math.round((gh - rbh) / 2)],
   ];
   for (const [x, y] of cands) if (!blocked(x, y)) return { x: Math.round(x), y: Math.round(y) };
-  return { x: Math.round(Math.max(2, Math.min(W - rw - 2, gx + gw - rw))), y: Math.round(Math.max(2, Math.min(H - rbh - 2, gy - rbh - 4))) };
+  // v31: 빈 자리가 없으면(세로 좁은 화면) 게이지 바 위에 그대로 겹쳐 그린다 — 바의 '🛢 기름 N%' 글자는 '🛢 기름 보충!'으로 대체된다
+  const ox = Math.round(Math.max(2, Math.min(W - rw - 2, gx + Math.round((gw - rw) / 2))));
+  const oy = Math.round(Math.max(2, Math.min(H - rbh - 2, gy + Math.round((gh - rbh) / 2))));
+  return { x: ox, y: oy, over: true };
 }
 
 // =============================================================
@@ -526,6 +532,7 @@ function _decorPropRects() {
   const push = (r) => { if (r && r.x1 > r.x0 && r.y1 > r.y0 && r.x1 > 0 && r.y1 > 0 && r.x0 < G.W && r.y0 < G.H) out.push(r); };
   const B = LAYOUT.bench, St = LAYOUT.staff;
   push(_boxP(I.hood.x0, I.hood.x1, I.hood.lipY0, I.hood.lipY1, I.hood.lipZ - 0.03, I.hood.lipZ + 0.06));
+  push(_boxP(B.cinna.x - 0.050, B.cinna.x + 0.050, 0.92, 1.170, B.cinna.z - 0.050, B.cinna.z + 0.050));   // v31: 🧂 시나몬 병
   push(_boxP(I.shelfL.x0, I.shelfL.x1, I.shelfL.y, I.shelfL.y + 0.20, I.shelfL.z0, I.shelfL.z1));
   for (const p of I.propsR) push(_boxP(p.x0, p.x1, p.y0, p.y1, p.z0, p.z1));
   for (const p of I.propsL) push(_boxP(p.x0, p.x1, p.y0, p.y1, p.z0, p.z1));
@@ -546,6 +553,7 @@ function _decorBlockers(skipBase) {
   }
   add(_boxP(B.oil.x - 0.07, B.oil.x + 0.07, 0.92, 1.20, B.oil.z - 0.07, B.oil.z + 0.07), 2);
   add(_boxP(B.trash.x - 0.12, B.trash.x + 0.12, 0.92, 1.20, B.trash.z - 0.12, B.trash.z + 0.12), 3);
+  add(_boxP(B.cinna.x - 0.050, B.cinna.x + 0.050, 0.92, 1.170, B.cinna.z - 0.050, B.cinna.z + 0.050), 1);   // v31: 🧂 시나몬 병 도구
   add(_boxP(Tr.x - Tr.w / 2, Tr.x + Tr.w / 2, Tr.y, Tr.topY + 0.06, Tr.z - Tr.d / 2, Tr.z + Tr.d / 2), 2);
   for (let i = 0; i < 3; i++) add(_boxP(LAYOUT.custX[i] - 0.21, LAYOUT.custX[i] + 0.21, LAYOUT.groundY + 1.22, LAYOUT.groundY + 1.72, LAYOUT.custZ - 0.14, LAYOUT.custZ + 0.14), 2);
   add(_boxP(St.x - 0.20, St.x + 0.20, 1.10, 1.72, St.z - 0.14, St.z + 0.14), 2);
@@ -573,6 +581,8 @@ function _decorBlockers(skipBase) {
   for (const r of _decorPropRects()) add(r, 2);
   // v26: 쟁반 맛 배지 줄의 전용 수평 레인 — 배너·안내 칩이 차지하지 않는다
   { const tl = trayStripLane(); if (tl) list.push(tl); }
+  // v31: 세로에서는 기름 게이지의 오른쪽 아래 모서리 자리를 배너가 차지하지 않는다(기능 HUD 우선)
+  if (G.forcePortraitSigns) list.push({ x0: G.W - 77 - 5 - 3, y0: G.H - 24 - 5 - 3, x1: G.W - 1, y1: G.H - 1 });
   // 피버 배너(DOM, 상단 가운데) 예약대 — 배너가 그 자리를 피하도록
   if (G.forcePortraitSigns) add({ x0: G.W * 0.5 - 120, y0: 44, x1: G.W * 0.5 + 120, y1: 75 }, 0);
   else add({ x0: G.W * 0.5 - 120, y0: 26, x1: G.W * 0.5 + 120, y1: 55 }, 0);
@@ -597,7 +607,7 @@ function applyDecorLayout() {
   const blockers = _decorBlockers();
   // 후보 크기 (가로:세로 = 3.4 고정)
   const aspect = 3.4;
-  const sizes = G.forcePortraitSigns ? [[82, 24], [70, 21], [58, 17]]
+  const sizes = G.forcePortraitSigns ? [[82, 24], [70, 21], [58, 17], [54, 16]]
     : (W >= 800 ? [[120, 35], [96, 28], [82, 24]] : [[96, 28], [82, 24], [70, 21]]);
   let found = null;
   if (G.forcePortraitSigns) {
@@ -871,6 +881,8 @@ function benchBoxes() {
   return [
     ['board', new THREE.Box3(new THREE.Vector3(B.board.x - B.board.w / 2 - 0.035, 0.92, B.board.z - B.board.d / 2 - 0.035), new THREE.Vector3(B.board.x + B.board.w / 2 + 0.035, 1.16, B.board.z + B.board.d / 2 + 0.035))],
     ['oil', new THREE.Box3(new THREE.Vector3(B.oil.x - 0.07, 0.92, B.oil.z - 0.07), new THREE.Vector3(B.oil.x + 0.07, 1.20, B.oil.z + 0.07))],
+    // v31: 🧂 상시 시나몬 병 도구 — 탭(원터치) / 드래그 시작 히트박스
+    ['cinna', new THREE.Box3(new THREE.Vector3(B.cinna.x - 0.056, 0.92, B.cinna.z - 0.056), new THREE.Vector3(B.cinna.x + 0.056, 1.18, B.cinna.z + 0.056))],
     // v11: 손님 앞 보온 쟁반(창문 앞 선반) — 탭하면 쟁반 호떡을 맞는 손님에게 서빙(또는 하단 쟁반 칸 반짝)
     ['tray', new THREE.Box3(new THREE.Vector3(T.x - T.w / 2 - 0.03, T.y - 0.02, T.z - T.d / 2 - 0.02), new THREE.Vector3(T.x + T.w / 2 + 0.03, T.y + 0.14, T.z + T.d / 2 + 0.03))],
     ['trash', new THREE.Box3(new THREE.Vector3(B.trash.x - 0.12, 0.92, B.trash.z - 0.12), new THREE.Vector3(B.trash.x + 0.12, 1.20, B.trash.z + 0.12))],
@@ -898,6 +910,7 @@ export function benchCenter(key) {
   const B = LAYOUT.bench;
   if (key === 'board') { const c = project(B.board.x, B.board.y + 0.06, B.board.z); return canvasToClient(c.x, c.y); }
   if (key === 'oil') { const c = project(B.oil.x, B.oil.y + 0.13, B.oil.z); return canvasToClient(c.x, c.y); }
+  if (key === 'cinna') { const c = project(B.cinna.x, B.cinna.y + 0.10, B.cinna.z); return canvasToClient(c.x, c.y); }
   if (key === 'tray') { const T = LAYOUT.tray; const c = project(T.x, T.topY + 0.02, T.z); return canvasToClient(c.x, c.y); }
   if (key === 'trash') { const c = project(B.trash.x, B.trash.y + 0.11, B.trash.z); return canvasToClient(c.x, c.y); }
   // 재료통(반죽·꿀·씨앗·치즈)은 하단 HUD 재료통 버튼
@@ -1131,6 +1144,8 @@ function makeItemObj(it) {
     const tg = makeItemToppings(k);
     tg.visible = false; topSets[k] = tg; tops.add(tg);
   }
+  // v31: ✨ 시나몬 토핑 — 철판 호떡에 미리 뿌려 둔 시나몬 가루(it.cinna 일 때만 보인다 · tops 와 함께 타원 스케일)
+  const cinnaTop = makeItemToppings('cinna'); cinnaTop.visible = false; tops.add(cinnaTop);
   tops.visible = false; group.add(tops);
   // 속재료 (과압으로 터졌을 때 옆구리에 새어 나온 색 점)
   const oozeMat = new THREE.MeshStandardMaterial({ color: new THREE.Color((ING[it.ing] || ING.honey).fill), roughness: 0.5 });
@@ -1160,7 +1175,7 @@ function makeItemObj(it) {
   }
   // 상대 탭 힌트용 큰 히트 판정은 투영 원으로 처리
   W.scene.add(group);
-  const o = { group, mesh, mat, gloss, glossMat, glossK: 0, oilRich: false, tops, topSets, ooze, seep, seepMat, ice, ghost, shadow, lastFlipT: 0, flip: null, tone: new THREE.Color(0xf2e2c0), prevTone: new THREE.Color(0xf2e2c0),
+  const o = { group, mesh, mat, gloss, glossMat, glossK: 0, oilRich: false, tops, topSets, cinnaTop, ooze, seep, seepMat, ice, ghost, shadow, lastFlipT: 0, flip: null, tone: new THREE.Color(0xf2e2c0), prevTone: new THREE.Color(0xf2e2c0),
     px: wx(it.x), pz: wz(it.y), py: LAYOUT.plateY, foot: 1, thick: 0.4, stage: it.stage, spawnT: performance.now(), prevStage: null, sizzleN: 0 };
   itemObjs.set(it.id, o);
   return o;
@@ -1253,6 +1268,8 @@ function updateItems(now, dt) {
       // v29: 아이스크림 호떡은 마지막 라운드(다 구운 뒤 · 3번 뒤집은 뒤)에 하안 스쿱 토핑이 올라간다
       const scoopReady = it.round >= FLIP_TOTAL;
       for (const k in o.topSets) o.topSets[k].visible = (k === it.ing) && (it.ing !== 'icecream' || scoopReady);
+      // v31: 철판 호떡 위 ✨ 시나몬 토핑 — 상시 병으로 뿌려 두면(it.cinna) 구운 면 위에 갈색 가루가 얹혀 보인다
+      if (o.cinnaTop) o.cinnaTop.visible = !!it.cinna && it.stage !== 'burnt';
       // v29: 바깥으로 살짝 배어 나오는 속·토핑 — 압착 뒤 익어가며 가장자리에 속 색이 번지거나 터지면 보인다
       const seepOn = it.stage !== 'burnt' && it.stage !== 'reserved' && ((it.round >= 1 && it.cook >= 35) || !!it.burst);
       o.seep.visible = seepOn;
@@ -2641,25 +2658,30 @@ function drawOilGauge(ctx, now) {
     ctx.fillStyle = 'rgba(255,255,255,0.26)'; ctx.fillRect(ix, iy + 0.5, fw, Math.max(2, ih * 0.3));
   }
   ctx.restore();
-  // 3) 라벨 '🛢 기름 72%' — 바 안쪽 가운데, 가독성용 어두운 외곽선
-  ctx.font = '800 ' + fs + 'px Jua, "Noto Sans KR", sans-serif';
-  ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-  ctx.lineWidth = 3; ctx.strokeStyle = 'rgba(20, 12, 4, 0.9)';
-  ctx.strokeText(label, bx + bw / 2, by + bh / 2 + 1);
-  ctx.fillStyle = low ? '#fff0e4' : '#fff8dc';
-  ctx.fillText(label, bx + bw / 2, by + bh / 2 + 1);
+  // 4-prep) '🛢 기름 보충!' 펄스 배지 자리 먼저 계산 (빈 자리가 없으면 게이지 바 위에 겹쳐 그린다)
+  let refill = false, refillText = '', rb = null, rpos = null, rw = 0, rbh = 0, rfs = 0;
+  if (low || warn) {
+    refill = true; refillText = '🛢 기름 보충!';
+    rbh = mobile ? 20 : 19;
+    rfs = mobile ? 13 : 12;
+    ctx.font = '800 ' + rfs + 'px Jua, "Noto Sans KR", sans-serif';
+    rw = Math.ceil(ctx.measureText(refillText).width + 16);
+    rpos = pickOilBadgeSlot(rw, rbh, bx, by, bw, bh);
+  }
+  // 3) 라벨 '🛢 기름 72%' — 바 안쪽 가운데, 가독성용 어두운 외곽선 (배지가 바 위에 겹치는 경우엔 배지 글이 대신한다)
+  if (!(rpos && rpos.over)) {
+    ctx.font = '800 ' + fs + 'px Jua, "Noto Sans KR", sans-serif';
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.lineWidth = 3; ctx.strokeStyle = 'rgba(20, 12, 4, 0.9)';
+    ctx.strokeText(label, bx + bw / 2, by + bh / 2 + 1);
+    ctx.fillStyle = low ? '#fff0e4' : '#fff8dc';
+    ctx.fillText(label, bx + bw / 2, by + bh / 2 + 1);
+  }
   ctx.restore();
   G.drawnBadges.push({ id: 'oil', text: label });
   // 4) '🛢 기름 보충!' 펄스 배지 — 35% 미만(보충 시점)부터, OIL_LOW 미만이면 빨강 깜빡임
-  //    게이지 바 주변에서 피할 사각형·화면 밖과 겹치지 않는 자리를 골라 띄운다(위 → 아래 →옆)
-  let refill = false, refillText = '', rb = null;
-  if (low || warn) {
-    refill = true; refillText = '🛢 기름 보충!';
-    const rbh = mobile ? 20 : 19;
-    const rfs = mobile ? 13 : 12;
-    ctx.font = '800 ' + rfs + 'px Jua, "Noto Sans KR", sans-serif';
-    const rw = Math.ceil(ctx.measureText(refillText).width + 16);
-    const rpos = pickOilBadgeSlot(rw, rbh, bx, by, bw, bh);
+  //    게이지 바 주변에서 피할 사각형·화면 밖과 겹치지 않는 자리를 골라 띄운다(위 → 아래 →옆 → 없으면 바 위)
+  if (refill) {
     const rcx = rpos.x + rw / 2, rby = rpos.y;
     ctx.save();
     ctx.globalAlpha = low ? (0.55 + 0.45 * blink) : (0.78 + 0.22 * pulse);
@@ -2674,7 +2696,7 @@ function drawOilGauge(ctx, now) {
     G.drawnBadges.push({ id: 'oil-refill', text: refillText });
   }
   G.oilGauge = {
-    x: bx, y: by, w: bw, h: bh, cx: bx + bw / 2, cy: by + bh / 2, pct, mode, label, refill, refillText, refillBadge: rb,
+    x: bx, y: by, w: bw, h: bh, cx: bx + bw / 2, cy: by + bh / 2, pct, mode, label, refill, refillText, refillBadge: rb, refillOver: !!(rpos && rpos.over),
     slot: slot.how, compact: bw < (mobile ? 134 : 170),
     bar: { x: bx, y: by, w: bw, h: bh, cx: bx + bw / 2, cy: by + bh / 2, inner: { x: ix, y: iy, w: iw, h: ih } },
     warnPct: OIL_WARN, lowPct: OIL_LOW, blink: +blink.toFixed(3), pulse: +pulse.toFixed(3),
@@ -2781,69 +2803,19 @@ function drawStaffBadge(ctx, now) {
 }
 
 // =============================================================
-// v30: 🧂 시나몬 톡톡 안내 칩 + 거너뛰기 버튼 자리 자동 배치
-//   · 이미 그려진 모든 UI(G.occ: DOM HUD·사인·배지·칩·라벨) · 손님 얼굴 박스 · 3D 팝업을 피해
-//     팝업 가까이(되도록 위쪽) 비어 있는 자리를 찾는다.
+// v31: 🧂 시나몬 상시 병 도구 — 조리대 3D 시나몬 병의 화면 사각형(터치 판정 · 가루 파티클 시작점)
+//   · G.cinna3d 는 updateCinna 가 매 프레임 갱신한다 (병 홈 사각형 homeRect · 현재 사각형 bottleRect)
 // =============================================================
-const _cinnaRectHit = (a, b, tol) => !(a.x1 <= b.x0 + (tol || 0.5) || b.x1 <= a.x0 + (tol || 0.5) || a.y1 <= b.y0 + (tol || 0.5) || b.y1 <= a.y0 + (tol || 0.5));
-let _cinnaLayCache = null;
-function cinnaFaceBoxes() {
-  const out = [];
-  if (!G.three.ready) return out;
-  const gx = LAYOUT.custX, gz = LAYOUT.custZ, gy = LAYOUT.groundY;
-  for (let i = 0; i < 3; i++) out.push(boxWorldP(gx[i] - 0.21, gx[i] + 0.21, gy + 1.22, gy + 1.72, gz - 0.14, gz + 0.14));
-  return out;
-}
-function placeCinnaUi(Wp, Hp, bw, bh, lw, sw, gap, pop) {
-  const faces = cinnaFaceBoxes();
-  const popR = { x0: pop.x0 - 4, y0: pop.y0 - 4, x1: pop.x1 + 4, y1: pop.y1 + 4 };
-  const blockers = (G.occ || []).slice();
-  for (const f of faces) blockers.push(f);
-  blockers.push(popR);
-  const hits = (x, y, w, h) => {
-    const r = { x0: x - 2, y0: y - 2, x1: x + w + 2, y1: y + h + 2 };   // 2px 여유 — 다른 UI·얼굴·팝업과 붙지 않게
-    for (const b of blockers) {
-      const bb = b.x0 !== undefined ? b : { x0: b.x, y0: b.y, x1: b.x + b.w, y1: b.y + b.h };
-      if (_cinnaRectHit(r, bb, 0)) return true;
-    }
-    return false;
-  };
-  const key = [Wp, Hp, Math.round(pop.x0), Math.round(pop.y0), Math.round(pop.x1), Math.round(pop.y1), bw, bh, (G.occ || []).length, (G.badgeRects || []).length].join('|');
-  if (_cinnaLayCache && _cinnaLayCache.key === key) return _cinnaLayCache.lay;
-  const maxX = Math.max(2, Wp - bw - 2), maxY = Math.max(2, Hp - bh - 2);
-  const pcx = (pop.x0 + pop.x1) / 2, pabove = pop.y0 - bh - 4;
-  let best = null, bestD = Infinity;
-  const sx = Wp >= 620 ? 6 : 4, sy = Wp >= 620 ? 3 : 2;
-  for (let y = 2; y <= maxY; y += sy) for (let x = 2; x <= maxX; x += sx) {
-    if (hits(x, y, bw, bh)) continue;
-    const dx = (x + bw / 2 - pcx) * 0.55;
-    const dy = y - pabove;
-    const d = Math.hypot(dx, dy);
-    if (d < bestD) { bestD = d; best = { x, y }; }
-  }
-  if (!best) {
-    const cx = clamp(pcx - bw / 2, 2, maxX), cy = clamp(pabove, 2, maxY);
-    best = { x: Math.round(cx), y: Math.round(cy) };
-  }
-  const label = { x: best.x, y: best.y, w: lw, h: bh };
-  const skip = { x: best.x + lw + gap, y: best.y, w: sw, h: bh };
-  const lay = { label, skip };
-  _cinnaLayCache = { key, lay };
-  return lay;
-}
-// 터치/클릭 판정용 — 시나몬 병·종이컵 팝업(또는 안내 칩) 영역인가
 export function cinnaHit(x, y) {
-  const ui = G.cinnaUi; if (!ui || !ui.active) return null;
-  const r = ui.tap;
-  if (r && x >= r.x0 - 4 && x <= r.x1 + 4 && y >= r.y0 - 4 && y <= r.y1 + 4) return 'pop';
-  const l = ui.label;
-  if (l && x >= l.x && x <= l.x + l.w && y >= l.y && y <= l.y + l.h) return 'label';
+  const c3 = G.cinna3d; if (!c3 || !c3.homeRect) return null;
+  const r = c3.homeRect, pad = 6;
+  if (x >= r.x0 - pad && x <= r.x1 + pad && y >= r.y0 - pad && y <= r.y1 + pad) return 'bottle';
   return null;
 }
-// 2D 가루 파티클 시작점(병 입구·호떡 위) 클라이언트 좌표
 export function cinnaScreen() {
-  const c3 = G.cinna3d; if (!c3 || !c3.active) return null;
-  return { spout: canvasToClient(c3.spout.x, c3.spout.y), cupTop: canvasToClient(c3.cupTop.x, c3.cupTop.y), pop: c3.pop, ui: G.cinnaUi };
+  const c3 = G.cinna3d; if (!c3) return null;
+  return { spout: c3.spout ? canvasToClient(c3.spout.x, c3.spout.y) : null, cupTop: c3.cupTop ? canvasToClient(c3.cupTop.x, c3.cupTop.y) : null,
+    target: c3.target ? canvasToClient(c3.target.x, c3.target.y) : null, bottle: c3.homeRect, current: c3.bottleRect, active: !!c3.active, phase: c3.phase || 'idle' };
 }
 function drawOverlay(now, dt) {
   const ctx = G.octx;
@@ -3246,21 +3218,42 @@ function drawOverlay(now, dt) {
   labelAt('board', '도마 · 생반죽', { fs: 10, bh: 15, bg: 'rgba(24, 16, 8, 0.72)', border: 'rgba(190,150,90,0.55)', fg: '#f4dcb0', dy: 22 });
   labelAt('trash', '🗑 쓰레기', { fs: 10, bh: 15, bg: 'rgba(20, 22, 26, 0.72)', border: 'rgba(150,160,175,0.55)', fg: '#d8dee8', dy: 26 });
 
-  // ---- v30: 🧂 시나몬 톡톡 안내 칩(콘톡! 0/2) + 거너뛰기 버튼 자리 ----
+  // ---- v31: 🧂 상시 시나몬 병 바닥 라벨 — 병 바로 아래를 우선, 다른 HUD·라벨·소품·기름 게이지를 피해 자리를 잡는다 ----
   {
-    const cIn = S.cinna, c3 = G.cinna3d;
-    if (cIn && cIn.active && S.phase === 'play' && c3 && c3.active) {
-      const txt = '🧂 시나몬 톡톡! (' + cIn.taps + '/' + cIn.need + ')';
-      const fs = Wp < 480 ? 11 : 12, bh = Wp < 480 ? 18 : 20;
+    const c3 = G.cinna3d;
+    if (c3 && c3.homeRect) {
+      const txt = '🧂 시나몬', fs = 10, bh = 15;
       ctx.font = '800 ' + fs + 'px Jua, "Noto Sans KR", sans-serif';
-      const lw = Math.ceil(ctx.measureText(txt).width + 18);
-      const sw = Wp < 480 ? 48 : 56, gap = 4;
-      const lay = placeCinnaUi(Wp, Hp, lw + gap + sw, bh, lw, sw, gap, c3.pop);
-      badgeChip(ctx, lay.label.x + lay.label.w / 2, lay.label.y, txt, { fs, bh, bg: 'rgba(58,32,8,0.95)', border: 'rgba(255,196,110,0.98)', fg: '#ffe9c0', lw: 1.8, kind: 'cinna', id: 'cinnaLabel' });
-      G.cinnaUi = { active: true, taps: cIn.taps, need: cIn.need, slot: cIn.slot, text: txt,
-        label: lay.label, skip: lay.skip, tap: c3.pop, pop: c3.pop, bottle: c3.bottle, cup: c3.cup, spout: c3.spout, cupTop: c3.cupTop };
-    } else if (G.cinnaUi && G.cinnaUi.active) {
-      G.cinnaUi = { active: false };
+      const w = Math.ceil(ctx.measureText(txt).width + 16);
+      const hr = c3.homeRect, cx0 = (hr.x0 + hr.x1) / 2;
+      const B = LAYOUT.bench;
+      const blockers = (G.occ || []).slice();
+      try {
+        blockers.push(hr);
+        for (const bb of [boxWorldP(B.board.x - B.board.w / 2 - 0.035, B.board.x + B.board.w / 2 + 0.035, 0.92, 1.16, B.board.z - B.board.d / 2 - 0.035, B.board.z + B.board.d / 2 + 0.035),
+          boxWorldP(B.oil.x - 0.07, B.oil.x + 0.07, 0.92, 1.20, B.oil.z - 0.07, B.oil.z + 0.07),
+          boxWorldP(B.trash.x - 0.12, B.trash.x + 0.12, 0.92, 1.20, B.trash.z - 0.12, B.trash.z + 0.12)]) blockers.push({ x0: bb.x0, y0: bb.y0, x1: bb.x1, y1: bb.y1 });
+        for (const pp of [...INTERIOR.propsR, ...INTERIOR.propsL]) { const bb = boxWorldP(pp.x0, pp.x1, pp.y0, pp.y1, pp.z0, pp.z1); if (bb && isFinite(bb.x0)) blockers.push({ x0: bb.x0, y0: bb.y0, x1: bb.x1, y1: bb.y1 }); }
+        if (G.oilGauge && G.oilGauge.bar) { const o = G.oilGauge.bar; blockers.push({ x0: o.x, y0: o.y, x1: o.x + o.w, y1: o.y + o.h }); }
+      } catch (e) {}
+      const free = (x, y) => {
+        const r = { x0: x, y0: y, x1: x + w, y1: y + bh };
+        if (r.x0 < 1 || r.y0 < 1 || r.x1 > Wp - 1 || r.y1 > Hp - 1) return false;
+        for (const b of blockers) {
+          const q = b.x0 !== undefined ? b : { x0: b.x, y0: b.y, x1: b.x + b.w, y1: b.y + b.h };
+          if (!(r.x1 <= q.x0 + 1 || q.x1 <= r.x0 + 1 || r.y1 <= q.y0 + 1 || q.y1 <= r.y0 + 1)) return false;
+        }
+        return true;
+      };
+      const cands = [[cx0, hr.y1 + 2], [cx0 - 16, hr.y1 + 2], [cx0 + 16, hr.y1 + 2], [cx0 - 32, hr.y1 + 2], [cx0 + 32, hr.y1 + 2],
+        [hr.x1 + 4 + w / 2, (hr.y0 + hr.y1) / 2], [hr.x0 - 4 - w / 2, (hr.y0 + hr.y1) / 2], [cx0, hr.y0 - bh - 3], [cx0, Hp - bh - 3]];
+      let pick = null;
+      for (const [px, py] of cands) {
+        const x = Math.round(clamp(px - w / 2, 2, Math.max(2, Wp - w - 2))), y = Math.round(clamp(py, 2, Math.max(2, Hp - bh - 2)));
+        if (free(x, y)) { pick = { x, y }; break; }
+      }
+      if (!pick) pick = { x: Math.round(clamp(cx0 - w / 2, 2, Math.max(2, Wp - w - 2))), y: Math.round(clamp(hr.y1 + 2, 2, Math.max(2, Hp - bh - 2))) };
+      badgeChip(ctx, pick.x + w / 2, pick.y, txt, { fs, bh, bg: 'rgba(46, 26, 8, 0.82)', border: 'rgba(255, 186, 98, 0.75)', fg: '#ffe3b0', id: 'cinnaLabel', kind: 'cinnaLabel' });
     }
   }
 
@@ -3354,6 +3347,45 @@ function drawOverlay(now, dt) {
     G.drawnBadges.push({ id: 'dragGhostLabel', text: label });
     G.dragGhost = { ing: ing.id, emoji, raw, tasteEmoji: ing.emoji, tasteName: ing.name, label, x: Math.round(gx), y: Math.round(gy - 16), labelRect, targetPlate: !!d.targetPlate, nx: d.nx, ny: d.ny, ring, src: d.src || null, fromTub: !!d.fromTub, fromBoard: !!d.fromBoard };
   }
+  // ---- v31: 🧂 시나몬 병 드래그 고스트 (병 아이콘 + '시나몬 놓기!' + 철판 호떡 드롭 링) ----
+  if (G.cinnaDrag) {
+    const d = G.cinnaDrag;
+    const gx = clamp(d.x, 16, Wp - 16), gy = clamp(d.y, 16, Hp - 16);
+    let ring = null;
+    if (d.targetItem !== null && d.targetItem !== undefined && d.targetItem >= 0) {
+      const it = (S.items || []).find((x) => x.id === d.targetItem);
+      if (it) {
+        const hp = itemPx(it); const rr0 = Math.max(16, G.itemR * 1.25);
+        ring = { x: +hp.x.toFixed(1), y: +hp.y.toFixed(1), rx: +(rr0 * 1.25).toFixed(1), ry: +(rr0 * 0.9).toFixed(1) };
+        ctx.save(); ctx.strokeStyle = 'rgba(255, 196, 110, 0.98)'; ctx.lineWidth = 3; ctx.setLineDash([7, 5]); ctx.lineDashOffset = -(now / 40) % 12;
+        ctx.shadowColor = 'rgba(255, 170, 80, 0.95)'; ctx.shadowBlur = 10;
+        ctx.beginPath(); ctx.ellipse(hp.x, hp.y, ring.rx, ring.ry, 0, 0, Math.PI * 2); ctx.stroke(); ctx.setLineDash([]); ctx.shadowBlur = 0;
+        ctx.fillStyle = 'rgba(255, 196, 110, 0.18)'; ctx.fill(); ctx.restore();
+      }
+    }
+    ctx.save();
+    ctx.shadowColor = 'rgba(0,0,0,0.55)'; ctx.shadowBlur = 8;
+    ctx.fillStyle = 'rgba(58, 32, 8, 0.94)';
+    ctx.beginPath(); ctx.arc(gx, gy - 16, 16, 0, Math.PI * 2); ctx.fill();
+    ctx.shadowBlur = 0; ctx.strokeStyle = '#ffc46a'; ctx.lineWidth = 2; ctx.stroke();
+    ctx.font = '800 16px Jua, "Noto Sans KR", sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.fillStyle = '#ffe9c4'; ctx.fillText('🧂', gx, gy - 15);
+    ctx.restore();
+    const label = '🧂 시나몬 놓기!';
+    ctx.save();
+    ctx.font = '800 11px Jua, "Noto Sans KR", sans-serif';
+    const lw = Math.round(clamp(ctx.measureText(label).width + 16, 46, Wp - 4)), lh = 17;
+    const lx = Math.round(clamp(gx - lw / 2, 2, Math.max(2, Wp - lw - 2)));
+    const ly = Math.round(clamp(gy + 4, 2, Math.max(2, Hp - lh - 2)));
+    ctx.shadowColor = 'rgba(0,0,0,0.5)'; ctx.shadowBlur = 6;
+    ctx.fillStyle = 'rgba(58, 32, 8, 0.94)'; rr(ctx, lx, ly, lw, lh, lh / 2); ctx.fill();
+    ctx.shadowBlur = 0; ctx.strokeStyle = 'rgba(255, 196, 110, 0.98)'; ctx.lineWidth = 1.6; rr(ctx, lx, ly, lw, lh, lh / 2); ctx.stroke();
+    ctx.fillStyle = '#ffe9c4'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(label, lx + lw / 2, ly + lh / 2 + 1);
+    ctx.restore();
+    G.badgeRects.push({ kind: 'cinnaDragLabel', id: 'cinnaDragLabel', text: label, x: lx, y: ly, w: lw, h: lh });
+    G.drawnBadges.push({ id: 'cinnaDragLabel', text: label });
+    G.cinnaGhost = { x: Math.round(gx), y: Math.round(gy - 16), label, labelRect: { x: lx, y: ly, w: lw, h: lh }, targetItem: d.targetItem === undefined ? null : d.targetItem, targetTray: !!d.targetTray, ring };
+  }
 }
 
 // =============================================================
@@ -3437,11 +3469,27 @@ function updatePackFx(now, dt) {
 }
 
 // =============================================================
-// v30: 🧂 시나몬 톡톡 — 종이컵 호떡 + 3D 시나몬 병 팝업 애니메이션
-//   · 단계가 열리면 팝업이 톡 튀어나오고 병이 둥둥 뜨며 반짝인다
-//   · 톡톡(탭/흔들기)마다 병이 기울며 위아래로 흔들리고, 갈색 시나몬 가루가 호떡 위로 쏟아진다
-//   · 2/2 완료되면 병이 사라지고 호떡 위에 시나몬 가루 토핑이 얹힌다
+// v31: 🧂 시나몬 상시 병 도구 — 조리대 시나몬 병이 목표 호떡 위로 날아가 기울며 가루를 뿌리고 제자리로 돌아온다
+//   · 0~160ms 날아가기 → 160~560ms 기울여 뿌리기(가루 낙하) → 560~820ms 복귀
+//   · 토핑(cup.cinna / it.cinna)은 누른/놓은 즉시 적용되고, 여기서는 병·가루 모션만 움직인다
 // =============================================================
+function cinnaTrayTarget(slot) {
+  const T = LAYOUT.tray; const s2 = Math.max(0, Math.min(11, slot | 0));
+  const col = s2 % 6, row = Math.floor(s2 / 6);
+  return { x: T.x + (-0.35 + col * 0.14), y: T.topY + 0.055, z: T.z + (row === 0 ? -0.070 : 0.062) };
+}
+const _cinnaV = new THREE.Vector3();
+function cinnaLocalToScreen(obj, lx, ly, lz) {
+  obj.updateMatrixWorld(true);
+  _cinnaV.set(lx, ly, lz).applyMatrix4(obj.matrixWorld);
+  return project(_cinnaV.x, _cinnaV.y, _cinnaV.z);
+}
+function cinnaLocalWorld(obj, lx, ly, lz) {
+  obj.updateMatrixWorld(true);
+  _cinnaV.set(lx, ly, lz).applyMatrix4(obj.matrixWorld);
+  return { x: _cinnaV.x, y: _cinnaV.y, z: _cinnaV.z };
+}
+const CINNA_FLY_MS = 160, CINNA_SHAKE_MS = 400;
 function boxWorldP(x0, x1, y0, y1, z0, z1) {
   let ax = Infinity, ay = Infinity, bx = -Infinity, by = -Infinity;
   for (const x of [x0, x1]) for (const y of [y0, y1]) for (const z of [z0, z1]) {
@@ -3457,139 +3505,66 @@ function projObjBox(obj, x0, x1, y0, y1, z0, z1) {
   const e = obj.matrixWorld.elements;
   let ax = Infinity, ay = Infinity, bx = -Infinity, by = -Infinity;
   for (const lx of [x0, x1]) for (const ly of [y0, y1]) for (const lz of [z0, z1]) {
-    const wx = e[0] * lx + e[4] * ly + e[8] * lz + e[12];
-    const wy = e[1] * lx + e[5] * ly + e[9] * lz + e[13];
-    const wz = e[2] * lx + e[6] * ly + e[10] * lz + e[14];
-    const p = project(wx, wy, wz);
+    const wx2 = e[0] * lx + e[4] * ly + e[8] * lz + e[12];
+    const wy2 = e[1] * lx + e[5] * ly + e[9] * lz + e[13];
+    const wz2 = e[2] * lx + e[6] * ly + e[10] * lz + e[14];
+    const p = project(wx2, wy2, wz2);
     if (p.x < ax) ax = p.x; if (p.x > bx) bx = p.x; if (p.y < ay) ay = p.y; if (p.y > by) by = p.y;
   }
   return { x0: +ax.toFixed(1), y0: +ay.toFixed(1), x1: +bx.toFixed(1), y1: +by.toFixed(1), w: +(bx - ax).toFixed(1), h: +(by - ay).toFixed(1) };
 }
-const _cinnaV = new THREE.Vector3();
-function cinnaLocalToScreen(g, lx, ly, lz) {
-  g.updateMatrixWorld(true);
-  _cinnaV.set(lx, ly, lz).applyMatrix4(g.matrixWorld);
-  return project(_cinnaV.x, _cinnaV.y, _cinnaV.z);
-}
-const CINNA_SH_MS = 460;
-let _cinnaPickFid = 0, _cinnaPickOff = null;
-// 직전 프레임 기준 가려서는 안 될 UI 사각형(배지·HUD·사인·손님 얼굴·기름 게이지) — 팝업 가로 위치 회피용
-function cinnaPrevBlockers() {
-  const out = [];
-  try {
-    for (const b of (G.badgeRects || [])) if (b.kind !== 'cinna') out.push({ x0: b.x, y0: b.y, x1: b.x + b.w, y1: b.y + b.h });
-    for (const id of ['comboTag', 'fireTag', 'feverBanner', 'gust', 'extBtn', 'rivalChip', 'oilQuick', 'extraFill']) { const r = domBoxById(id); if (r) out.push({ x0: r.x, y0: r.y, x1: r.x + r.w, y1: r.y + r.h }); }
-    if (G.oilGauge && G.oilGauge.bar) { const b = G.oilGauge.bar; out.push({ x0: b.x, y0: b.y, x1: b.x + b.w, y1: b.y + b.h }); }
-    for (const sb of signBoxes()) out.push(sb);
-    if (G.decorBanner) out.push({ x0: G.decorBanner.x, y0: G.decorBanner.y, x1: G.decorBanner.x + G.decorBanner.w, y1: G.decorBanner.y + G.decorBanner.h });
-    for (const f of cinnaFaceBoxes()) if (isFinite(f.x0)) out.push(f);
-  } catch (e) {}
-  return out;
-}
 function updateCinna(now, dt) {
-  const C = W && W.cinna;
+  const C = W && W.cinnaTool;
   if (!C) { G.cinna3d = null; return; }
   const cIn = S.cinna || {};
   const active = !!(cIn.active && S.phase === 'play');
-  const doneAge = cIn.doneAt ? (now - cIn.doneAt) : 1e9;
-  const showDone = !active && cIn.result === 'done' && doneAge >= 0 && doneAge < 520;
-  if (!active && !showDone) {
-    if (C.group.visible) C.group.visible = false;
-    if (C.powder.visible) C.powder.visible = false;
-    C.powderData.length = 0;
-    G.cinna3d = { active: false, visible: false, showDone: false };
-    return;
+  const age = active ? Math.max(0, now - (cIn.startedAt || now)) : 1e9;
+  const g = C.group, body = C.body;
+  const home = C.home;
+  // 목표 지점 (쟁반 컵 슬롯 또는 철판 호떡)
+  let tgt = null;
+  if (active) {
+    if (cIn.targetKind === 'cup') tgt = cinnaTrayTarget(cIn.targetSlot);
+    else if (cIn.targetKind === 'item') { const it = (S.items || []).find((x) => x.id === cIn.itemId); if (it) tgt = { x: wx(it.x), y: LAYOUT.plateY + 0.05, z: wz(it.y) }; }
   }
-  const CP = CINNA_POPUP, g = C.group;
-  g.visible = true;
-  // v30: 철판 위 호떡·배지·HUD를 가리지 않도록 팝업 가로 위치를 비켜 놓는다 — 팝업 화면 사각형이 비어 있는 첫 후보
-  {
-    const items = (S.items || []).map((it) => { const hp = itemProj(it); return { x: hp.x, y: hp.y, r: Math.max(14, hp.r * 1.45) }; });
-    const pv = cinnaPrevBlockers();
-    let pickX = CP.x, bestN = Infinity, bestScore = Infinity;
-    const halfW = Math.min(0.42, (LAYOUT.content.x1 - LAYOUT.content.x0) * 0.30);
-    const cands = [0, -halfW * 0.55, halfW * 0.55, -halfW, halfW];
-    const scoreOf = (off) => {
-      const wx = CP.x + off;
-      const pb = boxWorldP(wx - 0.065 * CP.scale, wx + 0.065 * CP.scale, CP.y, CP.y + 0.150 * CP.scale, CP.z - 0.065 * CP.scale, CP.z + 0.065 * CP.scale);
-      const rb = boxWorldP(wx - 0.105 * CP.scale, wx + 0.105 * CP.scale, CP.y + (CP.bottleY - 0.02) * CP.scale, CP.y + (CP.bottleY + CP.bottleH + 0.03) * CP.scale, CP.z - 0.065 * CP.scale, CP.z + 0.065 * CP.scale);
-      const pr = { x0: Math.min(pb.x0, rb.x0), y0: Math.min(pb.y0, rb.y0), x1: Math.max(pb.x1, rb.x1), y1: Math.max(pb.y1, rb.y1) };
-      if (pr.x0 < 4 || pr.x1 > G.W - 4) return null;   // 스테이지 밖은 제외
-      let n = 0;
-      for (const it of items) {
-        const nx2 = Math.max(pr.x0, Math.min(pr.x1, it.x)), ny2 = Math.max(pr.y0, Math.min(pr.y1, it.y));
-        if ((nx2 - it.x) * (nx2 - it.x) + (ny2 - it.y) * (ny2 - it.y) < it.r * it.r) n++;
-      }
-      for (const b of pv) if (!(pr.x1 <= b.x0 || b.x1 <= pr.x0 || pr.y1 <= b.y0 || b.y1 <= pr.y0)) n++;
-      return { wx, n };
-    };
-    const scores = cands.map((off) => ({ off, sc: scoreOf(off) })).filter((c) => c.sc);
-    for (const c of scores) if (c.sc.n < bestScore) { bestScore = c.sc.n; pickX = c.sc.wx; }
-    // 히스테리시스 — 지난 프레임 선택이 여전히 최선이면 유지(깜빡임 방지)
-    if (_cinnaPickFid === (cIn.cupFid || 0) && _cinnaPickOff !== null) {
-      const keep = scores.find((c) => c.off === _cinnaPickOff);
-      if (keep && keep.sc.n <= bestScore) pickX = keep.sc.wx;
-    }
-    _cinnaPickFid = cIn.cupFid || 0; _cinnaPickOff = cands.find((o) => CP.x + o === pickX);
-    if (_cinnaPickOff === undefined) _cinnaPickOff = null;
-    g.position.x = pickX;
+  const FLY = CINNA_FLY_MS, SHAKE = CINNA_SHAKE_MS, RET = Math.max(120, CINNA_SHOWER_MS - FLY - SHAKE);
+  let phase = 'idle', tilt = 0, px = home.x, py = home.y, pz = home.z, shakeK = 0;
+  if (active && tgt) {
+    const TILT = 1.04;
+    const hovX = tgt.x + Math.sin(TILT) * 0.20, hovY = tgt.y + 0.135 - Math.cos(TILT) * 0.20, hovZ = tgt.z + 0.02;
+    const eio = (t) => t * t * (3 - 2 * t);
+    if (age < FLY) {
+      phase = 'fly'; const k = eio(clamp(age / FLY, 0, 1));
+      px = home.x + (hovX - home.x) * k; py = home.y + (hovY - home.y) * k + Math.sin(Math.PI * k) * 0.06; pz = home.z + (hovZ - home.z) * k; tilt = TILT * k;
+    } else if (age < FLY + SHAKE) {
+      phase = 'shake'; const u = (age - FLY) / SHAKE; shakeK = 1 - u;
+      px = hovX; py = hovY + Math.abs(Math.sin(u * 4.5 * Math.PI)) * 0.018 * shakeK; pz = hovZ;
+      tilt = TILT + Math.sin(u * 4.5 * Math.PI * 2) * 0.20 * shakeK;
+    } else if (age < FLY + SHAKE + RET) {
+      phase = 'return'; const k = eio(clamp((age - FLY - SHAKE) / RET, 0, 1));
+      px = hovX + (home.x - hovX) * k; py = hovY + (home.y - hovY) * k + Math.sin(Math.PI * k) * 0.05; pz = hovZ + (home.z - hovZ) * k; tilt = TILT * (1 - k);
+    } else { phase = 'done'; }
   }
-  const cup = (S.tray || []).find((t) => t.fid === cIn.cupFid) || null;
-  const ingId = cup && ING[cup.ing] ? cup.ing : 'honey';
-  const startAt = cIn.startedAt || now;
-  const age = Math.max(0, now - startAt);
-  const popK = clamp(age / 240, 0, 1);
-  const easeBack = (t) => { const c1 = 1.70158, c3 = c1 + 1; return 1 + c3 * Math.pow(t - 1, 3) + c1 * Math.pow(t - 1, 2); };
-  const pop = 0.55 + 0.45 * easeBack(popK);
-  const shakeAge = cIn.shakeAt ? (now - cIn.shakeAt) : 1e9;
-  const shakeOn = active && shakeAge >= 0 && shakeAge < CINNA_SH_MS;
-  const shakeK = shakeOn ? 1 - shakeAge / CINNA_SH_MS : 0;
-  let tilt = 0.05 * Math.sin(now / 900);
-  let lift = 0.010 * Math.sin(now / 380);
-  if (shakeOn) {
-    const u = shakeAge / CINNA_SH_MS;
-    tilt = Math.sin(u * Math.PI * 2.6) * 1.02 * shakeK + 0.16 * shakeK;
-    lift = 0.012 + Math.abs(Math.sin(u * Math.PI * 2.6)) * 0.032 * shakeK + 0.024 * Math.sin(Math.min(1, u * 2.2) * Math.PI);
-  } else if (showDone) {
-    tilt = 0.0; lift = 0.05 + 0.07 * (1 - doneAge / 520);
-  }
-  // 시나몬 병·종이컵·호떡·가루 토핑
-  C.bottle.visible = active;
-  C.bottle.position.set(-Math.sin(tilt) * 0.055, CP.bottleY + lift, 0);
-  C.bottle.rotation.set(tilt * 0.26, 0, tilt);
-  C.bottle.scale.setScalar(active ? Math.max(0.55, pop) : 0.7);
-  C.cup.scale.setScalar(pop);
-  C.hot.scale.setScalar(pop);
-  C.hot.position.x = shakeOn ? Math.sin(shakeAge / 24) * 0.003 : 0;
-  C.hotMat.color.set(ING[ingId].dough || '#d99a3e');
-  C.hotMat.emissive.set(0x3a2004);
-  const dustOn = showDone || (active && (cIn.taps || 0) >= (cIn.need || 2));
-  C.dust.visible = dustOn;
-  if (dustOn) {
-    const dk = showDone ? clamp(1 - doneAge / 520, 0, 1) : 1;
-    C.dust.scale.setScalar(0.5 + 0.5 * (1 - dk * 0.6));
-  }
-  if (C.halo) {
-    C.halo.visible = active;
-    if (active) C.halo.material.opacity = 0.22 + 0.16 * Math.sin(now / 160) + (shakeOn ? 0.2 * shakeK : 0);
-  }
-  // 3D 시나몬 가루 포인트 — 흔드는 동안 병 입구에서 호떡 위로 쏟아진다
-  const mouthLx = C.bottle.position.x - Math.sin(tilt) * 0.128;
-  const mouthLy = C.bottle.position.y + Math.cos(tilt) * 0.128;
-  if (shakeOn && dt > 0) {
-    const nEmit = 3;
-    for (let k = 0; k < nEmit; k++) {
+  if (!active) { tilt = 0.02 * Math.sin(now / 900); py = home.y + 0.003 * Math.sin(now / 700); }
+  g.position.set(px, py, pz);
+  body.rotation.z = tilt;
+  // 후광 — 홈에 있을 때 은은하게, 뿌리는 동안 밝게
+  if (C.halo) { C.halo.visible = true; C.halo.material.opacity = phase === 'shake' ? 0.42 + 0.14 * Math.sin(now / 90) : (active ? 0.34 : 0.21 + 0.07 * Math.sin(now / 520)); }
+  // 3D 시나몬 가루 — 뿌리는 동안 병 입구(뚜껑 구멍)에서 목표 호떡 위로 떨어진다
+  if (phase === 'shake' && dt > 0 && tgt) {
+    const mouth = cinnaLocalWorld(body, 0, 0.212, 0);
+    for (let k = 0; k < 3; k++) {
       if (C.powderData.length >= C.powderN) break;
-      C.powderData.push({ x: mouthLx + (Math.random() - 0.5) * 0.016, y: mouthLy - 0.004, z: (Math.random() - 0.5) * 0.016,
-        vx: (Math.random() - 0.5) * 0.06, vy: -0.04 - Math.random() * 0.09, vz: (Math.random() - 0.5) * 0.03, life: 0, max: 420 + Math.random() * 240 });
+      C.powderData.push({ x: mouth.x + (Math.random() - 0.5) * 0.02, y: mouth.y - 0.008, z: mouth.z + (Math.random() - 0.5) * 0.02,
+        vx: (tgt.x - mouth.x) * (0.9 + Math.random() * 0.4) + (Math.random() - 0.5) * 0.05, vy: -0.06 - Math.random() * 0.10, vz: (tgt.z - mouth.z) * (0.9 + Math.random() * 0.4) + (Math.random() - 0.5) * 0.05,
+        life: 0, max: 320 + Math.random() * 220 });
     }
   }
-  const dk2 = dt / 1000;
+  const dts = dt / 1000;
   for (let i = C.powderData.length - 1; i >= 0; i--) {
     const p = C.powderData[i];
-    p.life += dt; p.vy -= 0.55 * dk2; p.x += p.vx * dk2; p.y += p.vy * dk2; p.z += p.vz * dk2;
-    if (p.life >= p.max || p.y < 0.150) { C.powderData.splice(i, 1); continue; }
-    p.vx *= (1 - 0.8 * dk2);
+    p.life += dt; p.vy -= 0.5 * dts; p.x += p.vx * dts; p.y += p.vy * dts; p.z += p.vz * dts;
+    if (p.life >= p.max || (tgt && p.y < tgt.y - 0.02)) { C.powderData.splice(i, 1); continue; }
   }
   for (let i = 0; i < C.powderN; i++) {
     const p = C.powderData[i];
@@ -3598,21 +3573,19 @@ function updateCinna(now, dt) {
   }
   C.powder.geometry.attributes.position.needsUpdate = true;
   C.powder.visible = C.powderData.length > 0;
-  // 화면 좌표 (라벨 자리 피하기 · 2D 가루 파티클 시작점 · 터치 영역)
-  const gx = g.position.x;
-  const popBox = boxWorldP(gx - 0.065 * CP.scale, gx + 0.065 * CP.scale, CP.y, CP.y + 0.150 * CP.scale, CP.z - 0.065 * CP.scale, CP.z + 0.065 * CP.scale);
-  const restBottle = boxWorldP(gx - 0.105 * CP.scale, gx + 0.105 * CP.scale, CP.y + (CP.bottleY - 0.02) * CP.scale, CP.y + (CP.bottleY + CP.bottleH + 0.03) * CP.scale, CP.z - 0.065 * CP.scale, CP.z + 0.065 * CP.scale);
-  const popRect = { x0: +Math.min(popBox.x0, restBottle.x0).toFixed(1), y0: +Math.min(popBox.y0, restBottle.y0).toFixed(1), x1: +Math.max(popBox.x1, restBottle.x1).toFixed(1), y1: +Math.max(popBox.y1, restBottle.y1).toFixed(1) };
-  popRect.w = +(popRect.x1 - popRect.x0).toFixed(1); popRect.h = +(popRect.y1 - popRect.y0).toFixed(1);
-  const bottleBox = projObjBox(C.bottle, -0.040, 0.040, 0, CP.bottleH, -0.040, 0.040);
-  const cupBox = projObjBox(g, -0.062, 0.062, 0, 0.150, -0.062, 0.062);
-  const spout = cinnaLocalToScreen(g, mouthLx, mouthLy, 0);
-  const cupTop = cinnaLocalToScreen(g, 0, 0.150, 0);
-  G.cinna3d = { active, showDone, visible: true, taps: cIn.taps || 0, need: cIn.need || 2, slot: cIn.slot, ing: ingId, startedAt: Math.round(startAt), wx: +gx.toFixed(3),
-    popK: +popK.toFixed(3), pop: { x0: +popRect.x0.toFixed(1), y0: +popRect.y0.toFixed(1), x1: +popRect.x1.toFixed(1), y1: +popRect.y1.toFixed(1), w: +popRect.w.toFixed(1), h: +popRect.h.toFixed(1) },
-    bottle: bottleBox, cup: cupBox, spout: { x: +spout.x.toFixed(1), y: +spout.y.toFixed(1) }, cupTop: { x: +cupTop.x.toFixed(1), y: +cupTop.y.toFixed(1) },
-    tilt: +tilt.toFixed(3), lift: +lift.toFixed(4), shakeOn, shakeK: +shakeK.toFixed(3), shakeAge: shakeOn ? Math.round(shakeAge) : -1,
-    bottleY: +C.bottle.position.y.toFixed(4), bottleVisible: !!C.bottle.visible, dustVisible: !!C.dust.visible, dustScale: +C.dust.scale.x.toFixed(3),
+  // 화면 사각형 — 현재 병(bottleRect) · 홈 자리(homeRect) · 병 입구(spout) · 목표(cupTop)
+  const curRect = projObjBox(g, -0.050, 0.050, 0, 0.222, -0.050, 0.050);
+  g.position.set(home.x, home.y, home.z); body.rotation.z = 0;
+  const homeRect = projObjBox(g, -0.050, 0.050, 0, 0.222, -0.050, 0.050);
+  g.position.set(px, py, pz); body.rotation.z = tilt;
+  const spout = cinnaLocalToScreen(body, 0, 0.214, 0);
+  const cupTopP = tgt ? project(tgt.x, tgt.y, tgt.z) : cinnaLocalToScreen(body, 0, 0.0, 0);
+  G.cinna3d = { active, phase, visible: !!g.visible, via: cIn.via || '', targetKind: cIn.targetKind || '', targetSlot: cIn.targetSlot == null ? -1 : cIn.targetSlot, itemId: cIn.itemId || 0, cupFid: cIn.cupFid || 0,
+    ing: cIn.ing || '', age: active ? Math.round(age) : -1, startedAt: cIn.startedAt || 0, doneAt: cIn.doneAt || 0, tilt: +tilt.toFixed(3), shakeK: +shakeK.toFixed(3),
+    pos: { x: +px.toFixed(3), y: +py.toFixed(3), z: +pz.toFixed(3) }, home: { x: home.x, y: home.y, z: home.z },
+    away: +Math.hypot(px - home.x, py - home.y, pz - home.z).toFixed(3),
+    bottleRect: curRect, homeRect, spout: { x: +spout.x.toFixed(1), y: +spout.y.toFixed(1) }, cupTop: { x: +cupTopP.x.toFixed(1), y: +cupTopP.y.toFixed(1) },
+    target: tgt ? { x: +tgt.x.toFixed(3), y: +tgt.y.toFixed(3), z: +tgt.z.toFixed(3) } : null,
     powder: C.powderData.length, haloOn: !!(C.halo && C.halo.visible), groupVisible: !!g.visible };
 }
 
@@ -3743,6 +3716,7 @@ export function interiorMetrics() {
     board: box(B.board.x - B.board.w / 2 - 0.035, B.board.x + B.board.w / 2 + 0.035, 0.92, 1.16, B.board.z - B.board.d / 2 - 0.035, B.board.z + B.board.d / 2 + 0.035),
     oil: box(B.oil.x - 0.07, B.oil.x + 0.07, 0.92, 1.20, B.oil.z - 0.07, B.oil.z + 0.07),
     trash: box(B.trash.x - 0.12, B.trash.x + 0.12, 0.92, 1.20, B.trash.z - 0.12, B.trash.z + 0.12),
+    cinna: box(B.cinna.x - 0.050, B.cinna.x + 0.050, 0.92, 1.170, B.cinna.z - 0.050, B.cinna.z + 0.050),   // v31: 🧂 상시 시나몬 병 도구
     ext: box(B.ext.x - 0.09, B.ext.x + 0.09, B.ext.y - 0.2, B.ext.y + 0.27, B.ext.z - 0.06, B.ext.z + 0.12),
     staff: box(St.x - 0.20, St.x + 0.20, 1.10, 1.72, St.z - 0.14, St.z + 0.14),
     cust0: box(LAYOUT.custX[0] - 0.21, LAYOUT.custX[0] + 0.21, LAYOUT.groundY + 1.22, LAYOUT.groundY + 1.72, LAYOUT.custZ - 0.14, LAYOUT.custZ + 0.14),

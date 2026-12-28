@@ -1,5 +1,5 @@
 // 달콤 바삭 호떡 타이쿤 — 공통 설정/상수
-export const BUILD = '20261228-2036';
+export const BUILD = '20261228-2301';
 export const APP_NAME = '호떡 타이쿤';
 export const TARGET = 30000;           // 목표 매출 (선착순 승리)
 
@@ -180,10 +180,11 @@ export const SPECIAL = {
 };
 export const SPECIAL_ORDER = ['cinnamon', 'extraHoney'];
 export const SPECIAL_TIP = 500;
-// v30: 🧂 시나몬 톡톡 — 종이컵에 담은 직후 3D 시나몬 병을 톡톡 2번 흔들어 뿌리는 단계 (꿀+는 기존 원터치 유지)
-export const CINNA_TAPS = 2;            // 시나몬 병을 '톡톡' 흔들어 뿌리는 횟수
-// 3D 시나몬 톡톡 팝업(종이컵+병) 월드 배치 — 철판 앞쪽 중앙 위에 손에 든 듯 떠오른다 (world3d.js·render.js 공용)
-export const CINNA_POPUP = { x: 0, y: 0.895, z: -0.26, scale: 1.40, bottleY: 0.185, bottleH: 0.132, cupH: 0.105 };
+// v31: 🧂 시나몬 상시 병 도구 — 식용유 병처럼 조리대에 늘 놓여 있는 3D 시나몬 병을 탭(원터치)하거나 쟁반/철판 호떡으로 끌어다 놓으면 바로 뿌려진다
+//  · 미리 켜기(armed)/대기 팝업 없음 — 한 번의 탭 또는 드래그-드롭으로 즉시 ✨ 시나몬 토핑 완료
+//  · 꿀+ 는 기존 원터치 armed 방식 유지
+export const CINNA_BOTTLE = { x: 0.436, y: 0.92, z: 0.30, h: 0.235, r: 0.043 };   // 조리대 위 상시 시나몬 병 (쓰레기통 오른쪽 · 식용유 병과 같은 크기감)
+export const CINNA_SHOWER_MS = 820;      // 병이 날아가 기울여 뿌리고 제자리로 돌아오는 전체 모션 시간
 // 손님 유형별 특제 요청 확률 (일부 손님에게만 붙는다 · 폭탄 손님은 없음)
 export const SPECIAL_RATE = { normal: 0.26, busy: 0.24, gourmet: 0.30, group: 0.22, vip: 0.40, bomb: 0 };
 // 5차(리얼리티): '바삭하게 구워주세요' 단골 취향 주문 + 서빙 리액션

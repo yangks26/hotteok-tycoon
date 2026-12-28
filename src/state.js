@@ -135,9 +135,11 @@ export const S = {
   tipMul: 1,                    // ✨ 황금 네온 간판 — 팁 배율(1 또는 1.15)
   goldCoat: 0,                  // 누르개 코팅 레벨(0~3) — Lv.2 과압 완화 · Lv.3 황금 코팅 단가 보너스
   franchiseNew: false,          // 🏢 2호점 오픈! 이번 정산에서 새로 달성했는지
-  // ===== v30: 🧂 시나몬 톡톡 — 종이컵에 담은 직후 3D 시나몬 병으로 '톡톡' 2번 뿌리기 =====
-  cinna: { active: false, cupFid: 0, slot: -1, taps: 0, need: 2, startedAt: 0, lastTapAt: 0, shakeAt: 0, doneAt: 0, skipAt: 0, result: '', tapsLog: [] },
-  cinnaLog: [],                 // 시나몬 톡톡 단계 기록 [{type:'open'|'tap'|'done'|'skip'|'close', ...}]
+  // ===== v31: 🧂 시나몬 상시 병 도구 — 조리대 시나몬 병을 탭/드래그해 바로 뿌리는 모션 상태 =====
+  //  · active: 병이 목표 호떡(쟁반 컵 · 철판 호떡) 위로 날아가 기울여 뿌리고 돌아오는 동안 true
+  //  · 토핑 자체(cup.cinna / it.cinna)는 누른/떨어뜨린 즉시 반영된다
+  cinna: { active: false, via: '', targetKind: '', targetSlot: -1, cupFid: 0, itemId: 0, ing: '', startedAt: 0, doneAt: 0, doneSfx: false, result: '', fxDone: false },
+  cinnaLog: [],                 // 시나몬 뿌리기 기록 [{type:'sprinkle'|'done'|'item'|'miss', ...}]
 };
 S.bench.dough = true;
 

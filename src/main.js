@@ -61,11 +61,13 @@ window.__ht = {
   get boardShape() { return render.G.boardShape || null; },
   // v29: 후반 업그레이드 기록
   get doubleLog() { return S.doubleLog || []; },
-  // v30: 🧂 시나몬 톡톡 기록
+  // v30/v31: 🧂 시나몬 기록
   get cinna() { return S.cinna || null; },
   get cinnaLog() { return S.cinnaLog || []; },
   get cinna3d() { return render.G.cinna3d || null; },
   get cinnaUi() { return render.G.cinnaUi || null; },
+  get cinnaDrag() { return render.G.cinnaDrag || null; },
+  get cinnaGhost() { return render.G.cinnaGhost || null; },
   get standLog() { return S.standLog || []; },
   get autoOilLog() { return S.autoOilLog || []; },
   get managerLog() { return S.managerLog || []; },
@@ -108,10 +110,11 @@ window.__ht = {
     packInfo() { return { fx: render.G.packFx || null, count: render.G.packCount || 0, log: (S.packLog || []).slice(-6) }; },
     tapTraySlot(slot) { return engine.debugTapTraySlot(slot); },
     toggleTopping(id) { return engine.debugToggleTopping(id); },
-    // v30: 🧂 시나몬 톡톡
+    // v31: 🧂 시나몬 상시 병 도구
     cinnaTap(via) { return engine.debugCinnaTap(via); },
-    cinnaSkip() { return engine.debugCinnaSkip(); },
+    cinnaDrop(target) { return engine.debugCinnaDrop(target); },
     cinnaState() { return engine.debugCinnaState(); },
+    cinnaHit(x, y) { return render.cinnaHit(x, y); },
     setSimRep(v) { S.sim.rep = Math.max(0, Math.round(Number(v) || 0)); return S.sim.rep; },
     setUpg(obj) {
       const o = obj || {};
