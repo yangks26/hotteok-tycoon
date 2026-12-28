@@ -1114,6 +1114,15 @@ body:not([data-screen="game"]) .tutlayer { display: none; }
 @keyframes oilQuickPulse { from { filter: brightness(1); box-shadow: 0 2px 8px rgba(0,0,0,0.45), 0 0 0 rgba(255,200,80,0); } to { filter: brightness(1.35); box-shadow: 0 2px 8px rgba(0,0,0,0.45), 0 0 14px rgba(255,190,70,0.95); } }
 /* v27: armed 토핑 — 보온 쟁반 호떡 칸이 즉시 반응(뿌릴 준비 표시), 매칭 손님이면 더 강하게 */
 .trayslot.armed { border-style: solid; border-color: #ffd166; box-shadow: inset 0 0 0 1px rgba(255,209,102,0.55); }
+/* v30: ✨ 시나몬 토핑 완료 호떡(✦ 시나몬 뿌리기 중인 칸) */
+.trayslot.cinna { border: 1.5px solid #ffb65a; background: radial-gradient(circle at 50% 30%, #7a4a16, #3a2208); box-shadow: 0 0 8px rgba(255,170,90,0.65); }
+.trayslot.cinna-pending { border: 1.5px dashed #ffe066; animation: cinnaPend 0.5s ease-in-out infinite alternate; }
+@keyframes cinnaPend { from { box-shadow: 0 0 3px rgba(255,210,90,0.4); } to { box-shadow: 0 0 11px rgba(255,210,90,0.95); } }
+.trayslot .cinnamark { position: absolute; top: -5px; right: -3px; font-size: 10px; line-height: 1; filter: drop-shadow(0 1px 2px rgba(0,0,0,0.9)); pointer-events: none; z-index: 2; }
+/* v30: 🧂 시나몬 톡톡 건너뛰기 버튼 (스테이지 안, render.js 가 안내 칩 옆에 배치) */
+.cinnaskip { box-sizing: border-box; position: absolute; z-index: 7; display: flex; align-items: center; justify-content: center; padding: 0; margin: 0; border-radius: 999px; border: 1.5px solid rgba(210,190,160,0.78); background: rgba(30,24,16,0.88); color: #e8dcc4; font-family: Jua, "Noto Sans KR", sans-serif; font-weight: 800; font-size: 10.5px; line-height: 1; letter-spacing: -0.02em; white-space: nowrap; cursor: pointer; touch-action: manipulation; }
+.cinnaskip[hidden] { display: none; }
+.cinnaskip:active { transform: scale(0.94); }
 .trayslot.armed-match { border-color: #ffe066; box-shadow: 0 0 0 2px rgba(255,224,102,0.8), 0 0 13px rgba(255,180,60,0.95); animation: matchPulse 0.6s ease-in-out infinite alternate; }
 .trayslot .armedmark { position: absolute; top: -5px; left: -3px; font-size: 10px; line-height: 1; filter: drop-shadow(0 1px 2px rgba(0,0,0,0.9)); pointer-events: none; z-index: 2; }
 /* v25: 도마 2단계(속 넣음)에서 한 스푼 더 — '✨ 속 듬뿍' 버튼 */
@@ -1311,6 +1320,8 @@ body[data-rule="coop"] .atkrow { display: none !important; }
       <button class="oilquick" id="oilQuick" type="button" hidden aria-label="기름 보충">🛢 기름 보충!</button>
       <!-- v25: 도마 2단계(속 넣음)에서 한 스푼 더 넣는 '✨ 속 듬뿍' 버튼 (render.js 가 도마 옆 빈 자리에 배치) -->
       <button class="extrafill" id="extraFill" type="button" hidden aria-label="속 듬뿍 넣기" title="✨ 속 듬뿍 — 소를 한 스푼 더 넣어요 (단가 +400원 · 과압 구간 78%로 더 민감)">✨ 속 듬뿍</button>
+      <!-- v30: 🧂 시나몬 톡톡 건너뛰기 버튼 (render.js 가 안내 칩 옆 빈 자리에 배치) -->
+      <button class="cinnaskip" id="cinnaSkip" type="button" hidden aria-label="시나몬 뿌리기 건너뛰기" title="건너뛰기 — 이 호떡은 시나몬 없이 바로 서빙해요">건너뛰기</button>
       <!-- v27: 특제 토핑 버튼(#topRow)은 손님 얼굴을 가리지 않도록 내 쪽 조리 바(#cookBar, 왼쪽 재료 날개 아래)로 내렸다 -->
     </div>
 
@@ -1333,7 +1344,7 @@ body[data-rule="coop"] .atkrow { display: none !important; }
              손님 얼굴·몸통(3D 창문)을 절대 가리지 않고, 손님 카드 위 서빙 탭과도 겹치지 않는다. -->
         <div class="cookbar" id="cookBar" aria-label="내 쪽 조리 도구">
           <div class="toprow" id="topRow" hidden aria-label="특제 토핑">
-            <button class="topbtn" type="button" data-top="cinnamon" aria-pressed="false" title="✨ 시나몬 톡톡 — 누르면 다음에 서빙하는 호떡에 자동으로 뿌려져요 (시나몬 요청 손님이면 +500원)">✨ 시나몬</button>
+            <button class="topbtn" type="button" data-top="cinnamon" aria-pressed="false" title="✨ 시나몬 톡톡 — 호떡을 건져 종이컵에 담으면 3D 시나몬 병이 나타나요. 병을 2번 톡톡 흔들어 뿌리세요 (시나몬 요청 손님이면 +500원)">✨ 시나몬</button>
             <button class="topbtn" type="button" data-top="extraHoney" aria-pressed="false" title="🍯 꿀 한 스푼 더 — 누르면 다음에 서빙하는 호떡에 자동으로 뿌려져요 (꿀+ 요청 손님이면 +500원)">🍯 꿀+</button>
           </div>
           <button class="greetall" id="btnGreet" type="button" hidden aria-label="손님 모두에게 인사하기" title="👋 한 번 누르면 지금 앞에 있는 손님 모두에게 인사해요 (손님마다 대기시간 +8초 · 손님당 1회)"><span class="gtxt">👋 인사</span><b class="gcount" id="greetCount" hidden>0</b></button>

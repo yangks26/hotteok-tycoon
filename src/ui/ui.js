@@ -66,7 +66,7 @@ export function initUI() {
     'simShop', 'simBank', 'simShopList', 'alleyN', 'ovcv', 'fxcvs', 'tubRow', 'eventBanner', 'franchiseBanner',
     'installBar', 'btnInstall', 'installHint', 'pInstall', 'installCard', 'installTitle', 'installLead', 'installSteps', 'installNote', 'btnInstallClose', 'btnInstallOk',
     'pwaShareLine', 'shareBar', 'btnShare', 'shareHint', 'btnOri', 'oriPop', 'oriAuto', 'oriPortrait', 'oriLandscape',
-    'oilQuick', 'topRow', 'extraFill', 'cookBar', 'btnGreet', 'greetCount'];
+    'oilQuick', 'topRow', 'extraFill', 'cookBar', 'btnGreet', 'greetCount', 'cinnaSkip'];
   for (const id of ids) el[id] = $(id);
   // v12: PWA 앱 설치 버튼 · 홈 화면에 추가 안내 (beforeinstallprompt · iOS 2단계 모달 · standalone 표시)
   PwaUi.initPwaUi({ btnInstall: el.btnInstall, installHint: el.installHint, pInstall: el.pInstall, installCard: el.installCard,
@@ -198,6 +198,11 @@ export function initUI() {
     e.stopPropagation(); SFX.ensureAudio();
     engine.greetAllCustomers();
   });
+  // v30: 🧂 시나몬 톡톡 단계의 '건너뛰기' 버튼 — 한 번 탭하면 시나몬 없이 바로 서빙
+  if (el.cinnaSkip) el.cinnaSkip.addEventListener('click', (e) => {
+    e.preventDefault(); e.stopPropagation(); SFX.ensureAudio();
+    engine.cinnaSkip();
+  });
 
   // v26: 상단 보조 압력 미니 게이지(#pressHud) 제거 — 압력 표시는 가로형 압력 바 하나로 통일(중복·충돌 제거)
 
@@ -214,6 +219,16 @@ export function initUI() {
     SFX.ensureAudio();
     if (S.phase !== 'play') return;
     const p = canvasPos(e);
+    // v30: 🧂 시나몬 톡톡 — 시나몬 병/종이컵 팝업(또는 안내 칩)을 톡톡 탭하거나 쓱 흔들면 1번 뿌린다
+    //  · 팝업 아래에 철판 호떡이 있으면 호떡 탭(뒤집기/누르기)을 우선한다
+    if (S.cinna && S.cinna.active && R.cinnaHit) {
+      const ch = R.cinnaHit(p.x, p.y);
+      if (ch === 'label' || (ch === 'pop' && R.hitItem(p.x, p.y) < 0)) {
+        ptr = { kind: 'cinna', x0: p.x, y0: p.y, lastX: p.x, pid: e.pointerId, moved: false, shake: 0, counted: false };
+        try { el.stove.setPointerCapture(e.pointerId); } catch (err) {}
+        return;
+      }
+    }
     // (v11: 길고양이·비둘기 방해 동물 제거 — 탭 쫓기 제스처 없음)
     // 6차: 철판에 불이 났을 때 불 위를 누르고 있으면 빨간 미니 소화기로 진화 (S.ext 좌표 = 클라이언트 px)
     if (S.fire && S.fire.active) {
@@ -271,6 +286,7 @@ export function initUI() {
     const p = canvasPos(e);
     if (!ptr && !dragSt) {
       // v11: 손님 앞 보온 쟁반·3D 소품 호버 안내 (커서 포인터 + 쟁반 하이라이트/탭 가이드)
+      if (S.cinna && S.cinna.active && R.cinnaHit && R.cinnaHit(p.x, p.y)) { el.stove.style.cursor = 'pointer'; return; }
       const bk = S.phase === 'play' ? R.hitBench(p.x, p.y) : null;
       const hv = R.G.hover || (R.G.hover = { bench: null, tray: false });
       if (hv.bench !== (bk || null)) { hv.bench = bk || null; hv.tray = bk === 'tray'; }
@@ -280,6 +296,13 @@ export function initUI() {
     if (ptr) {
       if (ptr.kind === 'ext') { engine.extinguisherMove(e.clientX, e.clientY); return; }
       if (ptr.kind === 'cust') { if (Math.hypot(p.x - ptr.x0, p.y - ptr.y0) > DRAG_THRESH_PX) ptr.moved = true; return; }
+      // v30: 시나몬 병 쓱 흔들기(좌우로 24px 이상) → 1번 톡톡으로 인정
+      if (ptr.kind === 'cinna') {
+        ptr.shake += Math.abs(p.x - ptr.lastX); ptr.lastX = p.x;
+        if (Math.hypot(p.x - ptr.x0, p.y - ptr.y0) > DRAG_THRESH_PX) ptr.moved = true;
+        if (ptr.shake >= 24 && !ptr.counted) { ptr.counted = true; engine.cinnaTap('shake'); }
+        return;
+      }
       const dist = Math.hypot(p.x - ptr.x0, p.y - ptr.y0);
       // v7: 호떡을 위로 살짝 스와이프해도 뒤집기 (탭과 같은 동작)
       if (!ptr.moved && ptr.kind === 'item' && (p.y - ptr.y0) < -16 && Math.abs(p.y - ptr.y0) > Math.abs(p.x - ptr.x0) * 1.4) {
@@ -328,6 +351,8 @@ export function initUI() {
       if (g2.kind === 'press') { engine.pressUp(g2.id); return; }
       if (g2.kind === 'ext') { engine.extinguisherUp(); return; }
       if (g2.kind === 'cust') { if (!g2.moved) engine.tapCustomer(g2.slot); return; }
+      // v30: 시나몬 톡톡 — 톡(탭) 또는 쓱 흔들기 둘 다 1번으로 센다
+      if (g2.kind === 'cinna') { if (!g2.counted) engine.cinnaTap(g2.moved ? 'shake' : 'tap'); return; }
       if (g2.kind === 'item') { engine.tapItem(g2.id); return; }
       if (g2.kind === 'drag') {
         const n = R.pxToNorm(p.x, p.y);
@@ -686,6 +711,11 @@ export function initUI() {
   ui.onServe = onServe;
   ui.onPack = onPack;
   ui.onTrayAdd = onTrayAdd;
+  // v30: 🧂 시나몬 톡톡 이벤트 콜백
+  ui.onCinnaOpen = onCinnaOpen;
+  ui.onCinnaTap = onCinnaTap;
+  ui.onCinnaDone = onCinnaDone;
+  ui.onCinnaClose = onCinnaClose;
   ui.onGreet = onGreet;
   ui.onGreetAll = onGreetAll;
   ui.onLobbyUpdate = () => LobbyUi.renderLobby();
@@ -1039,17 +1069,21 @@ export function updateHud(now, force) {
     btn.classList.toggle('danger', ratio < 0.25);
     btn.classList.toggle('warn', ratio >= 0.25 && ratio < 0.5);
     btn.classList.toggle('impatient', ratio <= 0.30);
-    // v27: 서빙 안내 힌트 — armed 토핑 · 특제 요청 손님 카드가 즉시 반응한다
-    const has = S.tray.some((t) => t.ing === c.ing);
-    const armed = S.topping && SPECIAL[S.topping] ? SPECIAL[S.topping] : null;
-    const armedMatch = !!(armed && c.extra === S.topping);
+    // v27: 서빙 안내 힌트 — armed 토핑 · 특제 요청 손님 카드가 즉시 반응한다 (v30: ✨ 시나몬은 종이컵 톡톡 완료 후 서빙)
+    const has = S.tray.some((t) => t.ing === c.ing && !t.cinnaPending);
+    const hasCinna = S.tray.some((t) => t.ing === c.ing && t.cinna);
+    const hasPend = S.tray.some((t) => t.ing === c.ing && t.cinnaPending);
+    const armCinna = S.topping === 'cinnamon';
+    const armedHoney = S.topping === 'extraHoney' ? SPECIAL.extraHoney : null;
     const hint = btn.querySelector('.c-trayhint');
     if (hint) {
       let ht = '', hcls = 'c-trayhint';
-      if (armedMatch && has) { ht = `👆 ${armed.emoji} ${armed.short} 뿌려 서빙!`; hcls += ' sp-now'; }
-      else if (armedMatch) { ht = `${armed.emoji} ${armed.short} 뿌릴 준비!`; hcls += ' sp-now'; }
-      else if (has) { ht = armed ? `👆 ${armed.emoji} ${armed.short} 뿌려 서빙!` : '👆 탭! 서빙'; if (armed) hcls += ' sp-now'; }
-      else if (spx) { ht = `${spx.emoji} ${spx.short} 토핑 켜고 서빙!`; hcls += ' sp-tip'; }
+      if (c.extra === 'cinnamon' && hasCinna) { ht = '👆 ✨ 시나몬 호떡 서빙!'; hcls += ' sp-now'; }
+      else if (c.extra === 'cinnamon' && hasPend) { ht = '🧂 시나몬 톡톡 중!'; hcls += ' sp-now'; }
+      else if (c.extra === 'extraHoney' && has && armedHoney) { ht = '👆 🍯 꿀+ 뿌려 서빙!'; hcls += ' sp-now'; }
+      else if (has) { ht = (armedHoney && c.extra === 'extraHoney') ? '👆 🍯 꿀+ 뿌려 서빙!' : '👆 탭! 서빙'; if (armedHoney) hcls += ' sp-now'; }
+      else if (c.extra === 'cinnamon') { ht = armCinna ? '✨ 시나몬 톡톡 준비!' : '✨ 시나몬 토핑 켜고 서빙!'; hcls += (armCinna ? ' sp-now' : ' sp-tip'); }
+      else if (c.extra === 'extraHoney') { ht = armedHoney ? '🍯 꿀+ 뿌릴 준비!' : '🍯 꿀+ 토핑 켜고 서빙!'; hcls += (armedHoney ? ' sp-now' : ' sp-tip'); }
       if (hint.dataset.t !== ht) { hint.dataset.t = ht; hint.textContent = ht; }
       if (hint.className !== hcls) hint.className = hcls;
       hint.classList.toggle('show', !!ht);
@@ -1061,27 +1095,34 @@ export function updateHud(now, force) {
   }
 
   // 보온 쟁반 (기본 8칸 + 업그레이드 다단계 10/11/12칸)
-  const armedTop = S.topping && SPECIAL[S.topping] ? SPECIAL[S.topping] : null;
-  const trayKey = (S.trayCap || TRAY_CAP) + '|' + (S.topping || '') + '|' + S.tray.map((c) => c.ing + (c.perfect ? '*' : '') + (c.crispy ? '!' : '') + (c.cold ? 'c' : '') + ':' + c.fid).join(',');
+  // v30: ✨ 시나몬은 종이컵 톡톡 단계에서 얹힌다 → armed(서빙 시 자동 뿌림) 표시는 🍯 꿀+ 에만 적용
+  const armedTop = S.topping === 'extraHoney' ? SPECIAL.extraHoney : null;
+  const trayKey = (S.trayCap || TRAY_CAP) + '|' + (S.topping || '') + '|' + S.tray.map((c) => c.ing + (c.perfect ? '*' : '') + (c.crispy ? '!' : '') + (c.cold ? 'c' : '') + (c.cinna ? 'C' : '') + (c.cinnaPending ? 'P' : '') + ':' + c.fid).join(',');
   const trayN = el.trayslots ? el.trayslots.children.length : TRAY_CAP_UPG;
   if (trayKey !== lastTrayKey || force) {
     lastTrayKey = trayKey;
     for (let i = 0; i < trayN; i++) {
       const slot = document.getElementById('trayslot' + i);
       if (!slot) continue;
-      if (i >= (S.trayCap || TRAY_CAP)) { slot.className = 'trayslot locked'; slot.innerHTML = ''; slot.dataset.crispy = ''; continue; }
+      if (i >= (S.trayCap || TRAY_CAP)) { slot.className = 'trayslot locked'; slot.innerHTML = ''; slot.dataset.crispy = ''; delete slot.dataset.cinna; slot.removeAttribute('title'); continue; }
       const c = S.tray[i];
-      if (!c) { slot.className = 'trayslot'; slot.innerHTML = ''; slot.dataset.crispy = ''; continue; }
-      slot.className = 'trayslot filled' + (c.perfect ? ' perfect golden' : '') + (c.crispy ? ' crispy' : '') + (c.cold ? ' cold' : '') + (now - c.fresh < 260 ? ' fresh' : '') + (armedTop ? ' armed' : '');
+      if (!c) { slot.className = 'trayslot'; slot.innerHTML = ''; slot.dataset.crispy = ''; delete slot.dataset.cinna; slot.removeAttribute('title'); continue; }
+      const armOn = !!armedTop && !c.cinna && !c.cinnaPending;
+      slot.className = 'trayslot filled' + (c.perfect ? ' perfect golden' : '') + (c.crispy ? ' crispy' : '') + (c.cold ? ' cold' : '') + (now - c.fresh < 260 ? ' fresh' : '') + (c.cinna ? ' cinna' : '') + (c.cinnaPending ? ' cinna-pending' : '') + (armOn ? ' armed' : '');
       // 5차(리얼리티): crispy 호떡은 쟁반 아이콘에도 작은 🔥 마크 / v18: 올 퍼펙트 호떡은 👑 황금 마크 + 황금빛 펄스
-      // v27: armed 토핑이면 칸 왼쪽 위에 뿌릴 토핑 마크(✨/🍯) — 쟁반 호떡이 즉시 반응
-      slot.innerHTML = ING[c.ing].emoji + (c.perfect ? '<span class="pstar">✦</span><span class="goldmark">👑</span>' : '') + (c.crispy ? '<span class="crispmark">🔥</span>' : '') + (c.cold ? '<span class="crispmark" style="left:1px;right:auto;filter:none">🥶</span>' : '') + (armedTop ? `<span class="armedmark">${armedTop.emoji}</span>` : '');
+      // v27: armed 토핑이면 칸 왼쪽 위에 뿌릴 토핑 마크(🍯) / v30: ✨ 시나몬 토핑 완료 배지(✨) · 톡톡 중 표시(🧂)
+      slot.innerHTML = ING[c.ing].emoji + (c.perfect ? '<span class="pstar">✦</span><span class="goldmark">👑</span>' : '') + (c.crispy ? '<span class="crispmark">🔥</span>' : '') + (c.cold ? '<span class="crispmark" style="left:1px;right:auto;filter:none">🥶</span>' : '')
+        + (c.cinna ? '<span class="cinnamark">✨</span>' : (c.cinnaPending ? '<span class="cinnamark">🧂</span>' : (armedTop ? `<span class="armedmark">${armedTop.emoji}</span>` : '')));
       slot.dataset.ing = c.ing; slot.dataset.crispy = c.crispy ? '1' : '';
-      if (armedTop) slot.dataset.armed = S.topping; else delete slot.dataset.armed;
+      if (c.cinna) { slot.dataset.cinna = 'cinnamon'; slot.title = '✨ 시나몬 토핑 완료'; slot.setAttribute('aria-label', '✨ 시나몬 토핑 완료'); }
+      else if (c.cinnaPending) { slot.dataset.cinna = 'pending'; slot.title = '🧂 시나몬 톡톡 중'; slot.setAttribute('aria-label', '🧂 시나몬 톡톡 중'); }
+      else { delete slot.dataset.cinna; slot.removeAttribute('title'); slot.removeAttribute('aria-label'); }
+      if (armOn) slot.dataset.armed = S.topping; else delete slot.dataset.armed;
     }
   }
   // v24: 보온 쟁반 칸 ↔ 손님 원터치 매칭 — 주문이 맞는 칸에 초록/황금 하이라이트
   // v27: armed 토핑 — 지금 서빙하면 이 호떡에 토핑이 뿌려진다(armed · 토핑 요청 손님과 매칭되면 armed-match)
+  // v30: ✨ 시나몬 토핑 완료(cinna) · 톡톡 중(cinna-pending) 상태도 반영
   for (let i = 0; i < trayN; i++) {
     const slot = document.getElementById('trayslot' + i);
     if (!slot) continue;
@@ -1094,17 +1135,20 @@ export function updateHud(now, force) {
         if (!cu || cu.ing !== c.ing) continue;
         const remain = cu.until - now - (cu.pref === 'crispy' ? 4000 : 0);
         if (remain < bestRemain) { bestRemain = remain; mci = k; }
+        if (cu.extra === 'cinnamon' && !!c.cinna) mGold = true;
       }
       if (mci >= 0) {
         const cu = S.customers[mci];
-        mGold = !!c.perfect || cu.type === 'vip' || (cu.pref === 'crispy' && !!c.crispy) || ((cu.until - now) / Math.max(1, cu.patience)) <= 0.35;
+        mGold = !!c.perfect || cu.type === 'vip' || (cu.pref === 'crispy' && !!c.crispy) || cu.extra === 'cinnamon' && !!c.cinna || ((cu.until - now) / Math.max(1, cu.patience)) <= 0.35;
       }
-      if (armedTop) mArmedMatch = S.customers.some((cu) => cu && cu.ing === c.ing && cu.extra === S.topping);
+      if (armedTop) mArmedMatch = !c.cinna && !c.cinnaPending && S.customers.some((cu) => cu && cu.ing === c.ing && cu.extra === S.topping);
     }
     slot.classList.toggle('match', mci >= 0);
     slot.classList.toggle('match-gold', mci >= 0 && mGold);
-    slot.classList.toggle('armed', !!armedTop && !!c);
+    slot.classList.toggle('armed', !!armedTop && !!c && !c.cinna && !c.cinnaPending);
     slot.classList.toggle('armed-match', mArmedMatch);
+    slot.classList.toggle('cinna', !!c && !!c.cinna);
+    slot.classList.toggle('cinna-pending', !!c && !!c.cinnaPending);
     if (mci >= 0) slot.dataset.match = String(mci); else delete slot.dataset.match;
   }
   el.trayCount.textContent = S.tray.length + '/' + (S.trayCap || TRAY_CAP);
@@ -1185,6 +1229,17 @@ export function updateHud(now, force) {
     }
   }
   // v27: 특제 토핑 버튼(#topRow)은 스테이지 밖 내 쪽 조리 바(#cookBar)에 고정 — 손님 얼굴을 가리지 않는다
+  // v30: 🧂 시나몬 톡톡 단계의 '건너뛰기' 버튼 — render.js 가 고른 안내 칩 옆 빈 자리(G.cinnaUi.skip)에 배치
+  if (el.cinnaSkip) {
+    const cu = R.G.cinnaUi;
+    const showSkip = !!(cu && cu.active && cu.skip && S.phase === 'play');
+    el.cinnaSkip.hidden = !showSkip;
+    if (showSkip) {
+      setStagePx(el.cinnaSkip, cu.skip);
+      el.cinnaSkip.style.fontSize = (cu.skip.h >= 20 ? 11 : 10) + 'px';
+      el.cinnaSkip.dataset.taps = String(cu.taps);
+    }
+  }
   if (el.topRow) {
     const showTop = (S.phase === 'play' || S.phase === 'count');
     el.topRow.hidden = !showTop;
@@ -1358,6 +1413,38 @@ function onTrayAdd(cup) {
   const p = R.plateCenter() || { x: window.innerWidth / 2, y: 200 };
   FX.spawnText(p.x, p.y - 16, '쟁반 +1', '#9fe7ff', 13);
 }
+// v30: 🧂 시나몬 톡톡 — 3D 팝업(종이컵+시나몬 병)과 2D 가루 파티클 피드백
+function _cinnaClient() {
+  const sc = R.cinnaScreen ? R.cinnaScreen() : null;
+  if (sc) return sc;
+  const ui0 = R.G.cinnaUi;
+  if (ui0 && ui0.active && ui0.pop) {
+    const a = R.canvasToClient(ui0.pop.x0, ui0.pop.y0), b = R.canvasToClient(ui0.pop.x1, ui0.pop.y1);
+    const mx = (a.x + b.x) / 2, my = (a.y + b.y) / 2;
+    return { spout: { x: mx, y: a.y + (b.y - a.y) * 0.2 }, cupTop: { x: mx, y: b.y - (b.y - a.y) * 0.22 } };
+  }
+  return null;
+}
+function onCinnaOpen(cup, slot) {
+  lastTrayKey = '';
+  const sc = _cinnaClient();
+  if (sc) FX.spawnText(sc.cupTop.x, Math.max(56, sc.spout.y - 30), '🧂 시나몬 톡톡! 2번 톡톡 뿌리기', '#ffe0a8', 13);
+}
+function onCinnaTap(taps, need, slot, via) {
+  const sc = _cinnaClient();
+  if (!sc) return;
+  FX.spawnCinnaShower(sc.spout.x, sc.spout.y, sc.cupTop.x, sc.cupTop.y, 22);
+  if (via === 'shake') FX.spawnText(sc.cupTop.x, Math.max(56, sc.cupTop.y - 26), '톡톡! ' + taps + '/' + need, '#ffe6b0', 13);
+}
+function onCinnaDone(slot, cup) {
+  lastTrayKey = '';
+  const sc = _cinnaClient();
+  if (sc) {
+    FX.spawnSparks(sc.cupTop.x, sc.cupTop.y, 14, '#ffcf7a');
+    FX.spawnText(sc.cupTop.x, Math.max(56, sc.cupTop.y - 32), '✨ 시나몬 토핑 완료!', '#ffe066', 15);
+  }
+}
+function onCinnaClose(result, slot) { lastTrayKey = ''; }
 // v27: 손님 인사 피드백 — 손님마다 카드 위로 '👋 +8초' 말풍선이 톡 뜬다(카드의 .greet 애니메이션과 같은 박자)
 function onGreet(ci) {
   const btn = document.getElementById('cust' + ci);

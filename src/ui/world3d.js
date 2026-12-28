@@ -6,6 +6,7 @@ import * as THREE from '../../vendor/three.module.min.js';
 import { GLTFLoader } from '../../vendor/GLTFLoader.js';
 import * as SkeletonUtils from '../../vendor/SkeletonUtils.js';
 import { MeshoptDecoder } from '../../vendor/meshopt_decoder.module.js';
+import { CINNA_POPUP } from '../config.js';
 
 // ---- 월드 좌표 배치 (단위: m) ----
 export const LAYOUT = {
@@ -2256,14 +2257,21 @@ export function buildWorld(scene, renderer, soft) {
       const icecreamT = new THREE.Group();
       icecreamT.add(mesh(new THREE.SphereGeometry(0.026, 10, 8), std(0xfff7e8, { rough: 0.46, emissive: 0x555044, emissiveIntensity: 0.4 }), 0, 0.022, 0)).scale.set(1, 0.8, 1);
       icecreamT.add(mesh(new THREE.SphereGeometry(0.007, 6, 4), std(0xd93636, { rough: 0.25, emissive: 0x4a0808, emissiveIntensity: 0.5 }), 0, 0.041, 0));
+      // v30: ✨ 시나몬 토핑 — 갈색 시나몬 가루가 얹힌 모습 (cup.cinna 일 때만 보인다)
+      const cinnaT = new THREE.Group();
+      const cDust = mesh(new THREE.SphereGeometry(0.030, 10, 6), std(0x8b5a2b, { rough: 0.86, emissive: 0x2a1608, emissiveIntensity: 0.45 }), 0, 0.016, 0);
+      cDust.scale.set(1.05, 0.34, 0.85); cinnaT.add(cDust);
+      const cSeeds = [[-0.014, 0.026, 0.012, 0x6f4520], [0.010, 0.026, -0.010, 0xa86b34], [0.002, 0.028, 0.016, 0xd9a25a], [-0.010, 0.027, -0.014, 0xa86b34], [0.016, 0.025, 0.004, 0x6f4520]];
+      for (const [sx, sy, sz, col] of cSeeds) cinnaT.add(mesh(new THREE.SphereGeometry(0.0042, 6, 4), std(col, { rough: 0.92 }), sx, sy, sz));
+      cinnaT.visible = false;
       // 바삭(🔥) 호떡 — 작은 주황 불꼴 콘
       const flame = mesh(new THREE.ConeGeometry(0.013, 0.034, 6), basic(0xff9a2e), 0.030, 0.026, -0.020);
       // v18: 명품 황금 호떡(올 퍼펙트) — 미니 주위로 은은하게 도는 황금빛 광채(perfect 일 때만 표시)
       const halo = addGlowSprite(g, glow, 0xffe066, 0.285, 0, 0.022, 0, 0.0); halo.visible = false;
-      g.add(honeyT, seedT, cheeseT, sweetT, chocoT, icecreamT, flame, halo);
+      g.add(honeyT, seedT, cheeseT, sweetT, chocoT, icecreamT, cinnaT, flame, halo);
       g.position.set(-0.35 + col * 0.14, 0.037 + row * 0.020, row === 0 ? -0.070 : 0.062);
       g.visible = false;
-      g.userData = { mat, tops: { honey: honeyT, seed: seedT, cheese: cheeseT, sweet: sweetT, choco: chocoT, icecream: icecreamT }, honeyT, seedT, cheeseT, sweetT, chocoT, icecreamT, flame, halo, col, row };
+      g.userData = { mat, tops: { honey: honeyT, seed: seedT, cheese: cheeseT, sweet: sweetT, choco: chocoT, icecream: icecreamT }, honeyT, seedT, cheeseT, sweetT, chocoT, icecreamT, cinna: cinnaT, flame, halo, col, row };
       trayG.add(g); W.trayMini.push(g);
     }
     scene.add(trayG); W.trayProp = trayG;
@@ -2300,6 +2308,69 @@ export function buildWorld(scene, renderer, soft) {
     tongs.add(mesh(new THREE.CylinderGeometry(0.010, 0.010, 0.012, 8), tSt, 0, 0, -0.004));
     pg.add(tongs);
     W.pack = { group: pg, cup: cupG, cupMat, hotteok: fold, hotteokTop: halfTop, hotteokMat: hotMat, tongs, bladeA, bladeB };
+  }
+
+  // ---------- v30: 🧂 시나몬 톡톡 — 종이컵에 담긴 호떡 + 3D 시나몬 병 (톡톡 뿌리기 단계 동안만 보인다) ----------
+  //  · 철판 앞쪽 중앙 위에 종이컵 호떡이 떠오르고, 그 위로 3D 시나몬 병이 기울며 톡톡 흔들린다
+  //  · 2/2 완료되면 호떡 위에 갈색 시나몬 가루 토핑(dust)이 얹힌다.render.updateCinna 가 위치·기울임·가루를 움직인다
+  {
+    const CP = CINNA_POPUP;
+    const g = new THREE.Group(); g.position.set(CP.x, CP.y, CP.z); g.scale.setScalar(CP.scale); g.visible = false;
+    // 종이컵(크라프트 + 빨간 띠 + 크라프트 슬리브 + 테두리 고리)
+    const cupG = new THREE.Group();
+    const cupMat = std(0xf6ecd8, { rough: 0.82, side: THREE.DoubleSide });
+    cupG.add(mesh(new THREE.CylinderGeometry(0.052, 0.040, 0.105, 18, 1, true), cupMat, 0, 0.052, 0));
+    cupG.add(mesh(new THREE.CylinderGeometry(0.0525, 0.0475, 0.034, 18, 1, true), std(0xc8372a, { rough: 0.7, side: THREE.DoubleSide }), 0, 0.078, 0));
+    cupG.add(mesh(new THREE.CylinderGeometry(0.047, 0.042, 0.050, 18, 1, true), std(0xd6b274, { rough: 0.88, side: THREE.DoubleSide }), 0, 0.033, 0));
+    cupG.add(mesh(new THREE.CylinderGeometry(0.0405, 0.0405, 0.006, 16), std(0x3a2410, { rough: 0.9 }), 0, 0.004, 0));
+    const rim = mesh(new THREE.TorusGeometry(0.052, 0.0035, 6, 20), std(0xf1e6cf, { rough: 0.8 }), 0, 0.104, 0); rim.rotation.x = Math.PI / 2; cupG.add(rim);
+    g.add(cupG);
+    // 컵에 꽂힌 호떡 (살짝 도톰한 모습)
+    const hotMat = new THREE.MeshStandardMaterial({ color: 0xd99a3e, roughness: 0.55, metalness: 0.02, map: dTex.map, bumpMap: dTex.bumpMap, bumpScale: 0.6, emissive: 0x3a2004, emissiveIntensity: 0.5 });
+    const hot = new THREE.Group();
+    const hotBody = mesh(new THREE.SphereGeometry(1, 18, 12), hotMat, 0, 0, 0); hotBody.scale.set(0.070, 0.032, 0.052); hot.add(hotBody);
+    const hotTop = mesh(new THREE.SphereGeometry(1, 18, 12), hotMat, 0, 0.016, 0); hotTop.scale.set(0.050, 0.026, 0.038); hot.add(hotTop);
+    hot.position.set(0, 0.114, 0); g.add(hot);
+    // 시나몬 가루 토핑(2/2 완료 시에만 보인다) — 갈색 가루 언덕 + 알갱이
+    const dust = new THREE.Group(); dust.visible = false;
+    const mound = mesh(new THREE.SphereGeometry(0.050, 14, 8), std(0x8b5a2b, { rough: 0.9, emissive: 0x2a1608, emissiveIntensity: 0.45 }), 0, 0, 0);
+    mound.scale.set(1.05, 0.30, 0.80); dust.add(mound);
+    const dCols = [0x6f4520, 0xa86b34, 0xd9a25a, 0x8b5a2b, 0xc98a45];
+    const dSeeds = [[-0.026, 0.008, 0.020], [0.022, 0.008, -0.016], [0.004, 0.010, 0.026], [-0.020, 0.009, -0.022], [0.030, 0.006, 0.006], [-0.006, 0.011, -0.006], [0.014, 0.009, 0.018]];
+    dSeeds.forEach((p, i) => dust.add(mesh(new THREE.SphereGeometry(0.0062, 6, 4), std(dCols[i % dCols.length], { rough: 0.92 }), p[0], p[1], p[2])));
+    dust.position.set(0, 0.146, 0); g.add(dust);
+    // 3D 시나몬 병 — 유리병 몸통 + 갈색 시나몬 가루 + '시나몬' 라벨 + 황동 뚜껑 + 뿌리는 구멍
+    const bottle = new THREE.Group();
+    const glass = std(0x7a5228, { rough: 0.22, metal: 0.1, transparent: true, opacity: 0.92, emissive: 0x2a1a08, emissiveIntensity: 0.45 });
+    bottle.add(mesh(new THREE.CylinderGeometry(0.034, 0.038, 0.085, 18), glass, 0, 0.0425, 0));
+    bottle.add(mesh(new THREE.CylinderGeometry(0.031, 0.028, 0.052, 16), std(0x8a5a2c, { rough: 0.7, emissive: 0x2a1608, emissiveIntensity: 0.4 }), 0, 0.032, 0));
+    const lblTex = canvasTex(256, 128, (x, w, h) => {
+      x.fillStyle = '#f3e2bd'; x.fillRect(0, 0, w, h);
+      x.fillStyle = '#7a4a1c'; x.fillRect(0, 0, w, 14); x.fillRect(0, h - 14, w, 14);
+      x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillStyle = '#5a3410';
+      x.font = '900 56px Jua, "Noto Sans KR", sans-serif'; x.fillText('시나몬', w / 2, h / 2 + 2);
+    });
+    bottle.add(mesh(new THREE.CylinderGeometry(0.0352, 0.0368, 0.038, 18, 1, true), new THREE.MeshStandardMaterial({ map: lblTex, roughness: 0.8 }), 0, 0.042, 0));
+    const capMat = std(0xd9a441, { rough: 0.28, metal: 0.72, emissive: 0x5a3a08, emissiveIntensity: 0.5 });
+    bottle.add(mesh(new THREE.CylinderGeometry(0.030, 0.034, 0.030, 18), capMat, 0, 0.100, 0));
+    bottle.add(mesh(new THREE.CylinderGeometry(0.027, 0.030, 0.012, 18), capMat, 0, 0.121, 0));
+    bottle.add(mesh(new THREE.CylinderGeometry(0.024, 0.024, 0.004, 16), std(0x4a3418, { rough: 0.6 }), 0, 0.129, 0));
+    for (let k = 0; k < 6; k++) { const a = k * Math.PI / 3; bottle.add(mesh(new THREE.CylinderGeometry(0.0034, 0.0034, 0.006, 6), std(0x1a1008, { rough: 0.9 }), Math.cos(a) * 0.015, 0.131, Math.sin(a) * 0.015)); }
+    bottle.add(mesh(new THREE.CylinderGeometry(0.0034, 0.0034, 0.006, 6), std(0x1a1008, { rough: 0.9 }), 0, 0.131, 0));
+    bottle.position.set(0, CP.bottleY, 0);
+    g.add(bottle);
+    // 은은한 강조 후광(톡톡 기다리는 동안 반짝)
+    const halo = addGlowSprite(g, glow, 0xffc46a, 0.46, 0, 0.23, 0.02, 0.34);
+    // 떨어지는 시나몬 가루 3D 포인트 (render.updateCinna 가 흔드는 동안 배출)
+    const PN = 40;
+    const ppos = new Float32Array(PN * 3);
+    for (let i = 0; i < PN; i++) ppos[i * 3 + 1] = -9;
+    const pgeo = new THREE.BufferGeometry(); pgeo.setAttribute('position', new THREE.BufferAttribute(ppos, 3));
+    const powder = new THREE.Points(pgeo, new THREE.PointsMaterial({ color: 0xb4773a, size: 0.020, transparent: true, opacity: 0.95, depthWrite: false }));
+    powder.visible = false; powder.frustumCulled = false;
+    g.add(powder);
+    scene.add(g);
+    W.cinna = { group: g, cup: cupG, hot, hotMat, hotTop, dust, bottle, halo, powder, powderN: PN, powderPos: ppos, powderData: [] };
   }
 
   // ---------- v29: 트럭 3D 업그레이드 3종 (🔥 손님 난로 · ✨ 황금 네온 간판 · 🍢 어묵·음료 매대) ----------

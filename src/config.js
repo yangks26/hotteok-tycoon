@@ -1,5 +1,5 @@
 // 달콤 바삭 호떡 타이쿤 — 공통 설정/상수
-export const BUILD = '20261228-1937';
+export const BUILD = '20261228-2036';
 export const APP_NAME = '호떡 타이쿤';
 export const TARGET = 30000;           // 목표 매출 (선착순 승리)
 
@@ -180,6 +180,10 @@ export const SPECIAL = {
 };
 export const SPECIAL_ORDER = ['cinnamon', 'extraHoney'];
 export const SPECIAL_TIP = 500;
+// v30: 🧂 시나몬 톡톡 — 종이컵에 담은 직후 3D 시나몬 병을 톡톡 2번 흔들어 뿌리는 단계 (꿀+는 기존 원터치 유지)
+export const CINNA_TAPS = 2;            // 시나몬 병을 '톡톡' 흔들어 뿌리는 횟수
+// 3D 시나몬 톡톡 팝업(종이컵+병) 월드 배치 — 철판 앞쪽 중앙 위에 손에 든 듯 떠오른다 (world3d.js·render.js 공용)
+export const CINNA_POPUP = { x: 0, y: 0.895, z: -0.26, scale: 1.40, bottleY: 0.185, bottleH: 0.132, cupH: 0.105 };
 // 손님 유형별 특제 요청 확률 (일부 손님에게만 붙는다 · 폭탄 손님은 없음)
 export const SPECIAL_RATE = { normal: 0.26, busy: 0.24, gourmet: 0.30, group: 0.22, vip: 0.40, bomb: 0 };
 // 5차(리얼리티): '바삭하게 구워주세요' 단골 취향 주문 + 서빙 리액션

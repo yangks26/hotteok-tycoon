@@ -509,6 +509,8 @@ class Runner:
                     self.test_rev28(browser)
                 if self.want("rev29"):
                     self.test_rev29(browser)
+                if self.want("rev30"):
+                    self.test_rev30(browser)
             finally:
                 browser.close()
 
@@ -5794,7 +5796,7 @@ class Runner:
                    and "👑VIP+1,000" in v2["toast"] and v2["byIng"]["sold"] == 1 and v2["byIng"]["revenue"] == v2["led"]["gross"],
                    {"v2": v2})
 
-        # ---- 24h. 손님 특제 요청 (시나몬 톡톡 · 꿀 한 스푼 더) + 원터치 토핑 버튼 ----
+        # ---- 24h. 손님 특제 요청 (시나몬 톡톡 · 꿀 한 스푼 더) + v30 🧂 시나몬 톡톡 2번 뿌리기 ----
         P.evaluate("() => { __ht.debug.setCustomer(0, 'normal', 'cheese', 1, null, null); __ht.S.customers[0].until = __ht.S.now + 600000; }")
         P.wait_for_timeout(320)
         h0 = P.evaluate("""() => ({ extras: __ht.S.customers.map(c => c && c.extra), data: [0, 1, 2].map(i => document.getElementById('cust' + i).dataset.extra || ''),
@@ -5805,30 +5807,59 @@ class Runner:
         P.click(".topbtn[data-top='cinnamon']"); P.wait_for_timeout(200)
         h1 = P.evaluate("() => ({ topping: __ht.S.topping, on: Array.from(document.querySelectorAll('.topbtn')).map(b => [b.dataset.top, b.classList.contains('on'), b.getAttribute('aria-pressed')]), toast: (__ht.toastLog[__ht.toastLog.length - 1] || {}).text || '' })")
         self.shot(P, "24_rev24_topping_armed_390x760.png")
-        self.push_tray(P, "honey", False, False); P.wait_for_timeout(220)
-        # v27: armed 토핑이면 보온 쟁반 칸(.armed/.armed-match + armedmark)과 요청 손님 카드 서빙 안내가 즉시 반응한다
-        h1b = P.evaluate("""() => ({ slotCls: document.getElementById('trayslot0').className, mark: (document.querySelector('#trayslot0 .armedmark') || {}).textContent || '', armed: document.getElementById('trayslot0').dataset.armed || '',
+        # v30: ✨ 시나몬은 종이컵에 담은 직후 3D 시나몬 병으로 톡톡 2번 — 꿀 호떡을 실제로 건져 종이컵에 담는다
+        cid = P.evaluate("() => __ht.debug.place('honey', 0.5, 0.5)")
+        P.wait_for_timeout(50)
+        P.evaluate("(id) => { __ht.debug.setCook(id, 80); __ht.debug.tapItem(id); }", cid); P.wait_for_timeout(50)
+        P.evaluate("(id) => { __ht.debug.pressDown(id); const it = __ht.S.items.find(x => x.id === id); if (it) it.pressT0 = __ht.S.now - 700; __ht.debug.pressUp(id); }", cid); P.wait_for_timeout(50)
+        for _ in (80, 80):
+            P.evaluate("(a) => { __ht.debug.setCook(a.id, 80); __ht.debug.tapItem(a.id); }", {"id": cid}); P.wait_for_timeout(45)
+        P.evaluate("(id) => { __ht.debug.setCook(id, 84); __ht.debug.tapItem(id); }", cid); P.wait_for_timeout(340)
+        h1b = P.evaluate("""() => ({ active: __ht.S.cinna.active, taps: __ht.S.cinna.taps, need: __ht.S.cinna.need, slot: __ht.S.cinna.slot, fid: __ht.S.cinna.cupFid,
+            slotCls: document.getElementById('trayslot0').className, mark: (document.querySelector('#trayslot0 .cinnamark') || {}).textContent || '', dataCinna: document.getElementById('trayslot0').dataset.cinna || '',
             hint1: (document.querySelector('#cust1 .c-trayhint') || {}).textContent || '', hint1Cls: (document.querySelector('#cust1 .c-trayhint') || {}).className || '',
-            hint0: (document.querySelector('#cust0 .c-trayhint') || {}).textContent || '', toast: (__ht.toastLog[__ht.toastLog.length - 1] || {}).text || '' })""")
-        self.shot(P, "24_rev24_topping_ready_390x760.png")
+            label: (__ht.cinnaUi || {}).text || '', pop: (__ht.cinnaUi || {}).pop || null, c3: __ht.cinna3d || null, toast: (__ht.toastLog[__ht.toastLog.length - 1] || {}).text || '',
+            skipShown: !document.getElementById('cinnaSkip').hidden, sfx: __ht.sfxLog.slice(-2).map(e => e.name) })""")
+        self.shot(P, "24_rev24_cinna_stage_390x760.png")
+        # 3D 시나몬 병 팝업을 실제 클릭 2번 → 톡톡!
+        pc = P.evaluate("""() => { const u = __ht.cinnaUi; const rc = document.getElementById('stove').getBoundingClientRect(); const G = __ht.render.G;
+            const cx = (u.pop.x0 + u.pop.x1) / 2, cy = (u.pop.y0 + u.pop.y1) / 2; return { x: rc.left + cx * rc.width / G.W, y: rc.top + cy * rc.height / G.H }; }""")
+        P.mouse.click(pc["x"], pc["y"]); P.wait_for_timeout(200)
+        h1t = P.evaluate("""() => ({ taps: __ht.S.cinna.taps, active: __ht.S.cinna.active, label: (__ht.cinnaUi || {}).text || '', tilt: (__ht.cinna3d || {}).tilt || 0, shakeOn: !!(__ht.cinna3d || {}).shakeOn,
+            powder: (__ht.cinna3d || {}).powder || 0, fx: (__ht.FX.parts || []).reduce((m, p) => { m[p.type] = (m[p.type] || 0) + 1; return m; }, {}), sfx: __ht.sfxLog.slice(-2).map(e => e.name),
+            via: (__ht.S.cinna.tapsLog.slice(-1)[0] || {}).via || '' })""")
+        self.shot(P, "24_rev24_cinna_tap1_390x760.png")
+        P.mouse.click(pc["x"], pc["y"]); P.wait_for_timeout(260)
         led_b = P.evaluate("() => ({ tips: __ht.S.ledger.tips, special: __ht.S.stats.specialMatched || 0, tlog: __ht.S.toppingLog.length })")
+        h2d = P.evaluate("""() => ({ active: __ht.S.cinna.active, result: __ht.S.cinna.result, taps: __ht.S.cinna.taps, topping: __ht.S.topping, cupCinna: !!__ht.S.tray[0].cinna, pend: !!__ht.S.tray[0].cinnaPending,
+            slotCls: document.getElementById('trayslot0').className, mark: (document.querySelector('#trayslot0 .cinnamark') || {}).textContent || '', dataCinna: document.getElementById('trayslot0').dataset.cinna || '',
+            title: document.getElementById('trayslot0').title || '', chips: ((__ht.debug.trayStrip() || {}).chips || []).map(x => x.text), topped: __ht.S.stats.cinnaTopped || 0,
+            miniCinna: ((__ht.debug.trayInfo().minis || [])[0] || {}).cinna, dustVisible: !!(__ht.cinna3d || {}).dustVisible, toast: (__ht.toastLog[__ht.toastLog.length - 1] || {}).text || '' })""")
+        self.shot(P, "24_rev24_cinna_done_390x760.png")
         P.click("#cust1"); P.wait_for_timeout(340)
         h2 = P.evaluate("""() => ({ topping: __ht.S.topping, log: __ht.S.toppingLog.slice(-1)[0], special: __ht.S.stats.specialMatched, react: __ht.S.lastReact, toast: (__ht.toastLog[__ht.toastLog.length - 1] || {}).text || '', tips: __ht.S.ledger.tips, led: Object.assign({}, __ht.S.ledger),
             on: Array.from(document.querySelectorAll('.topbtn')).map(b => b.classList.contains('on')), overfx: (__ht.overfx.log || []).slice(-1)[0] || null,
             fx: (__ht.FX.parts || []).reduce((m, p) => { m[p.type] = (m[p.type] || 0) + 1; return m; }, {}) })""")
         self.shot(P, "24_rev24_topping_served_390x760.png")
-        self.check("24h. [v24 특제 토핑 요청 · 원터치 버튼 + v27 armed 즉시 반응·뿌림 이펙트] 손님 1 '✨ 시나몬 톡톡' · 손님 2 '🍯 꿀 한 스푼 더' 요청 배지/데이터(0번은 없음) · 내 쪽 조리 바 토핑 버튼 2개('✨ 시나몬' '🍯 꿀+') 표시 → '✨ 시나몬' 탭 → 준비 상태(S.topping cinnamon · 버튼 on/aria-pressed · 버튼에 '뿌림' 표시) → 쟁반에 꿀 호떡이 담기면 0번 칸 'armed/armed-match'(data-armed cinnamon · ✨ 마크) + 시나몬 요청 손님 1 카드 안내가 즉시 '👆 ✨ 시나몬 뿌려 서빙!'(sp-now) → 카드 탭 서빙 → 특제 매칭(matched true · +500원 팁 · specialMatched %d · 전용 리액션 '%s' · 토스트 '✨특제+500' · 토핑 소모·버튼 off) · 2D 오버레이 포장 연출에 topping cinnamon·specialMatch 기록 · 시나몬 가루 파티클(cinna %d개) — 팁 %d→%d원" % (
-            h2["special"], (h2["react"] or {}).get("text", ""), h2["fx"].get("cinna", 0), led_b["tips"], h2["tips"]),
+        self.check("24h. [v24 특제 토핑 요청 · v30 🧂 시나몬 톡톡 2번 뿌리기] 손님 1 '✨ 시나몬 톡톡' · 손님 2 '🍯 꿀 한 스푼 더' 요청 배지/데이터 · 내 쪽 조리 바 토핑 버튼 2개 → '✨ 시나몬' 탭 → 준비(S.topping cinnamon · 버튼 on/뿌림) → 꿀 호떡을 건져 종이컵에 담으면 🧂 시나몬 톡톡 단계(active %s · 0/2 · 슬롯 cinna-pending+🧂 · 요청 손님 힌트 '%s' · 라벨 '%s' · 건너뛰기 버튼 표시 %s · sfx %s) → 3D 병 팝업 클릭 1번 → (1/2) 병 기울기 %.2f · 흔들림 %s · 3D 가루 %d · 가루 파티클 cinna %d · sfx %s → 2번째 클릭 → 완료(result %s · cup.cinna %s · 3D 가루 토핑 dust %s · 미니 cinna %s · 토스트 '%s') · 쟁반 슬롯 cinna+✨ 마크 '%s'/title '%s'/data '%s' · 스트립 배지 %s · 토핑 모드 소모(%s) → 손님 1 카드 탭 서빙 → 특제 매칭(matched %s · from %s · +%s원 팁 · specialMatched %d→%d · 전용 리액션 '%s' · 토스트 '✨특제+500') · 오버레이 topping cinnamon/specialMatch true · 시나몬 가루 파티클 cinna %d개 · 팁 %d→%d원" % (
+            h1b["active"], h1b["hint1"], h1b["label"], h1b["skipShown"], h1b["sfx"], h1t["tilt"], h1t["shakeOn"], h1t["powder"], h1t["fx"].get("cinna", 0), h1t["sfx"],
+            h2d["result"], h2d["cupCinna"], h2d["dustVisible"], h2d["miniCinna"], (h2d["toast"] or "")[:30], h2d["mark"], h2d["title"], h2d["dataCinna"], h2d["chips"], h2d["topping"],
+            h2["log"]["matched"], h2["log"].get("from"), h2["log"]["tip"], led_b["special"], h2["special"], (h2["react"] or {}).get("text", ""), h2["fx"].get("cinna", 0), led_b["tips"], h2["tips"]),
                    h0["extras"] == [None, "cinnamon", "extraHoney"] and h0["data"] == ["", "cinnamon", "extraHoney"] and "시나몬 톡톡" in h0["badges"][1] and "꿀 한 스푼 더" in h0["badges"][2] and h0["badges"][0] == ""
                    and (not h0["topHidden"]) and h0["topVis"] and len(h0["btns"]) == 2 and "시나몬" in h0["btns"][0][1] and "꿀" in h0["btns"][1][1]
-                   and h1["topping"] == "cinnamon" and h1["on"][0][1] and h1["on"][0][2] == "true" and "시나몬 톡톡 준비" in h1["toast"] and "서빙하면" in h1["toast"]
-                   and "armed" in h1b["slotCls"] and "armed-match" in h1b["slotCls"] and h1b["armed"] == "cinnamon" and "✨" in h1b["mark"]
-                   and "시나몬 뿌려 서빙" in h1b["hint1"] and "sp-now" in h1b["hint1Cls"]
-                   and h2["topping"] is None and h2["log"]["topping"] == "cinnamon" and h2["log"]["matched"] is True and h2["log"]["tip"] == 500 and h2["log"]["ci"] == 1
+                   and h1["topping"] == "cinnamon" and h1["on"][0][1] and h1["on"][0][2] == "true" and "시나몬 톡톡 켜짐" in h1["toast"] and "톡톡" in h1["toast"]
+                   and h1b["active"] is True and h1b["taps"] == 0 and h1b["need"] == 2 and "cinna-pending" in h1b["slotCls"] and h1b["mark"] == "🧂" and h1b["dataCinna"] == "pending"
+                   and "시나몬 톡톡 중" in h1b["hint1"] and "sp-now" in h1b["hint1Cls"] and h1b["label"] == "🧂 시나몬 톡톡! (0/2)" and h1b["skipShown"] is True and "cinna_ready" in h1b["sfx"]
+                   and h1t["taps"] == 1 and h1t["active"] is True and h1t["label"] == "🧂 시나몬 톡톡! (1/2)" and h1t["via"] == "tap" and abs(h1t["tilt"]) > 0.2 and h1t["shakeOn"] is True
+                   and h1t["powder"] >= 1 and h1t["fx"].get("cinna", 0) >= 10 and "cinna_shake" in h1t["sfx"]
+                   and h2d["active"] is False and h2d["result"] == "done" and h2d["taps"] == 2 and h2d["cupCinna"] is True and h2d["pend"] is False and h2d["topping"] is None
+                   and "cinna" in h2d["slotCls"] and "cinna-pending" not in h2d["slotCls"] and h2d["mark"] == "✨" and h2d["dataCinna"] == "cinnamon" and "시나몬 토핑 완료" in h2d["title"]
+                   and "✨×1" in h2d["chips"] and h2d["topped"] == 1 and h2d["miniCinna"] is True and h2d["dustVisible"] is True and "시나몬 톡톡 완료" in (h2d["toast"] or "")
+                   and h2["topping"] is None and h2["log"]["topping"] == "cinnamon" and h2["log"].get("from") == "cup" and h2["log"]["matched"] is True and h2["log"]["tip"] == 500 and h2["log"]["ci"] == 1
                    and h2["special"] == led_b["special"] + 1 and (h2["react"] or {}).get("kind") == "special" and "시나몬 향" in (h2["react"] or {}).get("text", "")
                    and "✨특제+500" in h2["toast"] and h2["tips"] - led_b["tips"] >= 500 and h2["on"] == [False, False]
                    and h2["overfx"] and h2["overfx"].get("topping") == "cinnamon" and h2["overfx"].get("specialMatch") is True and h2["fx"].get("cinna", 0) >= 10,
-                   {"h0": h0, "h1": h1, "h1b": h1b, "h2": h2, "led_b": led_b})
+                   {"h0": h0, "h1": h1, "h1b": h1b, "h1t": h1t, "h2d": h2d, "h2": h2, "led_b": led_b})
 
         # 요청 없는 손님에게 armed 토핑 → 기본 서빙만(보너스 0 · matched false) / 요청 손님에게 토핑 없이 서빙 → 정상 서빙
         P.evaluate("() => { __ht.debug.setCustomer(2, 'normal', 'seed', 1, null, null); __ht.S.customers[2].until = __ht.S.now + 600000; }")
@@ -6509,41 +6540,60 @@ class Runner:
         viewports = [("390x760", 390, 760), ("390x844", 390, 844), ("844x390", 844, 390), ("915x412", 915, 412), ("844x320", 844, 320), ("1280x800", 1280, 800)]
         for sz, w, h in viewports:
             P.set_viewport_size({"width": w, "height": h}); P.wait_for_timeout(740)
-            setup("cinnamon")
+            # v30: ✨ 시나몬은 종이컵 톡톡 단계로 바뀌어 armed(서빙 시 자동 뿌림)는 🍯 꿀+ 에만 적용 — 여기서는 armed 즉시 반응을 꿀+ 로 검증
+            setup("extraHoney")
             q = P.evaluate(probe_js)
             self.shot(P, "27_rev27_face_safe_%s.png" % sz)
             h0 = q["hints"][0] or {"t": "", "c": ""}
+            h1 = q["hints"][1] or {"t": "", "c": ""}
             ok = (q["topVis"] and q["greetVis"] and (not q["greetDis"]) and q["greetCnt"] == "3" and q["topInCook"] and q["greetInCook"]
                   and q["cookOutsideStage"] and q["faceHitCook"] == 0 and q["faceHitUi"] == [] and q["cookHits"] == [] and q["cookPair"] == [] and q["faces"] == 3
-                  and q["perCardGreet"] == 0 and "시나몬 뿌려 서빙" in h0["t"] and "sp-now" in h0["c"]
-                  and any(s["armed"] == "cinnamon" and "✨" in s["mark"] for s in q["slots"])
-                  and any(s["armed"] == "cinnamon" and "armed-match" in s["cls"] for s in q["slots"])
-                  and q["topping"] == "cinnamon" and q["topOn"][0] == ["cinnamon", True, "true"]
+                  and q["perCardGreet"] == 0 and h0["t"] == "👆 탭! 서빙" and "꿀+ 뿌려 서빙" in h1["t"] and "sp-now" in h1["c"]
+                  and any(s["armed"] == "extraHoney" and "🍯" in s["mark"] for s in q["slots"])
+                  and any(s["armed"] == "extraHoney" and "armed-match" in s["cls"] for s in q["slots"])
+                  and q["topping"] == "extraHoney" and q["topOn"][1] == ["extraHoney", True, "true"]
                   and q["overlaps"] == [] and q["sw"] <= q["vw"] and q["sh"] <= q["vh"])
             self.check("27-face-%s. [v27 손님 얼굴 비가림 · 내 쪽 조리 바] 스테이지 %d×%d · 조리 바 %s(스테이지 밖 %s) — 특제 토핑 버튼 2개 + 일괄 👋 인사(카운트 %s) 모두 #cookBar 안(%s/%s) · 손님 얼굴·몸통 가림 %d · 스테이지 안 HUD→얼굴 겹침 %s · 조리 바↔다른 줄 겹침 %s · 버튼끼리 겹침 %s · armed 즉시 반응: 요청 손님 카드 '%s'(%s) · 쟁반 칸 armed/armed-match+✨ · per-card 인사 버튼 %d개 · overlaps %s · 스크롤 0" % (
                 sz, q["W"], q["H"], q["cook"], q["cookOutsideStage"], q["greetCnt"], q["topInCook"], q["greetInCook"], q["faceHitCook"], q["faceHitUi"], q["cookHits"], q["cookPair"], h0["t"][:22], h0["c"][:30], q["perCardGreet"], q["overlaps"]), ok,
                 {"cook": q["cook"], "stage": q["stage"], "top": q["top"], "gr": q["gr"], "faceHitCook": q["faceHitCook"], "faceHitUi": q["faceHitUi"], "cookHits": q["cookHits"], "cookPair": q["cookPair"],
                  "hints": q["hints"], "slots": q["slots"], "topOn": q["topOn"], "topping": q["topping"], "greetCnt": q["greetCnt"], "greetDis": q["greetDis"], "perCardGreet": q["perCardGreet"]})
 
-        # ---- 27b. 390×760 실제 조작: armed 즉시 반응 → 시나몬 뿌려 서빙(파티클·오버레이) → 꿀+ 뿌려 서빙 → 일괄 인사 ----
+        # ---- 27b. 390×760 실제 조작: v30 ✨ 시나몬 톡톡(종이컵에 담은 직후 3D 병 2번 톡톡) → 서빙 → 꿀+ 뿌려 서빙 → 일괄 인사 ----
         P.set_viewport_size({"width": 390, "height": 760}); P.wait_for_timeout(720)
         setup("cinnamon")
         b0 = P.evaluate("""() => ({ hint0: (document.querySelector('#cust0 .c-trayhint') || {}).textContent || '', hint2: (document.querySelector('#cust2 .c-trayhint') || {}).textContent || '',
             toast: (__ht.toastLog[__ht.toastLog.length - 1] || {}).text || '', topAfter: __ht.S.topping, btnTxt: Array.from(document.querySelectorAll('.topbtn')).map(b => b.textContent),
-            after0: getComputedStyle(document.querySelector('.topbtn[data-top=\"cinnamon\"]'), '::after').content || '', on0: document.querySelector('.topbtn[data-top=\"cinnamon\"]').classList.contains('on') }) """)
+            after0: getComputedStyle(document.querySelector('.topbtn[data-top=\\"cinnamon\\"]'), '::after').content || '', on0: document.querySelector('.topbtn[data-top=\\"cinnamon\\"]').classList.contains('on') }) """)
+        # 시나몬 요청 손님 0(치즈)에게 줄 치즈 호떡을 실제로 건져 종이컵에 담는다 → 🧂 시나몬 톡톡 단계
+        cid = P.evaluate("() => __ht.debug.place('cheese', 0.5, 0.5)")
+        P.wait_for_timeout(50)
+        P.evaluate("(id) => { __ht.debug.setCook(id, 80); __ht.debug.tapItem(id); }", cid); P.wait_for_timeout(50)
+        P.evaluate("(id) => { __ht.debug.pressDown(id); const it = __ht.S.items.find(x => x.id === id); if (it) it.pressT0 = __ht.S.now - 700; __ht.debug.pressUp(id); }", cid); P.wait_for_timeout(50)
+        for _ in (80, 80):
+            P.evaluate("(a) => { __ht.debug.setCook(a.id, 80); __ht.debug.tapItem(a.id); }", {"id": cid}); P.wait_for_timeout(45)
+        P.evaluate("(id) => { __ht.debug.setCook(id, 84); __ht.debug.tapItem(id); }", cid); P.wait_for_timeout(320)
+        s0 = P.evaluate("""() => ({ active: __ht.S.cinna.active, taps: __ht.S.cinna.taps, label: (__ht.cinnaUi || {}).text || '', pop: (__ht.cinnaUi || {}).pop || null,
+            hint0: (document.querySelector('#cust0 .c-trayhint') || {}).textContent || '', hint0Cls: (document.querySelector('#cust0 .c-trayhint') || {}).className || '',
+            slotCls: Array.from(document.querySelectorAll('#trayslots .trayslot')).filter(sl => sl.dataset.cinna === 'pending').map(sl => sl.className) })""")
+        self.shot(P, "27_rev27_cinna_stage_390x760.png")
+        pc = P.evaluate("""() => { const u = __ht.cinnaUi; const rc = document.getElementById('stove').getBoundingClientRect(); const G = __ht.render.G;
+            const cx = (u.pop.x0 + u.pop.x1) / 2, cy = (u.pop.y0 + u.pop.y1) / 2; return { x: rc.left + cx * rc.width / G.W, y: rc.top + cy * rc.height / G.H }; }""")
+        P.mouse.click(pc["x"], pc["y"]); P.wait_for_timeout(180)
+        P.mouse.click(pc["x"], pc["y"]); P.wait_for_timeout(260)
         n0 = P.evaluate("() => ({ tips: __ht.S.ledger.tips, special: __ht.S.stats.specialMatched || 0 })")
         P.click("#cust0"); P.wait_for_timeout(240)
         c1 = P.evaluate("""() => ({ topping: __ht.S.topping, log: __ht.S.toppingLog.slice(-1)[0], overfx: (__ht.overfx.log || []).slice(-1)[0] || null,
             fx: (__ht.FX.parts || []).reduce((m, p) => { m[p.type] = (m[p.type] || 0) + 1; return m; }, {}), special: __ht.S.stats.specialMatched, tips: __ht.S.ledger.tips,
-            toast: (__ht.toastLog[__ht.toastLog.length - 1] || {}).text || '', served: __ht.S.stats.served }) """)
+            toast: (__ht.toastLog[__ht.toastLog.length - 1] || {}).text || '', served: __ht.S.stats.served, react: __ht.S.lastReact }) """)
         self.shot(P, "27_rev27_serve_cinnamon_390x760.png")
-        self.check("27b. [v27 시나몬 뿌려 서빙] 내 쪽 [✨ 시나몬] 버튼이 '뿌림' 표시로 켜진 상태(버튼 '%s'·토스트 '%s')에서 요청 손님 카드 안내 '%s' · 카드 탭 서빙 → 특제 매칭(matched true · +500원 · specialMatched %d→%d · 팁 %d→%d) · 2D 오버레이 포장 연출 topping cinnamon/specialMatch true · 시나몬 가루 파티클 cinna %d개 · 토핑 소모(S.topping null)" % (
-            b0["btnTxt"][0] if b0["btnTxt"] else "", (b0["toast"] or "")[:26], (b0["hint0"] or "")[:20], n0["special"], c1["special"], n0["tips"], c1["tips"], c1["fx"].get("cinna", 0)),
-            b0["on0"] is True and "뿌림" in (b0["after0"] or "") and "서빙하면" in (b0["toast"] or "") and "시나몬 뿌려 서빙" in (b0["hint0"] or "") and b0["topAfter"] == "cinnamon"
-            and c1["topping"] is None and c1["log"]["topping"] == "cinnamon" and c1["log"]["matched"] is True and c1["log"]["tip"] == 500 and c1["log"]["ci"] == 0
-            and c1["special"] == n0["special"] + 1 and c1["tips"] - n0["tips"] >= 500
+        self.check("27b. [v27 시나몬 뿌려 서빙 · v30 🧂 시나몬 톡톡 2번] 내 쪽 [✨ 시나몬] 버튼이 '뿌림' 표시로 켜진 상태(버튼 '%s'·토스트 '%s')에서 치즈 호떡을 건져 종이컵에 담으면 🧂 시나몬 톡톡 단계(active %s · 라벨 '%s' · 요청 손님 카드 안내 '%s' · 슬롯 cinna-pending %s) → 3D 병 팝업 2번 클릭 → ✨ 시나몬 토핑 완료 후 손님 0 카드 서빙 → 특제 매칭(from %s · matched true · +500원 · specialMatched %d→%d · 팁 %d→%d) · 2D 오버레이 포장 연출 topping cinnamon/specialMatch true · 시나몬 가루 파티클 cinna %d개 · 토핑 모드 소모(S.topping null)" % (
+            b0["btnTxt"][0] if b0["btnTxt"] else "", (b0["toast"] or "")[:26], s0["active"], s0["label"], (s0["hint0"] or "")[:20], s0["slotCls"], (c1["log"] or {}).get("from"), n0["special"], c1["special"], n0["tips"], c1["tips"], c1["fx"].get("cinna", 0)),
+            b0["on0"] is True and "뿌림" in (b0["after0"] or "") and "시나몬 톡톡 켜짐" in (b0["toast"] or "") and "톡톡" in (b0["toast"] or "") and b0["topAfter"] == "cinnamon"
+            and s0["active"] is True and s0["taps"] == 0 and s0["label"] == "🧂 시나몬 톡톡! (0/2)" and "시나몬 톡톡 중" in (s0["hint0"] or "") and "sp-now" in (s0["hint0Cls"] or "") and len(s0["slotCls"]) >= 1 and "cinna-pending" in s0["slotCls"][0]
+            and c1["topping"] is None and c1["log"]["topping"] == "cinnamon" and c1["log"].get("from") == "cup" and c1["log"]["matched"] is True and c1["log"]["tip"] == 500 and c1["log"]["ci"] == 0
+            and c1["special"] == n0["special"] + 1 and c1["tips"] - n0["tips"] >= 500 and (c1["react"] or {}).get("kind") == "special"
             and c1["overfx"] and c1["overfx"].get("topping") == "cinnamon" and c1["overfx"].get("specialMatch") is True and c1["fx"].get("cinna", 0) >= 10,
-            {"b0": b0, "c1": c1, "n0": n0})
+            {"b0": b0, "s0": s0, "c1": c1, "n0": n0})
         P.wait_for_timeout(1100)
         # 꿀+ (extraHoney) 뿌려 서빙 — 요청 손님 1(꿀 호떡 · 🍯 꿀 한 스푼 더)
         P.click(".topbtn[data-top='extraHoney']"); P.wait_for_timeout(220)
@@ -6593,12 +6643,12 @@ class Runner:
         P.set_viewport_size({"width": 844, "height": 390}); P.wait_for_timeout(760)
         setup(None)
         P.click(".topbtn[data-top='cinnamon']"); P.wait_for_timeout(180)
-        l1 = P.evaluate("() => ({ topping: __ht.S.topping, hint0: (document.querySelector('#cust0 .c-trayhint') || {}).textContent || '' })")
+        l1 = P.evaluate("() => ({ topping: __ht.S.topping, hint0: (document.querySelector('#cust0 .c-trayhint') || {}).textContent || '', on0: document.querySelector('.topbtn[data-top=\"cinnamon\"]').classList.contains('on'), after0: getComputedStyle(document.querySelector('.topbtn[data-top=\"cinnamon\"]'), '::after').content || '' })")
         P.click("#btnGreet"); P.wait_for_timeout(180)
         l2 = P.evaluate("() => ({ greeted: __ht.S.customers.map(c => c && !!c.greeted), greets: __ht.S.stats.greets, dis: document.getElementById('btnGreet').disabled })")
         self.shot(P, "27_rev27_landscape_click_844x390.png")
         self.check("27e. [v27 가로 844×390 실제 탭] 왼쪽 재료 날개 아래 #cookBar 의 [✨ 시나몬] 을 직접 탭 → S.topping cinnamon · 요청 손님 카드 '%s' · [#btnGreet] 직접 탭 → 3명 모두 greeted(%s · greets %d) · 버튼 비활성 %s" % ((l1["hint0"] or "")[:20], l2["greeted"], l2["greets"], l2["dis"]),
-                   l1["topping"] == "cinnamon" and "시나몬 뿌려 서빙" in (l1["hint0"] or "") and l2["greeted"] == [True, True, True] and l2["greets"] == 3 and l2["dis"] is True, {"l1": l1, "l2": l2})
+                   l1["topping"] == "cinnamon" and l1["on0"] is True and "뿌림" in (l1["after0"] or "") and (l1["hint0"] or "") == "👆 탭! 서빙" and l2["greeted"] == [True, True, True] and l2["greets"] == 3 and l2["dis"] is True, {"l1": l1, "l2": l2})
         ctx.close()
 
         # ===== 27z. 콘솔 오류 0 =====
@@ -7441,6 +7491,314 @@ class Runner:
         realerrs = [c for c in newerrs if c not in ctxloss]
         self.check("29z. [v29 콘솔 오류 0] 후반 업그레이드 13종 구매·6종 메뉴·3D 생김새·도마 3단계·쟁반 틴트·트럭 3D 업그레이드·효과 5종(난로/간판/매대/더블/자동 기름)·매니저·2호점·5개 뷰포트 레이아웃 전반에서 콘솔 error·pageerror 0건(헤드리스 GPU 컨텍스트 일시 손실 1회성 shader-compile 예외 %d건 제외)" % len(ctxloss), len(realerrs) == 0, {"real": realerrs[:6], "ctxloss": ctxloss[:2]})
         ctxA.close(); ctxB.close()
+
+
+    # ---------- 30) v30 🧂 시나몬 톡톡 — 종이컵에 담은 직후 3D 시나몬 병으로 '톡톡' 2번 뿌리기 ----------
+    def test_rev30(self, browser):
+        print("\n== 30) v30 🧂 시나몬 톡톡 — 종이컵에 담은 직후 3D 시나몬 병으로 '톡톡' 2번 뿌리기 ==", flush=True)
+        err0 = len(self.console)
+
+        def wait_three(P):
+            P.wait_for_function("() => __ht.debug.three && __ht.debug.three().ready && __ht.debug.three().frames > 2", timeout=8000)
+
+        # 페이지 안에서 결정적으로 호떡을 완성해 종이컵(쟁반)에 담는다 — 실제 건지기(tapItem 마지막 라운드) 경로
+        lift_js = r"""(a) => {
+          const S = __ht.S, d = __ht.debug;
+          const id = d.place(a.ing, a.nx, a.ny);
+          if (id < 0) return { ok: false, why: 'place' };
+          d.setCook(id, 80); d.tapItem(id);
+          d.pressDown(id); const it = S.items.find(x => x.id === id); if (it) it.pressT0 = S.now - 700; d.pressUp(id);
+          d.setCook(id, 80); d.tapItem(id);
+          d.setCook(id, 80); d.tapItem(id);
+          d.setCook(id, 84); d.tapItem(id);
+          const gone = !S.items.some(x => x.id === id);
+          const cup = S.tray[S.tray.length - 1] || null;
+          return { ok: !!gone && !!cup, id, trayN: S.tray.length, fid: cup ? cup.fid : 0, ing: cup ? cup.ing : null };
+        }"""
+
+        layout_probe = r"""() => {
+          const G = __ht.render.G, mk = __ht.debug.interior(), rc = document.getElementById('stove').getBoundingClientRect();
+          const kx = G.W / rc.width, ky = G.H / rc.height;
+          const ui = G.cinnaUi || {}, c3 = G.cinna3d || {};
+          const toCv = (r) => ({ x0: (r.left - rc.left) * kx, y0: (r.top - rc.top) * ky, x1: (r.right - rc.left) * kx, y1: (r.bottom - rc.top) * ky });
+          const ovl = (a, b) => !!(a && b) && !(a.x1 <= b.x0 + 0.5 || b.x1 <= a.x0 + 0.5 || a.y1 <= b.y0 + 0.5 || b.y1 <= a.y0 + 0.5);
+          const blockers = [];
+          for (const [sel, name] of [['#extBtn', 'extBtn'], ['#comboTag', 'comboTag'], ['#fireTag', 'fireTag'], ['#gust', 'gust'], ['#feverBanner', 'feverBanner'], ['#oilQuick', 'oilQuick'], ['#extraFill', 'extraFill']]) {
+            const el = document.querySelector(sel); if (!el || el.hidden || el.getClientRects().length === 0) continue;
+            blockers.push([name, toCv(el.getBoundingClientRect())]);
+          }
+          for (const b of (G.badgeRects || [])) if (b.kind !== 'cinna') blockers.push(['badge:' + (b.id || b.text || ''), { x0: b.x, y0: b.y, x1: b.x + b.w, y1: b.y + b.h }]);
+          if (G.oilGauge && G.oilGauge.bar) blockers.push(['oilBar', { x0: G.oilGauge.bar.x, y0: G.oilGauge.bar.y, x1: G.oilGauge.bar.x + G.oilGauge.bar.w, y1: G.oilGauge.bar.y + G.oilGauge.bar.h }]);
+          if (mk.props.menuL && mk.props.menuL.vis) blockers.push(['menu', { x0: mk.props.menuL.x0, y0: mk.props.menuL.y0, x1: mk.props.menuL.x1, y1: mk.props.menuL.y1 }]);
+          if (mk.props.neonR && mk.props.neonR.vis) blockers.push(['neon', { x0: mk.props.neonR.x0, y0: mk.props.neonR.y0, x1: mk.props.neonR.x1, y1: mk.props.neonR.y1 }]);
+          if (mk.props.decorBanner && mk.props.decorBanner.vis) blockers.push(['decorBanner', { x0: mk.props.decorBanner.x0, y0: mk.props.decorBanner.y0, x1: mk.props.decorBanner.x1, y1: mk.props.decorBanner.y1 }]);
+          [0, 1, 2].forEach(i => { const f = mk.critical['cust' + i]; if (f && f.vis) blockers.push(['face' + i, { x0: f.x0, y0: f.y0, x1: f.x1, y1: f.y1 }]); });
+          const skip = document.getElementById('cinnaSkip');
+          const skipR = (skip && !skip.hidden) ? toCv(skip.getBoundingClientRect()) : null;
+          const label = ui.label ? { x0: ui.label.x, y0: ui.label.y, x1: ui.label.x + ui.label.w, y1: ui.label.y + ui.label.h } : null;
+          const bottle = c3.bottle ? { x0: c3.bottle.x0, y0: c3.bottle.y0, x1: c3.bottle.x1, y1: c3.bottle.y1 } : null;
+          const cup = c3.cup ? { x0: c3.cup.x0, y0: c3.cup.y0, x1: c3.cup.x1, y1: c3.cup.y1 } : null;
+          const pop = (bottle && cup) ? { x0: Math.min(bottle.x0, cup.x0), y0: Math.min(bottle.y0, cup.y0), x1: Math.max(bottle.x1, cup.x1), y1: Math.max(bottle.y1, cup.y1) } : null;
+          const hits = (r) => blockers.filter(([bn, br]) => ovl(r, br)).map(([bn]) => bn);
+          const inStage = (r) => !!r && r.x0 >= -0.5 && r.y0 >= -0.5 && r.x1 <= G.W + 0.5 && r.y1 <= G.H + 0.5;
+          const own = [];
+          if (skipR && ovl(skipR, label)) own.push('skip/label');
+          if (label && bottle && ovl(label, bottle)) own.push('label/bottle');
+          if (label && cup && ovl(label, cup)) own.push('label/cup');
+          if (skipR && bottle && ovl(skipR, bottle)) own.push('skip/bottle');
+          if (skipR && cup && ovl(skipR, cup)) own.push('skip/cup');
+          // 철판 호떡(팝업이 가리지 않아야 함)
+          const items = (__ht.S.items || []).map(it => { const hp = __ht.render.itemPx(it); return { x: hp.x, y: hp.y, r: Math.max(14, hp.r * 1.35) }; });
+          const itemUnderPop = pop ? items.filter(it => { const nx = Math.max(pop.x0, Math.min(pop.x1, it.x)), ny = Math.max(pop.y0, Math.min(pop.y1, it.y)); return (nx - it.x) * (nx - it.x) + (ny - it.y) * (ny - it.y) < it.r * it.r; }).length : 0;
+          return { W: G.W, H: G.H, vw: innerWidth, vh: innerHeight, sw: document.documentElement.scrollWidth, sh: document.documentElement.scrollHeight,
+            stage: { x0: rc.left, y0: rc.top, x1: rc.right, y1: rc.bottom }, uiActive: !!ui.active, text: ui.text || '', label, skip: skipR, bottle, cup, pop, own,
+            inStage: [inStage(label), inStage(skipR), inStage(bottle), inStage(cup)], hits: { label: label ? hits(label) : null, skip: skipR ? hits(skipR) : null, bottle: bottle ? hits(bottle) : null, cup: cup ? hits(cup) : null },
+            itemsN: items.length, itemUnderPop, overlaps: mk.overlaps, signs: mk.signs.mode, c3: { active: !!c3.active, wx: c3.wx, visible: !!c3.visible } };
+        }"""
+
+        # =====================================================================
+        # 30a. 요청 손님만 있을 때(armed 없이) 종이컵에 담으면 🧂 시나몬 톡톡 단계 → 병 2번 톡톡 → 쟁반 ✨ 배지 → 서빙 +500원
+        # =====================================================================
+        ctx, P = self.open_page(browser, "R30-A", UID_A, {"width": 390, "height": 760}, has_touch=True)
+        self.set_name(P, "사장")
+        P.click("#btnSolo"); P.wait_for_selector("#pGame:not([hidden])", timeout=5000); self.wait_play(P, 8)
+        self.quiet_hazards(P); wait_three(P)
+        P.evaluate("""() => { const S = __ht.S;
+          S.custNextAt = [1e9, 1e9, 1e9]; S.tray = []; S.fill = 'honey'; S.sim.rep = 0; __ht.debug.setUpg({}); __ht.debug.setOil(85); S.topping = null;
+          S.cinna.active = false; S.trayCap = 8; __ht.debug.clearItems(); __ht.FX.clear(); S.cinnaLog = []; S.toppingLog = []; S.stats.specialMatched = 0; S.ledger = { gross: 0, tips: 0, ingCost: 0, oilCost: 0, waste: 0, wage: 0 };
+          __ht.debug.setCustomer(0, 'normal', 'honey', 1, null, 'cinnamon');
+          __ht.debug.setCustomer(1, 'normal', 'honey', 1, null, null);
+          __ht.debug.setCustomer(2, 'normal', 'cheese', 1, null, null);
+          S.customers.forEach(c => { if (c) c.until = performance.now() + 600000; }); }""")
+        P.wait_for_timeout(160)
+        lf = P.evaluate(lift_js, {"ing": "honey", "nx": 0.5, "ny": 0.5})
+        P.wait_for_timeout(300)
+        a0 = P.evaluate("""() => ({ cinna: Object.assign({}, __ht.S.cinna), log: __ht.cinnaLog.slice(), topping: __ht.S.topping, tray: __ht.S.tray.map(t => ({ ing: t.ing, fid: t.fid, cinna: !!t.cinna, pend: !!t.cinnaPending })),
+            slotCls: document.getElementById('trayslot0').className, slotMark: (document.querySelector('#trayslot0 .cinnamark') || {}).textContent || '', slotData: document.getElementById('trayslot0').dataset.cinna || '',
+            ui: __ht.cinnaUi, c3: __ht.cinna3d, skipHidden: document.getElementById('cinnaSkip').hidden,
+            hint0: (document.querySelector('#cust0 .c-trayhint') || {}).textContent || '', hint0Cls: (document.querySelector('#cust0 .c-trayhint') || {}).className || '',
+            toast: (__ht.toastLog.slice(-1)[0] || {}).text || '', sfx: __ht.sfxLog.slice(-3).map(e => e.name),
+            haptic: (__ht.hapticLog || []).slice(-1)[0] || null })""")
+        self.shot(P, "30_rev30_stage_open_390x760.png")
+        lay0 = P.evaluate(layout_probe)
+        self.check("30a. [v30 🧂 시나몬 톡톡 자동 열림 — 시나몬 요청 손님] 시나몬 요청 손님(0번)이 대기 중이고 시나몬 토핑을 켜지 않아도(S.topping %s) 꿀 호떡을 철판에서 건져 종이컵에 담으면(쟁반 %d개 · fid %d) 🧂 시나몬 톡톡 단계가 열린다 — active %s · taps %d/%d · 슬롯0 '%s' + 🧂 마크 '%s'(data-cinna '%s') · 요청 손님 카드 안내 '%s'(%s) · 라벨 '%s' · 3D 병/컵 표시(visible %s · bottle %s · cup %s · halo %s) · 건너뛰기 버튼 표시 %s · 'cinna_ready' 사운드 %s · 열림 로그 %s" % (
+            a0["topping"], len(a0["tray"]), lf.get("fid"), a0["cinna"]["active"], a0["cinna"]["taps"], a0["cinna"]["need"], a0["slotCls"], a0["slotMark"], a0["slotData"], a0["hint0"][:20], a0["hint0Cls"][:32], a0["ui"]["text"],
+            (a0["c3"] or {}).get("bottleVisible"), (a0["c3"] or {}).get("bottle") is not None, (a0["c3"] or {}).get("cup") is not None, (a0["c3"] or {}).get("haloOn"), not a0["skipHidden"], a0["sfx"], a0["log"][-1] if a0["log"] else None),
+                   lf.get("ok") is True and a0["cinna"]["active"] is True and a0["cinna"]["taps"] == 0 and a0["cinna"]["need"] == 2 and a0["cinna"]["cupFid"] == lf.get("fid")
+                   and a0["topping"] is None and len(a0["tray"]) == 1 and a0["tray"][0]["pend"] is True and a0["tray"][0]["cinna"] is False
+                   and "cinna-pending" in a0["slotCls"] and a0["slotMark"] == "🧂" and a0["slotData"] == "pending"
+                   and "시나몬 톡톡 중" in a0["hint0"] and "sp-now" in a0["hint0Cls"]
+                   and a0["ui"]["active"] is True and a0["ui"]["text"] == "🧂 시나몬 톡톡! (0/2)" and a0["ui"]["label"]["w"] >= 80 and a0["ui"]["skip"]["w"] >= 40
+                   and (a0["c3"] or {}).get("active") is True and (a0["c3"] or {}).get("bottleVisible") is True and (a0["c3"] or {}).get("groupVisible") is True and (a0["c3"] or {}).get("haloOn") is True
+                   and (a0["c3"] or {}).get("bottle")["w"] >= 16 and (a0["c3"] or {}).get("cup")["w"] >= 24 and a0["skipHidden"] is False
+                   and "cinna_ready" in a0["sfx"] and a0["log"] and a0["log"][-1].get("type") == "open" and a0["log"][-1].get("armed") is False,
+                   {"lf": lf, "a0": a0, "lay0": lay0})
+
+        # 3D 병/종이컵 팝업 클릭 1번 → 병이 기울며 흔들리고 가루가 쏟아진다
+        pc = P.evaluate("""() => { const u = __ht.cinnaUi; const rc = document.getElementById('stove').getBoundingClientRect(); const G = __ht.render.G;
+            const cx = (u.bottle.x0 + u.bottle.x1) / 2, cy = (u.bottle.y0 + u.bottle.y1) / 2; return { x: rc.left + cx * rc.width / G.W, y: rc.top + cy * rc.height / G.H }; }""")
+        nfx = P.evaluate("() => ({ n: __ht.sfxLog.length, h: (__ht.hapticLog || []).length })")
+        P.mouse.click(pc["x"], pc["y"]); P.wait_for_timeout(190)
+        a1 = P.evaluate("""(n0) => ({ taps: __ht.S.cinna.taps, active: __ht.S.cinna.active, label: (__ht.cinnaUi || {}).text || '', c3: __ht.cinna3d, trayCup: __ht.S.tray[0],
+            fx: (__ht.FX.parts || []).reduce((m, p) => { m[p.type] = (m[p.type] || 0) + 1; return m; }, {}), sfx: __ht.sfxLog.slice(n0.n).map(e => e.name), haptic: (__ht.hapticLog || []).slice(n0.h),
+            log: __ht.cinnaLog.slice(-2), via: ((__ht.S.cinna.tapsLog || []).slice(-1)[0] || {}).via || '', stats: { taps: __ht.S.stats.cinnaTaps || 0 } })""", nfx)
+        self.shot(P, "30_rev30_stage_tap1_390x760.png")
+        self.check("30a-2. [v30 🧂 시나몬 톡톡 1번째 톡톡 — 3D 병 기울며 흔들림 + 가루 낙하 + 효과음] 3D 시나몬 병을 실제 클릭 1번 → taps %d/2(via '%s') · 라벨 '%s' · 병 기울기 %.2f(±0.2 이상) · 위아래 들림 %.3f · 흔들림 %s(shakeK %.2f) · 3D 시나몬 가루 포인트 %d개 · 2D 가루 파티클 cinna %d개 · 'cinna_shake' 사운드 %s · 햅틱 %s · 로그 %s" % (
+            a1["taps"], a1["via"], a1["label"], (a1["c3"] or {}).get("tilt", 0), (a1["c3"] or {}).get("lift", 0), (a1["c3"] or {}).get("shakeOn"), (a1["c3"] or {}).get("shakeK", 0), (a1["c3"] or {}).get("powder", 0), a1["fx"].get("cinna", 0), a1["sfx"], a1["haptic"], a1["log"]),
+                   a1["taps"] == 1 and a1["active"] is True and a1["via"] == "tap" and a1["label"] == "🧂 시나몬 톡톡! (1/2)"
+                   and abs((a1["c3"] or {}).get("tilt", 0)) > 0.2 and (a1["c3"] or {}).get("shakeOn") is True and (a1["c3"] or {}).get("shakeK", 0) > 0.2
+                   and (a1["c3"] or {}).get("powder", 0) >= 1 and (a1["c3"] or {}).get("bottleY", 0) > 0.19
+                   and a1["fx"].get("cinna", 0) >= 10 and "cinna_shake" in a1["sfx"] and any(h.get("kind") == "flip" and h.get("ms") == 12 for h in a1["haptic"])
+                   and a1["stats"]["taps"] == 1 and a1["log"] and a1["log"][-1].get("type") == "tap" and a1["log"][-1].get("n") == 1,
+                   {"a1": a1, "pc": pc})
+
+        # 2번째 클릭 → 2/2 완료: 시나몬 가루 토핑 · 쟁반 슬롯 ✨ 배지 · 3D 가루 토핑 · 완료음
+        P.mouse.click(pc["x"], pc["y"]); P.wait_for_timeout(240)
+        a2 = P.evaluate("""() => ({ cinna: Object.assign({}, __ht.S.cinna), log: __ht.cinnaLog.slice(-2), tray: __ht.S.tray.map(t => ({ ing: t.ing, cinna: !!t.cinna, pend: !!t.cinnaPending, topping: t.topping || null, fid: t.fid })),
+            slotCls: document.getElementById('trayslot0').className, slotMark: (document.querySelector('#trayslot0 .cinnamark') || {}).textContent || '', slotData: document.getElementById('trayslot0').dataset.cinna || '',
+            slotTitle: document.getElementById('trayslot0').title || '', slotAria: document.getElementById('trayslot0').getAttribute('aria-label') || '',
+            chips: ((__ht.debug.trayStrip() || {}).chips || []).map(x => x.text), stripCinna: (__ht.debug.trayStrip() || {}).cinna || 0,
+            miniCinna: ((__ht.debug.trayInfo().minis || [])[0] || {}).cinna, c3: __ht.cinna3d, ui: __ht.cinnaUi, skipHidden: document.getElementById('cinnaSkip').hidden,
+            stats: { topped: __ht.S.stats.cinnaTopped || 0 }, topping: __ht.S.topping, toast: (__ht.toastLog.slice(-1)[0] || {}).text || '', sfx: __ht.sfxLog.slice(-3).map(e => e.name),
+            fx: (__ht.FX.parts || []).reduce((m, p) => { m[p.type] = (m[p.type] || 0) + 1; return m; }, {}), fxTexts: (__ht.FX.texts || []).map(t => t.text || '') })""")
+        self.shot(P, "30_rev30_stage_done_390x760.png")
+        self.check("30a-3. [v30 🧂 시나몬 톡톡 2/2 완료 — 종이컵 호떡에 시나몬 토핑 + 쟁반 ✨ 배지] 2번째 클릭 → 완료(result %s · taps %d/2 · active %s) · 종이컵 호떡 시나몬 토핑(cup.cinna %s · pend %s · topping %s) · 3D 호떡 위 시나몬 가루(dustVisible %s) · 3D 쟁반 미니 cinna %s · 쟁반 슬롯 '%s' + ✨ 마크 '%s'(data-cinna '%s' · title '%s') · 쟁반 스트립 배지 %s(cinna %d) · 완료 토스트 '%s' · 'cinna_done' 사운드 %s · stats.cinnaTopped %d · 토핑 모드 %s" % (
+            a2["cinna"]["result"], a2["cinna"]["taps"], a2["cinna"]["active"], a2["tray"][0]["cinna"], a2["tray"][0]["pend"], a2["tray"][0]["topping"], (a2["c3"] or {}).get("dustVisible"), a2["miniCinna"],
+            a2["slotCls"], a2["slotMark"], a2["slotData"], a2["slotTitle"], a2["chips"], a2["stripCinna"], (a2["toast"] or "")[:32], a2["sfx"], a2["stats"]["topped"], a2["topping"]),
+                   a2["cinna"]["active"] is False and a2["cinna"]["result"] == "done" and a2["cinna"]["taps"] == 2 and a2["cinna"]["doneAt"] > 0
+                   and a2["tray"][0]["cinna"] is True and a2["tray"][0]["pend"] is False and a2["tray"][0]["topping"] == "cinnamon"
+                   and (a2["c3"] or {}).get("dustVisible") is True and a2["miniCinna"] is True
+                   and "cinna" in a2["slotCls"] and "cinna-pending" not in a2["slotCls"] and a2["slotMark"] == "✨" and a2["slotData"] == "cinnamon"
+                   and "시나몬 토핑 완료" in a2["slotTitle"] and "시나몬 토핑 완료" in a2["slotAria"]
+                   and "✨×1" in a2["chips"] and a2["stripCinna"] == 1 and a2["stats"]["topped"] == 1 and a2["topping"] is None
+                   and "시나몬 톡톡 완료" in (a2["toast"] or "") and "cinna_done" in a2["sfx"] and any("시나몬 토핑 완료" in t for t in a2["fxTexts"])
+                   and a2["ui"]["active"] is False and a2["skipHidden"] is True
+                   and a2["log"] and a2["log"][-1].get("type") == "done",
+                   {"a2": a2})
+
+        # 잠시 후 3D 팝업은 사라진다
+        P.wait_for_timeout(720)
+        a2b = P.evaluate("() => ({ c3: __ht.cinna3d, label: (__ht.cinnaUi || {}).text || '', active: __ht.cinna.active })")
+        self.check("30a-4. [v30 팝업 종료] 완료 0.5초 뒤 3D 시나몬 병·종이컵 팝업이 사라지고(visible %s · active %s) 안내 칩·건너뛰기 버튼도 닫힌다(label '%s')" % (
+            (a2b["c3"] or {}).get("visible"), (a2b["c3"] or {}).get("active"), a2b["label"]),
+                   (a2b["c3"] or {}).get("visible") is False and (a2b["c3"] or {}).get("active") is False and a2b["label"] == "" and a2b["active"] is False, a2b)
+
+        # 서빙 → 시나몬 특제 요청(+500원 팁 & 전용 리액션) 자동 반영
+        nb = P.evaluate("() => ({ special: __ht.S.stats.specialMatched || 0, tips: __ht.S.ledger.tips, served: __ht.S.stats.served || 0, tlog: __ht.toppingLog.length })")
+        P.click("#cust0"); P.wait_for_timeout(320)
+        a3 = P.evaluate("""() => ({ log: __ht.S.toppingLog.slice(-1)[0] || null, special: __ht.S.stats.specialMatched || 0, tips: __ht.S.ledger.tips, served: __ht.S.stats.served || 0, tlog: __ht.toppingLog.length,
+            react: __ht.S.lastReact || null, toast: (__ht.toastLog.slice(-1)[0] || {}).text || '', overfx: (__ht.overfx.log || []).slice(-1)[0] || null,
+            fx: (__ht.FX.parts || []).reduce((m, p) => { m[p.type] = (m[p.type] || 0) + 1; return m; }, {}), tray: __ht.S.tray.length })""")
+        self.shot(P, "30_rev30_served_390x760.png")
+        self.check("30a-5. [v30 시나몬 토핑 완료 호떡 서빙 → +500원 팁·전용 리액션] ✨ 시나몬 토핑 완료 호떡을 시나몬 요청 손님(0번)에게 서빙 → 특제 매칭(topping '%s' · from '%s' · matched %s · +%s원 팁 · ci %s) · specialMatched %d→%d · 팁 %d→%d원 · 전용 리액션 '%s'(%s) · 토스트 '✨특제+500' · 2D 포장 연출 topping cinnamon/specialMatch true · 시나몬 가루 파티클 cinna %d개 · 쟁반 %d칸" % (
+            (a3["log"] or {}).get("topping"), (a3["log"] or {}).get("from"), (a3["log"] or {}).get("matched"), (a3["log"] or {}).get("tip"), (a3["log"] or {}).get("ci"),
+            nb["special"], a3["special"], nb["tips"], a3["tips"], (a3["react"] or {}).get("text", ""), (a3["react"] or {}).get("kind"), a3["fx"].get("cinna", 0), a3["tray"]),
+                   a3["log"] and a3["log"].get("topping") == "cinnamon" and a3["log"].get("from") == "cup" and a3["log"].get("matched") is True and a3["log"].get("tip") == 500 and a3["log"].get("ci") == 0
+                   and a3["special"] == nb["special"] + 1 and a3["tips"] - nb["tips"] >= 500 and a3["served"] == nb["served"] + 1 and a3["tlog"] == nb["tlog"] + 1
+                   and (a3["react"] or {}).get("kind") == "special" and "시나몬 향" in (a3["react"] or {}).get("text", "")
+                   and "✨특제+500" in a3["toast"] and a3["overfx"] and a3["overfx"].get("topping") == "cinnamon" and a3["overfx"].get("specialMatch") is True
+                   and a3["fx"].get("cinna", 0) >= 10 and a3["tray"] == 0,
+                   {"a3": a3, "nb": nb})
+
+        # =====================================================================
+        # 30b. 사용자가 ✨ 시나몬 토핑을 켜 둔 상태 → 요청 손님이 없어도 종이컵에 담으면 열림 · 2/2 완료 시 토핑 모드 소모 · 요청 없는 손님에겐 보너스 없이 정상 서빙
+        # =====================================================================
+        P.evaluate("""() => { const S = __ht.S;
+          S.custNextAt = [1e9, 1e9, 1e9]; S.tray = []; S.fill = 'honey'; S.topping = null; S.cinna.active = false; __ht.debug.clearItems(); S.cinnaLog = [];
+          __ht.debug.setCustomer(0, 'normal', 'honey', 1, null, null);
+          __ht.debug.setCustomer(1, 'normal', 'cheese', 1, null, null);
+          __ht.debug.setCustomer(2, 'normal', 'seed', 1, null, null);
+          S.customers.forEach(c => { if (c) c.until = performance.now() + 600000; }); }""")
+        P.wait_for_timeout(140)
+        P.click(".topbtn[data-top='cinnamon']"); P.wait_for_timeout(180)
+        b0 = P.evaluate("() => ({ topping: __ht.S.topping, on: document.querySelector('.topbtn[data-top=\\'cinnamon\\']').classList.contains('on'), toast: (__ht.toastLog.slice(-1)[0] || {}).text || '' })")
+        lfb = P.evaluate(lift_js, {"ing": "honey", "nx": 0.5, "ny": 0.5}); P.wait_for_timeout(280)
+        b1 = P.evaluate("""() => ({ active: __ht.S.cinna.active, taps: __ht.S.cinna.taps, label: (__ht.cinnaUi || {}).text || '', log: __ht.cinnaLog.slice(-1)[0], topping: __ht.S.topping,
+            hint0: (document.querySelector('#cust0 .c-trayhint') || {}).textContent || '', slotCls: document.getElementById('trayslot0').className })""")
+        # 2번 톡톡 (엔진 debug 훅 대신 실제 클릭 경로와 같은 engine.cinnaTap)
+        P.evaluate("() => { __ht.debug.cinnaTap('tap'); }"); P.wait_for_timeout(140)
+        P.evaluate("() => { __ht.debug.cinnaTap('tap'); }"); P.wait_for_timeout(220)
+        b2 = P.evaluate("""() => ({ active: __ht.S.cinna.active, result: __ht.S.cinna.result, topping: __ht.S.topping, on: document.querySelector('.topbtn[data-top=\\'cinnamon\\']').classList.contains('on'),
+            cupCinna: !!__ht.S.tray[0].cinna, slotCls: document.getElementById('trayslot0').className, mark: (document.querySelector('#trayslot0 .cinnamark') || {}).textContent || '' })""")
+        nb2 = P.evaluate("() => ({ special: __ht.S.stats.specialMatched || 0, tips: __ht.S.ledger.tips, served: __ht.S.stats.served || 0 })")
+        P.click("#cust0"); P.wait_for_timeout(300)
+        b3 = P.evaluate("""() => ({ log: __ht.S.toppingLog.slice(-1)[0] || null, special: __ht.S.stats.specialMatched || 0, tips: __ht.S.ledger.tips, served: __ht.S.stats.served || 0, tray: __ht.S.tray.length,
+            react: __ht.S.lastReact || null, toast: (__ht.toastLog.slice(-1)[0] || {}).text || '' })""")
+        self.shot(P, "30_rev30_armed_no_req_390x760.png")
+        self.check("30b. [v30 ✨ 시나몬 토핑 켜 둔 상태로 열림 · 완료 시 모드 소모 · 요청 없는 손님은 기본 서빙] [✨ 시나몬] 버튼 탭(S.topping %s · on %s · 토스트 '%s') → 요청 손님이 없어도 꿀 호떡을 종이컵에 담으면 🧂 시나몬 톡톡 단계 열림(active %s · armed %s · 라벨 '%s' · 슬롯 '%s') → 2번 톡톡 → 완료(cup.cinna %s · S.topping %s · 버튼 on %s · 슬롯 '%s' + '%s') → 요청 없는 손님 0에게 서빙 → 기본 서빙 정상(served %d→%d · matched %s · 팁 %s · specialMatched %d 그대로 · 리액션 kind '%s' · 팁 %d→%d)" % (
+            b0["topping"], b0["on"], (b0["toast"] or "")[:24], b1["active"], (b1["log"] or {}).get("armed"), b1["label"], b1["slotCls"][:40], b2["cupCinna"], b2["topping"], b2["on"], b2["slotCls"][:48], b2["mark"],
+            nb2["served"], b3["served"], (b3["log"] or {}).get("matched"), (b3["log"] or {}).get("tip"), b3["special"], (b3["react"] or {}).get("kind"), nb2["tips"], b3["tips"]),
+                   b0["topping"] == "cinnamon" and b0["on"] is True and "시나몬 톡톡 켜짐" in (b0["toast"] or "") and "톡톡" in (b0["toast"] or "")
+                   and lfb.get("ok") is True and b1["active"] is True and b1["taps"] == 0 and (b1["log"] or {}).get("type") == "open" and (b1["log"] or {}).get("armed") is True
+                   and b1["label"] == "🧂 시나몬 톡톡! (0/2)" and "cinna-pending" in b1["slotCls"]
+                   and b2["active"] is False and b2["result"] == "done" and b2["topping"] is None and b2["on"] is False and b2["cupCinna"] is True and "cinna" in b2["slotCls"] and b2["mark"] == "✨"
+                   and b3["log"] and b3["log"].get("topping") == "cinnamon" and b3["log"].get("from") == "cup" and b3["log"].get("matched") is False and b3["log"].get("tip") == 0
+                   and b3["served"] == nb2["served"] + 1 and b3["special"] == nb2["special"] and b3["tips"] - nb2["tips"] < 500 and b3["tray"] == 0 and (b3["react"] or {}).get("kind") != "special",
+                   {"b0": b0, "b1": b1, "b2": b2, "b3": b3, "lfb": lfb, "nb2": nb2})
+
+        # =====================================================================
+        # 30c. 시나몬 요청 손님 없고 토핑도 안 켰을 때 — 불필요하게 멈추지 않고 바로 쟁반으로 (단계 없음 · 바로 서빙 가능)
+        # =====================================================================
+        P.evaluate("""() => { const S = __ht.S; S.tray = []; S.topping = null; S.cinna.active = false; __ht.debug.clearItems(); S.cinnaLog = [];
+          S.customers.forEach(c => { if (c) { c.extra = null; c.until = performance.now() + 600000; } }); }""")
+        P.wait_for_timeout(140)
+        lfc = P.evaluate(lift_js, {"ing": "cheese", "nx": 0.5, "ny": 0.5}); P.wait_for_timeout(300)
+        c0 = P.evaluate("""() => ({ active: __ht.S.cinna.active, log: (__ht.cinnaLog || []).slice(), tray: __ht.S.tray.map(t => ({ ing: t.ing, pend: !!t.cinnaPending, cinna: !!t.cinna })),
+            uiActive: !!(__ht.cinnaUi || {}).active, c3: __ht.cinna3d, skipHidden: document.getElementById('cinnaSkip').hidden, slotCls: document.getElementById('trayslot0').className,
+            toast: (__ht.toastLog.slice(-1)[0] || {}).text || '', hint1: (document.querySelector('#cust1 .c-trayhint') || {}).textContent || '', served0: __ht.S.stats.served || 0 })""")
+        P.click("#cust1"); P.wait_for_timeout(280)
+        c1 = P.evaluate("() => ({ served: __ht.S.stats.served || 0, tray: __ht.S.tray.length, special: __ht.S.stats.specialMatched || 0, toast: (__ht.toastLog.slice(-1)[0] || {}).text || '' })")
+        self.check("30c. [v30 요청 손님 없고 토핑도 안 켰을 때 — 바로 쟁반으로] 시나몬 요청 손님 없음 · S.topping %s → 치즈 호떡을 종이컵에 담아도 단계가 열리지 않고(active %s · cinnaLog %d건 · 팝업 %s · 안내칩 %s · 건너뛰기 숨김 %s) 바로 쟁반으로 들어가(슬롯 '%s' · pend %s) 바로 서빙된다(완성 토스트 '%s' · 요청 손님 카드 안내 '%s' → 서빙 %d→%d · 쟁반 %d칸)" % (
+            "off", c0["active"], len(c0["log"]), bool((c0["c3"] or {}).get("active")), c0["uiActive"], c0["skipHidden"], c0["slotCls"], c0["tray"][0]["pend"], (c0["toast"] or "")[:26], c0["hint1"], c0["served0"], c1["served"], c1["tray"]),
+                   lfc.get("ok") is True and c0["active"] is False and len(c0["log"]) == 0 and not (c0["c3"] or {}).get("active") and c0["uiActive"] is False and c0["skipHidden"] is True
+                   and len(c0["tray"]) == 1 and c0["tray"][0]["pend"] is False and c0["tray"][0]["cinna"] is False and "cinna" not in c0["slotCls"]
+                   and "완성" in (c0["toast"] or "") and "탭! 서빙" in c0["hint1"] and c1["served"] == c0["served0"] + 1 and c1["tray"] == 0,
+                   {"c0": c0, "c1": c1, "lfc": lfc})
+
+        # =====================================================================
+        # 30d. 건너뛰기 1탭 · 톡톡 중 컵을 손님 카드로 바로 서빙(= 건너뛰기) · 쓱 흔들기(드래그) 1번 = 톡톡 1번
+        # =====================================================================
+        P.evaluate("""() => { const S = __ht.S; S.tray = []; S.topping = null; S.cinna.active = false; __ht.debug.clearItems(); S.cinnaLog = []; S.stats.cinnaSkipped = 0;
+          __ht.debug.setCustomer(0, 'normal', 'honey', 1, null, 'cinnamon'); __ht.debug.setCustomer(1, 'normal', 'honey', 1, null, null); __ht.debug.setCustomer(2, 'normal', 'cheese', 1, null, null);
+          S.customers.forEach(c => { if (c) c.until = performance.now() + 600000; }); }""")
+        P.wait_for_timeout(140)
+        lfd = P.evaluate(lift_js, {"ing": "honey", "nx": 0.5, "ny": 0.5}); P.wait_for_timeout(280)
+        d0 = P.evaluate("() => ({ active: __ht.S.cinna.active, skipVis: !document.getElementById('cinnaSkip').hidden, skipRect: (() => { const r = document.getElementById('cinnaSkip').getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2, w: r.width, h: r.height }; })() })")
+        P.click("#cinnaSkip"); P.wait_for_timeout(220)
+        d1 = P.evaluate("""() => ({ active: __ht.S.cinna.active, result: __ht.S.cinna.result, cup: __ht.S.tray[0] ? { cinna: !!__ht.S.tray[0].cinna, pend: !!__ht.S.tray[0].cinnaPending } : null,
+            slotCls: document.getElementById('trayslot0').className, uiActive: !!(__ht.cinnaUi || {}).active, skipHidden: document.getElementById('cinnaSkip').hidden, skipped: __ht.S.stats.cinnaSkipped || 0,
+            toast: (__ht.toastLog.slice(-1)[0] || {}).text || '', log: __ht.cinnaLog.slice(-1)[0] })""")
+        # 2) 다시 열고 → 톡톡 중인 컵을 손님 카드로 바로 서빙(건너뛰기로 처리, 보너스 없음)
+        P.evaluate("""() => { const S = __ht.S; S.tray = []; S.cinna.active = false; __ht.debug.clearItems(); __ht.debug.setCustomer(0, 'normal', 'honey', 1, null, 'cinnamon'); S.customers[0].until = performance.now() + 600000; }""")
+        P.wait_for_timeout(120)
+        lfd2 = P.evaluate(lift_js, {"ing": "honey", "nx": 0.5, "ny": 0.5}); P.wait_for_timeout(280)
+        d2a = P.evaluate("() => ({ active: __ht.S.cinna.active, special: __ht.S.stats.specialMatched || 0, served: __ht.S.stats.served || 0, tips: __ht.S.ledger.tips })")
+        P.click("#cust0"); P.wait_for_timeout(300)
+        d2 = P.evaluate("""() => ({ active: __ht.S.cinna.active, result: __ht.S.cinna.result, special: __ht.S.stats.specialMatched || 0, served: __ht.S.stats.served || 0, tips: __ht.S.ledger.tips, tray: __ht.S.tray.length,
+            log: __ht.cinnaLog.slice(-2), skipped: __ht.S.stats.cinnaSkipped || 0 })""")
+        # 3) 다시 열고 → 3D 병을 쓱 흔들기(좌우 드래그 40px) = 톡톡 1번 (via shake, 한 제스처에 1번만)
+        P.evaluate("""() => { const S = __ht.S; S.tray = []; S.cinna.active = false; __ht.debug.clearItems(); __ht.debug.setCustomer(0, 'normal', 'honey', 1, null, 'cinnamon'); S.customers[0].until = performance.now() + 600000; }""")
+        P.wait_for_timeout(120)
+        lfd3 = P.evaluate(lift_js, {"ing": "honey", "nx": 0.5, "ny": 0.5}); P.wait_for_timeout(300)
+        pc3 = P.evaluate("""() => { const u = __ht.cinnaUi; const rc = document.getElementById('stove').getBoundingClientRect(); const G = __ht.render.G;
+            const cx = (u.bottle.x0 + u.bottle.x1) / 2, cy = (u.bottle.y0 + u.bottle.y1) / 2; return { x: rc.left + cx * rc.width / G.W, y: rc.top + cy * rc.height / G.H }; }""")
+        P.mouse.move(pc3["x"], pc3["y"]); P.mouse.down(); P.mouse.move(pc3["x"] + 46, pc3["y"] + 2, steps=5); P.wait_for_timeout(60); P.mouse.up(); P.wait_for_timeout(160)
+        d3 = P.evaluate("""() => ({ taps: __ht.S.cinna.taps, active: __ht.S.cinna.active, via: ((__ht.S.cinna.tapsLog || []).slice(-1)[0] || {}).via || '', n: (__ht.S.cinna.tapsLog || []).length, label: (__ht.cinnaUi || {}).text || '' })""")
+        self.shot(P, "30_rev30_skip_shake_390x760.png")
+        self.check("30d. [v30 건너뛰기 1탭 · 톡톡 중 바로 서빙 · 쓱 흔들기] ① [건너뛰기] 버튼(%s) 클릭 1번 → 건너뛰기(result %s · active %s · cup.cinna %s · pend %s · 슬롯 '%s' · 안내칩 %s · 버튼 숨김 %s · skipped %d · 토스트 '%s') ② 다시 연 뒤(active %s) 톡톡 중인 컵을 손님 카드로 바로 서빙 → 건너뛰기 처리 후 기본 서빙(active %s · result %s · served %d→%d · specialMatched %d 그대로 · 팁 %d 그대로 · 건너뛰기 누적 %d) ③ 다시 연 뒤 3D 병을 좌우로 쓱 흔들기(46px) → 한 제스처에 1번만 톡톡(taps %d · via '%s' · 로그 %d건 · 라벨 '%s')" % (
+            "표시", d1["result"], d1["active"], (d1["cup"] or {}).get("cinna"), (d1["cup"] or {}).get("pend"), d1["slotCls"], d1["uiActive"], d1["skipHidden"], d1["skipped"], (d1["toast"] or "")[:20],
+            d2a["active"], d2["active"], d2["result"], d2a["served"], d2["served"], d2["special"], d2["tips"], d2["skipped"], d3["taps"], d3["via"], d3["n"], d3["label"]),
+                   d0["skipVis"] and d0["skipRect"]["w"] >= 40 and d0["skipRect"]["h"] >= 16
+                   and d1["active"] is False and d1["result"] == "skip" and d1["cup"] and d1["cup"]["cinna"] is False and d1["cup"]["pend"] is False
+                   and "cinna" not in d1["slotCls"] and d1["uiActive"] is False and d1["skipHidden"] is True and d1["skipped"] == 1 and "건너뛰" in (d1["toast"] or "") and (d1["log"] or {}).get("via") == "button"
+                   and lfd2.get("ok") is True and d2a["active"] is True and d2["active"] is False and d2["result"] == "skip" and d2["served"] == d2a["served"] + 1
+                   and d2["special"] == d2a["special"] and (d2["tips"] - d2a["tips"]) < 500 and d2["tray"] == 0 and d2["skipped"] == 2 and (d2["log"] or [])[-1].get("type") == "skip" and (d2["log"] or [])[-1].get("via") == "serve"
+                   and lfd3.get("ok") is True and d3["active"] is True and d3["taps"] == 1 and d3["via"] == "shake" and d3["n"] == 1 and d3["label"] == "🧂 시나몬 톡톡! (1/2)",
+                   {"d0": d0, "d1": d1, "d2a": d2a, "d2": d2, "d3": d3})
+
+        # =====================================================================
+        # 30e. 5개 뷰포트 비겹침 — 세로(390×760 · 390×844) · 가로(844×390 · 915×412) · 데스크톱(1280×800)
+        #      시나몬 톡톡 안내 칩 · 건너뛰기 버튼 · 3D 병 · 종이컵이 다른 UI·손님 얼굴·쟁반 배지·사인과 겹침 0 · 3D 병이 철판 호떡도 가리지 않음
+        # =====================================================================
+        def setup_e():
+            P.evaluate("""() => { const S = __ht.S; const now = performance.now();
+              S.custNextAt = [1e9, 1e9, 1e9]; S.cinna.active = false; S.topping = null; S.tray = []; __ht.debug.clearItems(); __ht.FX.clear(); S.sim.rep = 0; __ht.debug.setUpg({}); __ht.debug.setOil(85);
+              S.gustNextAt = now + 3600000; S.pestNextAt = now + 3600000; S.fire = null; S.fireCooldownUntil = now + 3600000; S.oilLowMs = 0;
+              __ht.debug.setCustomer(0, 'normal', 'honey', 1, null, 'cinnamon'); __ht.debug.setCustomer(1, 'normal', 'honey', 1, null, null); __ht.debug.setCustomer(2, 'normal', 'cheese', 1, null, 'extraHoney');
+              S.customers.forEach(c => { if (c) c.until = now + 600000; });
+              S.tray.push({ ing: 'cheese', perfect: false, crispy: false, press: 'perfect', thick: false, crisp: false, dry: false, burst: false, over: false, stuck: false, cold: false, cookPct: 90, flips: 3, at: now, fid: ++S.traySeq, fresh: now });
+              S.tray.push({ ing: 'honey', perfect: true, crispy: true, press: 'perfect', thick: false, crisp: false, dry: false, burst: false, over: false, stuck: false, cold: false, cookPct: 92, flips: 3, at: now, fid: ++S.traySeq, fresh: now });
+            }""")
+            P.wait_for_timeout(140)
+            # 철판 가운데 조리 중인 호떡 1개 + 새로 건진 호떡 1개 → 팝업은 철판 호떡을 가리지 않도록 비켜 선다
+            P.evaluate("() => { __ht.debug.place('cheese', 0.5, 0.5); }")
+            P.wait_for_timeout(60)
+            lf2 = P.evaluate(lift_js, {"ing": "honey", "nx": 0.24, "ny": 0.78})
+            P.wait_for_timeout(420)
+            return lf2
+
+        for sz, w, h in [("390x760", 390, 760), ("390x844", 390, 844), ("844x390", 844, 390), ("915x412", 915, 412), ("1280x800", 1280, 800)]:
+            P.set_viewport_size({"width": w, "height": h}); P.wait_for_timeout(780)
+            lf2 = setup_e()
+            lay = P.evaluate(layout_probe)
+            self.shot(P, "30_rev30_layout_%s.png" % sz)
+            okE = (lf2.get("ok") is True and lay["uiActive"] is True and lay["text"] == "🧂 시나몬 톡톡! (0/2)"
+                   and all(lay["inStage"]) and lay["own"] == [] and lay["itemsN"] >= 1 and lay["itemUnderPop"] == 0
+                   and lay["hits"]["label"] == [] and lay["hits"]["skip"] == [] and lay["hits"]["bottle"] == [] and lay["hits"]["cup"] == []
+                   and lay["overlaps"] == [] and lay["sw"] <= lay["vw"] and lay["sh"] <= lay["vh"])
+            self.check("30e-%s. [v30 시나몬 톡톡 UI 비겹침] 스테이지 %d×%d — 안내 칩 '%s' %s · 건너뛰기 %s · 3D 병 %s · 종이컵 %s 모두 스테이지 안(%s) · 다른 UI(DOM HUD·배지·사인·손님 얼굴·쟁반 배지)와 겹침 [칩 %s · 건너뛰기 %s · 병 %s · 컵 %s] · 자기끼리 겹침 %s · 철판 호떡 %d개 중 팝업에 가려진 호떡 %d · 3D 소품 overlaps %s · 스크롤 0(%d≤%d · %d≤%d)" % (
+                sz, lay["W"], lay["H"], lay["text"], [round(lay["label"][k]) for k in ("x0", "y0", "x1", "y1")], [round(lay["skip"][k]) for k in ("x0", "y0", "x1", "y1")],
+                [round(lay["bottle"][k]) for k in ("x0", "y0", "x1", "y1")], [round(lay["cup"][k]) for k in ("x0", "y0", "x1", "y1")], lay["inStage"],
+                lay["hits"]["label"], lay["hits"]["skip"], lay["hits"]["bottle"], lay["hits"]["cup"], lay["own"], lay["itemsN"], lay["itemUnderPop"], lay["overlaps"], lay["sw"], lay["vw"], lay["sh"], lay["vh"]), okE, lay)
+
+        ctx.close()
+
+        # ===== 30z. 콘솔 오류 0 =====
+        newerrs = [c for c in self.console[err0:] if c[1] in ("error", "pageerror")]
+        ctxloss = [c for c in newerrs if ("reading 'trim'" in c[2] and "render3d frame" in c[2]) or "WebGL context" in c[2] or "Context Lost" in c[2]]
+        realerrs = [c for c in newerrs if c not in ctxloss]
+        self.check("30z. [v30 콘솔 오류 0] 시나몬 톡톡 자동 열림·2번 톡톡·완료·서빙·armed 흐름·바로 쟁반·건너뛰기·쓱 흔들기·5개 뷰포트 레이아웃 전반에서 콘솔 error·pageerror 0건(헤드리스 GPU 일시 손실 예외 %d건 제외)" % len(ctxloss), len(realerrs) == 0, {"real": realerrs[:6], "ctxloss": ctxloss[:2]})
+
 
 if __name__ == "__main__":
     ap = argparse.ArgumentParser()

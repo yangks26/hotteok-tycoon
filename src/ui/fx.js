@@ -115,6 +115,18 @@ export const FX = {
         size: 2.2 + Math.random() * 2.4, color: pal[(Math.random() * pal.length) | 0], rot: 0 });
     }
   },
+  // v30: 🧂 시나몬 톡톡 — 3D 시나몬 병 입구(위)에서 종이컵 호떡 위(아래)로 갈색 가루가 쏟아져 내려앉는다
+  spawnCinnaShower(x0, y0, x1, y1, n) {
+    const pal = ['#8b5a2b', '#a86b34', '#c98a45', '#6f4520', '#d9a25a'];
+    const N = n || 20;
+    for (let i = 0; i < N; i++) {
+      const dur = 420 + Math.random() * 260;
+      const sx = x0 + (Math.random() - 0.5) * 28, sy = y0 + (Math.random() - 0.5) * 10;
+      const ex = x1 + (Math.random() - 0.5) * 44, ey = y1 + (Math.random() - 0.5) * 14;
+      this.parts.push({ type: 'cinna', x: sx, y: sy, vx: (ex - sx) / (dur / 1000), vy: (ey - sy) / (dur / 1000) - 30,
+        life: 0, max: dur, size: 1.8 + Math.random() * 2.4, color: pal[(Math.random() * pal.length) | 0], rot: Math.random() * 6 });
+    }
+  },
   // 토핑 종류별 서빙 이펙트 묶음
   spawnTopping(kind, x, y) {
     if (kind === 'cinnamon') { this.spawnCinnamon(x, y, 18); this.spawnSparks(x, y, 6, '#ffd27a'); }

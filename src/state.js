@@ -135,6 +135,9 @@ export const S = {
   tipMul: 1,                    // ✨ 황금 네온 간판 — 팁 배율(1 또는 1.15)
   goldCoat: 0,                  // 누르개 코팅 레벨(0~3) — Lv.2 과압 완화 · Lv.3 황금 코팅 단가 보너스
   franchiseNew: false,          // 🏢 2호점 오픈! 이번 정산에서 새로 달성했는지
+  // ===== v30: 🧂 시나몬 톡톡 — 종이컵에 담은 직후 3D 시나몬 병으로 '톡톡' 2번 뿌리기 =====
+  cinna: { active: false, cupFid: 0, slot: -1, taps: 0, need: 2, startedAt: 0, lastTapAt: 0, shakeAt: 0, doneAt: 0, skipAt: 0, result: '', tapsLog: [] },
+  cinnaLog: [],                 // 시나몬 톡톡 단계 기록 [{type:'open'|'tap'|'done'|'skip'|'close', ...}]
 };
 S.bench.dough = true;
 

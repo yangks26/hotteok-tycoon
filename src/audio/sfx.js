@@ -405,3 +405,26 @@ export function sfxBuy() { logSfx('buy'); tone(1046, 0.1, 'triangle', 0.16, 0, 1
 // 일일 정산서 (계산기 두드림 → 완료 '딩동')
 export function sfxSettle() { logSfx('settle'); noise(0.08, 0.1, 0, 800, 600, 0.8, 'bandpass'); noise(0.08, 0.1, 0.14, 800, 600, 0.8, 'bandpass'); tone(784, 0.14, 'triangle', 0.14, 0.3, 784); tone(1175, 0.26, 'triangle', 0.16, 0.42, 1175); }
 export function sfxTrash() { logSfx('trash'); noise(0.18, 0.14, 0, 500, 180, 0.6, 'lowpass'); tone(150, 0.12, 'triangle', 0.1, 0.02, 110); }
+
+// ===== v30: 🧂 시나몬 톡톡 — 시나몬 병 등장 · 톡톡 흔들기 · 완료 =====
+// 시나몬 병이 톡 하고 떠오르며 '흔들 준비!' 알림 (가벼운 딩 + 병 속 가루 소리)
+export function sfxCinnaReady() {
+  logSfx('cinna_ready');
+  tone(880, 0.09, 'triangle', 0.10, 0, 1175);
+  tone(1175, 0.12, 'triangle', 0.09, 0.07, 1568);
+  noise(0.20, 0.06, 0.02, 3600, 2400, 1.8, 'bandpass');
+}
+// 시나몬 병을 '톡톡' 흔들 때 — 가루가 쏴아 뿌려지는 짧은 소리 (2번 울리는 톡톡)
+export function sfxCinnaShake(n, need) {
+  logSfx('cinna_shake', { n: n || 1, need: need || 2 });
+  noise(0.07, 0.12, 0, 5400, 3200, 1.9, 'bandpass');
+  tone(1568, 0.05, 'triangle', 0.09, 0.008, 1318);
+  noise(0.07, 0.11, 0.085, 4900, 2900, 1.9, 'bandpass');
+  tone(1318, 0.06, 'triangle', 0.08, 0.095, 1046);
+}
+// 2/2 완료 — 시나몬 가루가 톡톡 얹히고 반짝
+export function sfxCinnaDone() {
+  logSfx('cinna_done');
+  [1046, 1318, 1568, 2093].forEach((f, i) => tone(f, 0.16, 'triangle', 0.13, i * 0.06));
+  noise(0.26, 0.08, 0.02, 3000, 5200, 1.4, 'bandpass');
+}

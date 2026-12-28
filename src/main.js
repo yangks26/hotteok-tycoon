@@ -61,6 +61,11 @@ window.__ht = {
   get boardShape() { return render.G.boardShape || null; },
   // v29: 후반 업그레이드 기록
   get doubleLog() { return S.doubleLog || []; },
+  // v30: 🧂 시나몬 톡톡 기록
+  get cinna() { return S.cinna || null; },
+  get cinnaLog() { return S.cinnaLog || []; },
+  get cinna3d() { return render.G.cinna3d || null; },
+  get cinnaUi() { return render.G.cinnaUi || null; },
   get standLog() { return S.standLog || []; },
   get autoOilLog() { return S.autoOilLog || []; },
   get managerLog() { return S.managerLog || []; },
@@ -103,6 +108,10 @@ window.__ht = {
     packInfo() { return { fx: render.G.packFx || null, count: render.G.packCount || 0, log: (S.packLog || []).slice(-6) }; },
     tapTraySlot(slot) { return engine.debugTapTraySlot(slot); },
     toggleTopping(id) { return engine.debugToggleTopping(id); },
+    // v30: 🧂 시나몬 톡톡
+    cinnaTap(via) { return engine.debugCinnaTap(via); },
+    cinnaSkip() { return engine.debugCinnaSkip(); },
+    cinnaState() { return engine.debugCinnaState(); },
     setSimRep(v) { S.sim.rep = Math.max(0, Math.round(Number(v) || 0)); return S.sim.rep; },
     setUpg(obj) {
       const o = obj || {};
@@ -188,7 +197,7 @@ window.__ht = {
     trayStrip() { return render.G.trayStrip; },
     trayInfo() {
       const G = render.G, W = G.three && G.three.world;
-      const minis = W && W.trayMini ? W.trayMini.map((m, i) => ({ i, visible: !!m.visible, ing: m.visible && S.tray[i] ? S.tray[i].ing : null, crispy: m.visible && S.tray[i] ? !!S.tray[i].crispy : false, golden: m.visible && S.tray[i] ? !!S.tray[i].perfect : false, halo: !!(m.userData.halo && m.userData.halo.visible), emissive: m.userData.mat.emissive ? m.userData.mat.emissive.getHexString() : '', emissiveI: m.userData.mat.emissiveIntensity != null ? +m.userData.mat.emissiveIntensity.toFixed(2) : 0, scale: +m.scale.x.toFixed(3), tops: m.visible ? Object.keys(m.userData.tops).filter((k) => m.userData.tops[k].visible) : [], flame: m.visible ? !!m.userData.flame.visible : false, color: m.userData.mat.color.getHexString() })) : [];
+      const minis = W && W.trayMini ? W.trayMini.map((m, i) => ({ i, visible: !!m.visible, ing: m.visible && S.tray[i] ? S.tray[i].ing : null, crispy: m.visible && S.tray[i] ? !!S.tray[i].crispy : false, golden: m.visible && S.tray[i] ? !!S.tray[i].perfect : false, cinna: m.visible ? !!(m.userData.cinna && m.userData.cinna.visible) : false, halo: !!(m.userData.halo && m.userData.halo.visible), emissive: m.userData.mat.emissive ? m.userData.mat.emissive.getHexString() : '', emissiveI: m.userData.mat.emissiveIntensity != null ? +m.userData.mat.emissiveIntensity.toFixed(2) : 0, scale: +m.scale.x.toFixed(3), tops: m.visible ? Object.keys(m.userData.tops).filter((k) => m.userData.tops[k].visible) : [], flame: m.visible ? !!m.userData.flame.visible : false, color: m.userData.mat.color.getHexString() })) : [];
       return { tray3d: G.tray3d, benchTray: G.bench && G.bench.tray, strip: G.trayStrip, hover: G.hover, minis, trayProp: !!(W && W.trayProp), trayShadow: !!(W && W.trayShadow), staffVisible: !!(W && W.staff && W.staff.visible) };
     },
     hoverBench(key) { const G = render.G; G.hover = { bench: key || null, tray: key === 'tray' }; return G.hover; },

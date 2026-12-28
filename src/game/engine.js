@@ -40,6 +40,8 @@ import {
   ALL_MENU, upgLv, upgNext, upgLevelInfo, upgAllMaxed, upgMaxLevel, MAX_ITEMS_BY_LV, TRAY_CAP_BY_LV,
   STOVE_PATIENCE_MUL, NEON_TIP_MUL, STAND_INTERVAL_MS, STAND_INCOME, DOUBLE_PRESS_RADIUS, AUTO_OIL_AT,
   GOLD_COAT_OVER_BONUS, GOLD_COAT_PERFECT_MUL, FRANCHISE_BANK, FRANCHISE_ID, FRANCHISE_TITLE, EXTRA_TITLES, unlockedNewMenus,
+  // ===== v30: 🧂 시나몬 톡톡 — 종이컵에 담은 직후 3D 시나몬 병으로 톡톡 2번 뿌리기 =====
+  CINNA_TAPS,
 } from '../config.js';
 import { S, ui, net, saveSim, saveTitles } from '../state.js';
 import * as SFX from '../audio/sfx.js';
@@ -98,7 +100,9 @@ export function newStats() {
            // v25: 도마 빚기 3단계 · ✨ 속 듬뿍 · 종이컵 포장
            boardShape: 0, extraFill: 0, extraServed: 0, packs: 0,
            // v29: 후반 업그레이드 — 어묵 매대 부수입 · 더블 누르개 · 자동 기름 · 매니저 도마 준비 · 2호점
-           standIncome: 0, doublePress: 0, autoOil: 0, managerPrep: 0, franchise: 0 };
+           standIncome: 0, doublePress: 0, autoOil: 0, managerPrep: 0, franchise: 0,
+           // v30: 시나몬 톡톡 — 흔들기 횟수 · 완료 · 건너뛰기
+           cinnaTaps: 0, cinnaTopped: 0, cinnaSkipped: 0 };
 }
 
 export function say(text, kind) {
@@ -252,6 +256,9 @@ export function resetGame(mode, opts) {
   S.simDay = mode === 'sim' ? { day: S.sim.day || 1, endsAt: 0 } : null;
   S.simGoal = mode === 'sim' ? simDailyGoal(S.sim.day || 1) : 0;   // v24: 일차별 목표 순수익
   S.topping = null; S.toppingLog = []; S.vipLog = []; S.tubDragLog = [];
+  // v30: 시나몬 톡톡 단계 초기화
+  S.cinna = { active: false, cupFid: 0, slot: -1, taps: 0, need: CINNA_TAPS, startedAt: 0, lastTapAt: 0, shakeAt: 0, doneAt: 0, skipAt: 0, result: '', tapsLog: [] };
+  S.cinnaLog = [];
   S.fire = null; S.fireLog = []; S.fireCooldownUntil = 0; S.oilLowMs = 0; S.fireWarnAt = 0; S.fireSmokeAt = 0; S.fireSprayAt = 0;
   S.ext = { down: false, x: 0, y: 0, sprayMs: 0, auto: false };
   S.pest = null; S.pestLog = []; S.pestNextAt = Infinity;
@@ -354,7 +361,7 @@ export function update(dt, now) {
     SFX.pumpSizzle(dt);
     return;
   }
-  if (S.phase !== 'play') { SFX.pumpSizzle(dt); return; }
+  if (S.phase !== 'play') { if (S.cinna && S.cinna.active) closeCinnaStage('phase'); SFX.pumpSizzle(dt); return; }
 
   S.elapsed = Math.max(0, now - S.t0);
   updatePhysics(dt);
@@ -1408,6 +1415,8 @@ export function tapItem(id) {
       + (cup.perfect ? ' ✨ 올 퍼펙트!' : '') + (cup.crispy ? ' 🔥바삭' : '') + (crisp ? ' 🛢️바삭' : '') + (dry ? ' 🥖덜 바삭' : '')
       + ' 보온 쟁반 ' + S.tray.length + '/' + S.trayCap, cup.perfect ? 'gold' : 'ok');
     if (ui.onTrayAdd) ui.onTrayAdd(cup);
+    // v30: 종이컵에 담은 직후 — 시나몬 특제 요청 손님이 있거나 시나몬 토핑을 켜 두었으면 🧂 시나몬 톡톡 단계(톡톡 2번)
+    if (cinnaWanted()) openCinnaStage(cup, S.tray.length - 1);
     removeItem(it);
     return true;
   }
@@ -1420,13 +1429,27 @@ export function tapItem(id) {
   return false;
 }
 
+// v30: 손님에게 줄 컵 고르기 — 시나몬 요청 손님은 시나몬 완료 컵을 먼저, 그 외엔 일반 컵을 먼저 준다
+//  · 톡톡 중인 컵(cinnaPending)뿐이면 allowSkip=true 일 때 건너뛰기로 보고 그 컵을 쓴다
+function pickCupFor(c, allowSkip) {
+  const tray = S.tray || [];
+  let ti = -1;
+  if (c.extra === 'cinnamon') ti = tray.findIndex((t) => t.ing === c.ing && t.cinna && !t.cinnaPending);
+  if (ti < 0 && c.extra !== 'cinnamon') ti = tray.findIndex((t) => t.ing === c.ing && !t.cinnaPending && !t.cinna);
+  if (ti < 0) ti = tray.findIndex((t) => t.ing === c.ing && !t.cinnaPending);
+  if (ti < 0 && allowSkip) {
+    ti = tray.findIndex((t) => t.ing === c.ing && t.cinnaPending);
+    if (ti >= 0) skipCinnaPending(tray[ti], 'serve');
+  }
+  return ti;
+}
+
 // 손님 말풍선 탭 → 보온 쟁반에서 주문에 맞는 호떡이 즉시 쏙!
 export function tapCustomer(ci) {
   if (S.phase !== 'play') return false;
   const c = S.customers[ci];
   if (!c) { SFX.sfxErr(); return false; }
-  let ti = -1;
-  for (let i = 0; i < S.tray.length; i++) if (S.tray[i].ing === c.ing) { ti = i; break; }
+  const ti = pickCupFor(c, true);
   if (ti < 0) {
     c.shakeT = S.now; SFX.sfxErr();
     say(`보온 쟁반에 ${ING[c.ing].emoji} ${ING[c.ing].name} 호떡이 없어요!` + (c.greeted ? '' : ' 내 쪽 👋 인사 버튼으로 손님 전체를 붙잡아 둘 수 있어요'), 'warn');
@@ -1450,11 +1473,21 @@ export function tapTray() {
   for (let i = 0; i < S.customers.length; i++) {
     const c = S.customers[i];
     if (!c) continue;
-    if (!S.tray.some((t) => t.ing === c.ing)) continue;
-    const remain = c.until - S.now - (c.pref === PREF_WELL ? 4000 : 0);   // 취향 주문을 살짝 우선
+    const ti0 = pickCupFor(c, false);
+    if (ti0 < 0) continue;
+    const remain = c.until - S.now - (c.pref === PREF_WELL ? 4000 : 0);
     if (remain < bestRemain) { bestRemain = remain; bestCi = i; }
   }
   if (bestCi < 0) {
+    // 톡톡 중인 컵뿐이면 그 손님에게 건너뛰고 서빙할 수 있는지 마지막으로 확인
+    for (let i = 0; i < S.customers.length; i++) {
+      const c = S.customers[i];
+      if (!c) continue;
+      if (pickCupFor(c, false) < 0 && (S.tray || []).some((t) => t.ing === c.ing && t.cinnaPending)) { bestCi = i; break; }
+    }
+  }
+  const ti = bestCi >= 0 ? pickCupFor(S.customers[bestCi], true) : -1;
+  if (bestCi < 0 || ti < 0) {
     SFX.sfxErr();
     say('🧺 쟁반에 담긴 호떡과 맞는 주문이 없어요 — 아래 🧺 보온 쟁반 칸을 확인하세요!', 'warn');
     S.trayTapLog.push({ type: 'miss', tray: S.tray.map((t) => t.ing), t: Math.round(S.now) });
@@ -1463,7 +1496,6 @@ export function tapTray() {
     return false;
   }
   const c = S.customers[bestCi];
-  const ti = S.tray.findIndex((t) => t.ing === c.ing);
   const cup = S.tray.splice(ti, 1)[0];
   S.trayTapLog.push({ type: 'serve', ci: bestCi, ing: c.ing, t: Math.round(S.now) });
   if (S.trayTapLog.length > 40) S.trayTapLog.shift();
@@ -1500,6 +1532,8 @@ export function tapTraySlot(slot) {
     if (ui.flashTray) ui.flashTray('miss');
     return false;
   }
+  // v30: 이 칸의 컵이 시나몬 톡톡 중이면 — 칸 탭은 건너뛰고 바로 서빙
+  if (cup.cinnaPending) skipCinnaPending(cup, 'serve');
   S.tray.splice(i, 1);
   S.trayTapLog.push({ type: 'serve', via: 'slot', ci: bestCi, slot: i, ing: cup.ing, t: Math.round(S.now) });
   if (S.trayTapLog.length > 40) S.trayTapLog.shift();
@@ -1507,6 +1541,97 @@ export function tapTraySlot(slot) {
   if (ui.flashTray) ui.flashTray('serve');
   return true;
 }
+
+// ===== v30: 🧂 시나몬 톡톡 — 종이컵에 담은 직후 3D 시나몬 병을 톡톡 2번 흔들어 뿌리는 단계 =====
+//  · 현재 대기 손님 중 시나몬 특제 요청(extra === 'cinnamon')이 있거나 사용자가 시나몬 토핑을 켜 둔 상태면 열린다
+//  · 종이컵 호떡 위에 3D 시나몬 병이 나타나고, 2번 톡톡(탭/흔들기)하면 cup.cinna = true → 서빙 시 시나몬 특제(+500원 + 리액션)
+export function cinnaWanted() {
+  if (S.topping === 'cinnamon') return true;
+  for (const c of S.customers) if (c && c.extra === 'cinnamon') return true;
+  return false;
+}
+export function openCinnaStage(cup, slot) {
+  if (!cup) return null;
+  if (S.cinna && S.cinna.active) closeCinnaStage('replaced');
+  const now = S.now;
+  cup.cinna = false; cup.cinnaPending = true;
+  S.cinna = { active: true, cupFid: cup.fid, slot: typeof slot === 'number' ? slot : (S.tray.indexOf(cup)), taps: 0, need: CINNA_TAPS,
+    startedAt: now, lastTapAt: 0, shakeAt: 0, doneAt: 0, skipAt: 0, result: '', tapsLog: [] };
+  S.cinnaLog.push({ type: 'open', slot: S.cinna.slot, fid: cup.fid, ing: cup.ing, armed: S.topping === 'cinnamon', need: CINNA_TAPS, t: Math.round(now) });
+  SFX.sfxCinnaReady();
+  if (ui.onCinnaOpen) ui.onCinnaOpen(cup, S.cinna.slot);
+  return S.cinna;
+}
+export function closeCinnaStage(result) {
+  if (!S.cinna || !S.cinna.active) return null;
+  const cup = (S.tray || []).find((t) => t.fid === S.cinna.cupFid);
+  if (cup) cup.cinnaPending = false;
+  S.cinna.active = false; S.cinna.result = result || 'closed';
+  S.cinnaLog.push({ type: 'close', result: S.cinna.result, fid: S.cinna.cupFid, slot: S.cinna.slot, taps: S.cinna.taps, t: Math.round(S.now) });
+  if (S.cinnaLog.length > 80) S.cinnaLog.shift();
+  if (ui.onCinnaClose) ui.onCinnaClose(S.cinna.result, S.cinna.slot);
+  return S.cinna;
+}
+// 톡톡 중인 컵을 그냥 서빙하려 할 때(손님 카드·쟁반 탭) — 건너뛰기로 처리하고 컵은 일반 상태로 되돌려 서빙되게 한다
+function skipCinnaPending(cup, via) {
+  if (!cup || !cup.cinnaPending) return false;
+  cup.cinnaPending = false; cup.cinna = false;
+  if (S.cinna && S.cinna.active && S.cinna.cupFid === cup.fid) {
+    S.cinna.active = false; S.cinna.skipAt = S.now; S.cinna.result = 'skip';
+    S.stats.cinnaSkipped = (S.stats.cinnaSkipped || 0) + 1;
+    S.cinnaLog.push({ type: 'skip', via: via || 'serve', fid: cup.fid, slot: S.cinna.slot, taps: S.cinna.taps, t: Math.round(S.now) });
+    if (S.cinnaLog.length > 80) S.cinnaLog.shift();
+    if (ui.onCinnaClose) ui.onCinnaClose('skip', S.cinna.slot);
+  }
+  return true;
+}
+// 시나몬 병을 톡톡! (탭 또는 쓱 흔들기) — 2/2 가 되면 종이컵 호떡 위에 시나몬 가루 토핑이 얹힌다
+export function cinnaTap(via) {
+  if (S.phase !== 'play' || !S.cinna || !S.cinna.active) return false;
+  const cIn = S.cinna, now = S.now;
+  cIn.taps = Math.min(cIn.need, cIn.taps + 1);
+  cIn.lastTapAt = now; cIn.shakeAt = now;
+  const tapRec = { n: cIn.taps, via: via || 'tap', t: Math.round(now) };
+  cIn.tapsLog.push(tapRec);
+  S.cinnaLog.push(Object.assign({ type: 'tap', fid: cIn.cupFid, slot: cIn.slot }, tapRec));
+  if (S.cinnaLog.length > 80) S.cinnaLog.shift();
+  S.stats.cinnaTaps = (S.stats.cinnaTaps || 0) + 1;
+  SFX.sfxCinnaShake(cIn.taps, cIn.need);
+  Haptic.vibrate('flip');
+  if (ui.onCinnaTap) ui.onCinnaTap(cIn.taps, cIn.need, cIn.slot, via || 'tap');
+  if (cIn.taps >= cIn.need) return cinnaComplete();
+  return { done: false, taps: cIn.taps, need: cIn.need };
+}
+function cinnaComplete() {
+  const cIn = S.cinna, now = S.now;
+  const cup = (S.tray || []).find((t) => t.fid === cIn.cupFid);
+  if (cup) { cup.cinnaPending = false; cup.cinna = true; cup.topping = 'cinnamon'; cup.cinnaAt = now; }
+  cIn.active = false; cIn.doneAt = now; cIn.result = 'done';
+  S.stats.cinnaTopped = (S.stats.cinnaTopped || 0) + 1;
+  if (S.topping === 'cinnamon') S.topping = null;   // 켜 둔 시나몬 토핑은 이 종이컵에 한 번 쓰고 내려간다
+  S.cinnaLog.push({ type: 'done', fid: cIn.cupFid, slot: cIn.slot, taps: cIn.taps, t: Math.round(now) });
+  if (S.cinnaLog.length > 80) S.cinnaLog.shift();
+  SFX.sfxCinnaDone();
+  if (ui.onCinnaDone) ui.onCinnaDone(cIn.slot, cup);
+  say('🧂 시나몬 톡톡 완료! ✨ 시나몬 토핑 호떡 — 시나몬 요청 손님에게 주면 +' + fmtWon(SPECIAL.cinnamon.tip) + '원!', 'ok');
+  return { done: true, taps: cIn.taps, need: cIn.need, slot: cIn.slot };
+}
+// 건너뛰기 1탭 — 이 종이컵은 시나몬 없이 바로 서빙 (켜 둔 토핑 모드는 그대로 유지)
+export function cinnaSkip() {
+  if (S.phase !== 'play' || !S.cinna || !S.cinna.active) return false;
+  const cIn = S.cinna, now = S.now;
+  const cup = (S.tray || []).find((t) => t.fid === cIn.cupFid);
+  if (cup) { cup.cinnaPending = false; cup.cinna = false; }
+  cIn.active = false; cIn.skipAt = now; cIn.result = 'skip';
+  S.stats.cinnaSkipped = (S.stats.cinnaSkipped || 0) + 1;
+  S.cinnaLog.push({ type: 'skip', via: 'button', fid: cIn.cupFid, slot: cIn.slot, taps: cIn.taps, t: Math.round(now) });
+  if (S.cinnaLog.length > 80) S.cinnaLog.shift();
+  SFX.sfxUi();
+  if (ui.onCinnaClose) ui.onCinnaClose('skip', cIn.slot);
+  say('시나몬 뿌리기를 건너뛰었어요 — 바로 서빙할 수 있어요', 'info');
+  return true;
+}
+
 
 // v24: 원터치 특제 토핑 버튼 — 다음에 내가 서빙하는 호떡 한 개에 뿌려서 나간다 (다시 누르면 해제)
 export function toggleTopping(id) {
@@ -1516,7 +1641,8 @@ export function toggleTopping(id) {
   SFX.sfxUi();
   if (S.topping) {
     const sp = SPECIAL[id];
-    say(`${sp.emoji} ${sp.name} 준비! 이제 손님 카드(또는 쟁반 칸)를 탭해 서빙하면 이 호떡에 ${sp.short} 뿌려져 나가요 — ${sp.short} 요청 손님이면 +${fmtWon(sp.tip)}원!`, 'info');
+    if (id === 'cinnamon') say(`${sp.emoji} 시나몬 톡톡 켜짐! 이제 호떡을 건져 종이컵에 담으면 3D 시나몬 병이 나타나요 — 병을 2번 톡톡 흔들어 뿌리면 끝! (시나몬 요청 손님이면 +${fmtWon(sp.tip)}원)`, 'info');
+    else say(`${sp.emoji} ${sp.name} 준비! 이제 손님 카드(또는 쟁반 칸)를 탭해 서빙하면 이 호떡에 ${sp.short} 뿌려져 나가요 — ${sp.short} 요청 손님이면 +${fmtWon(sp.tip)}원!`, 'info');
   } else {
     say('특제 토핑을 내렸어요', 'info');
   }
@@ -1534,8 +1660,9 @@ function staffTarget(now) {
     const c = S.customers[i];
     if (!c) continue;
     let ti = -1;
-    if (c.pref === PREF_WELL) ti = tray.findIndex((t) => t.ing === c.ing && t.crispy);   // 취향 일치 우선
-    if (ti < 0) ti = tray.findIndex((t) => t.ing === c.ing);
+    // v30: 시나몬 톡톡 중인 컵은 알바가 가져가지 않는다 (내가 톡톡 마무리할 때까지 대기)
+    if (c.pref === PREF_WELL) ti = tray.findIndex((t) => t.ing === c.ing && t.crispy && !t.cinnaPending);   // 취향 일치 우선
+    if (ti < 0) ti = tray.findIndex((t) => t.ing === c.ing && !t.cinnaPending);
     if (ti < 0) continue;
     const cup = tray[ti];
     let score = c.until - now;
@@ -1634,8 +1761,11 @@ function serveCup(ci, cup, opts) {
   const fever = now < S.feverUntil;
   const feverMul = fever ? FEVER_REV : 1;
   const evSaleMul = ev && ev.saleMul ? ev.saleMul : 1;
-  // v24: 특제 토핑(시나몬 톡톡 · 꿀 한 스푼 더) — 내가 서빙할 때 선택해 둔 토핑을 뿌린다 (알바 서빙은 소모하지 않음)
-  const topId = (!staffSrv && S.topping && SPECIAL[S.topping]) ? S.topping : null;
+  // v30: ✨ 시나몬은 종이컵 톡톡 단계에서 호떡에 얹힌다(cup.cinna) — 🍯 꿀+ 는 기존처럼 armed 후 서빙할 때 뿌린다
+  //  (알바 서빙은 armed 꿀+ 를 소모하지 않지만, 이미 얹힌 cup.cinna 시나몬은 그대로 나간다)
+  const cupCinna = !!cup.cinna;
+  const armTop = (!staffSrv && S.topping && SPECIAL[S.topping] && S.topping !== 'cinnamon') ? S.topping : null;
+  const topId = cupCinna ? 'cinnamon' : armTop;
   const specialMatch = !!topId && c.extra === topId;
   const specialTip = specialMatch ? (SPECIAL[topId].tip || SPECIAL_TIP) : 0;
   // v24: VIP 단골 — 팁 2배(높은 팁률) + 항상 VIP 팁(40%) · 서빙 시 평판 추가 보너스
@@ -1671,9 +1801,9 @@ function serveCup(ci, cup, opts) {
     S.stats.topped = (S.stats.topped || 0) + 1;
     if (specialMatch) S.stats.specialMatched = (S.stats.specialMatched || 0) + 1;
     S.toppingLog = S.toppingLog || [];
-    S.toppingLog.push({ topping: topId, ci, ing: c.ing, matched: specialMatch, tip: specialTip, t: Math.round(now) });
+    S.toppingLog.push({ topping: topId, ci, ing: c.ing, matched: specialMatch, tip: specialTip, from: cupCinna ? 'cup' : 'armed', t: Math.round(now) });
     if (S.toppingLog.length > 40) S.toppingLog.shift();
-    S.topping = null;   // 뿌린 토핑은 한 번 쓰고 내려간다
+    if (armTop && S.topping === armTop) S.topping = null;   // 뿌린 토핑은 한 번 쓰고 내려간다
   }
 
   S.stats.served++;
@@ -1831,6 +1961,7 @@ function endGame(outcome, extra) {
   // 진행 중인 누르개/빚기/드래그 정리
   for (const it of S.items) { it.pressing = false; it.dragging = false; }
   S.bench.task = null; S.bench.queue = [];
+  if (S.cinna && S.cinna.active) closeCinnaStage('end');
   if (S.fire) S.fire.active = false;
   S.ext.down = false;
   SFX.stopSizzle();
@@ -2457,6 +2588,10 @@ export function debugSetCustomer(slot, type, ing, need, pref, special) {
 }
 export function debugTapTraySlot(slot) { return tapTraySlot(slot); }
 export function debugToggleTopping(id) { return toggleTopping(id); }
+// v30: 시나몬 톡톡 디버그 훅
+export function debugCinnaTap(via) { return cinnaTap(via || 'debug'); }
+export function debugCinnaSkip() { return cinnaSkip(); }
+export function debugCinnaState() { return { cinna: Object.assign({}, S.cinna, { tapsLog: (S.cinna.tapsLog || []).slice() }), log: (S.cinnaLog || []).slice(-12) }; }
 export function debugSetMoney(n) { S.money = Math.max(0, Math.round(n)); if (net.publishScore) net.publishScore((S.mode === 'ai' || S.mode === 'multi') ? netProfit() : S.money); return S.money; }
 // 6차: 테스트 준비용 — 장부를 조정해 실시간 순수익을 n원으로 맞춘다
 export function debugSetNet(n) {
