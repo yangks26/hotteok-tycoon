@@ -1,10 +1,12 @@
 // 달콤 바삭 호떡 타이쿤 — v10: 결과 오버레이 · 일일 정산서 · 업그레이드 상점 모달 (ui.js 에서 분리)
 import { fmtWon, clamp, UPGRADES, UPGRADE_ORDER, AI, starsOf, SIM_DAY_MS, STAFF, staffInfo, staffNext, staffWage, ING, ING_ORDER, NEW_MENU, bestMenuOf, MULTI_RULES, RACE_TARGET, SURVIVAL_HEARTS, upgLv, upgNext, upgLevelInfo, EXTRA_TITLES, FRANCHISE_BANK, FRANCHISE_TITLE, FRANCHISE_ID } from '../config.js';
 import { S, el } from '../state.js';
+import { SPOTS } from '../game/extras.js';
 import * as engine from '../game/engine.js';
 import * as SFX from '../audio/sfx.js';
 import * as RoomNet from '../net/room.js';
 import * as Lobby from '../net/lobby.js';
+import * as ExtrasUi from './extrasUi.js';
 
 let D = null;   // deps: { showScreen, startSolo, startAi, startSim, syncSroom, renderRoom, renderLobby, toast }
 let countHideT = 0;
@@ -18,12 +20,14 @@ export function showOver(result) {
   const isSim = result.outcome === 'sim';
   el.pOver.hidden = false;
   el.pOver.classList.remove('win', 'lose', 'settle');
+  ExtrasUi.renderSettleExtras(isSim);
   let title = '영업 종료', sub = '';
   if (isSim) {
     const st = result.settle || {};
     el.pOver.classList.add('settle');
     title = '📊 일일 정산서 — ' + (result.day || 1) + '일차';
-    sub = '영통 호떡 골목 · 하루 영업 결과 (순수익 ' + fmtWon(result.net || 0) + '원)';
+    const where = SPOTS[st.spot] && st.spot !== 'alley' ? SPOTS[st.spot].name : '영통 호떡 골목';
+    sub = where + ' · 하루 영업 결과 (순수익 ' + fmtWon(result.net || 0) + '원)';
     el.overTitle.textContent = title;
     el.overSub.textContent = sub;
     el.overBest.textContent = '★ ' + (st.stars != null ? Number(st.stars).toFixed(1) : starsOf(S.sim.rep).toFixed(1)) + ' 단골 평판 · 누적 순수익 ' + fmtWon(st.bank != null ? st.bank : S.sim.bank) + '원';
@@ -55,6 +59,7 @@ export function showOver(result) {
       { label: '화재 진화 · 방해요소 퇴치', value: (st.firesOut || 0) + ' / ' + ((st.pestsCaught || 0) + (st.gustsClosed || 0)) + '회' },
       { label: '손님 인사', value: (st.greets || 0) + '회' },
     ];
+    if (st.regularsServed || st.daliaServed) rows.push({ label: '❤️ 이름 있는 손님', value: '단골 ' + (st.regularsServed || 0) + '명' + (st.daliaServed ? ' · 🐻 달리아 다녀감' : '') });
     if (evName) rows.push({ label: '오늘의 이벤트', value: evName });
     el.overStats.innerHTML = rows.map((r) => `<li class="${r.cls || ''}"${r.id ? ` id="${r.id}"` : ''}><span>${r.label}</span><b>${r.value}</b></li>`).join('');
     // v29: 🏢 2호점 오픈! — 누적 순수익 50,000원 달성 또는 전체 업그레이드 완료 시 프랜차이즈 축하 배너

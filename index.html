@@ -158,6 +158,36 @@ body[data-screen="lobby"] #app { max-width: 1040px; padding-left: max(12px, env(
 .modebtn:active { transform: scale(0.98); }
 .bestrow { flex: none; font-size: 11.5px; color: var(--muted); display: flex; justify-content: center; gap: 6px; flex-wrap: wrap; }
 .bestrow b { color: var(--gold); }
+.shoprow { flex: none; display: flex; justify-content: center; gap: 6px; flex-wrap: wrap; }
+.shopbtn { border-color: #c79bff; background: linear-gradient(180deg, #3b2266, #27164a); }
+.shopbtn small { font-size: 10.5px; color: #d9c4ff; font-weight: 600; }
+header.top .brand { max-width: 40vw; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.brandart { width: 24px; height: 24px; border-radius: 6px; vertical-align: -6px; margin-right: 5px; object-fit: cover; }
+#pShare { z-index: 60; }
+.shopcard, .sharecard { max-height: calc(100dvh - 24px); overflow-y: auto; }
+.shopcard h4, .overExtras h4 { margin: 10px 0 6px; font-size: 13px; text-align: left; }
+.shopcard h4 small { font-weight: 500; font-size: 10.5px; color: var(--muted); }
+.xlist { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }
+.xlist li { display: flex; justify-content: space-between; align-items: center; gap: 8px; border: 1px solid var(--line); border-radius: 10px; padding: 6px 9px; font-size: 12px; text-align: left; }
+.xlist li.done { border-color: #4f9d6a; background: rgba(60, 130, 90, 0.18); }
+.xlist small { display: block; color: var(--muted); font-size: 10.5px; }
+.xlist b { flex: none; font-size: 11px; color: var(--gold); }
+.spots { display: grid; grid-template-columns: 1fr 1fr; gap: 5px; }
+.spot { border: 1px solid var(--line); background: var(--panel); border-radius: 10px; padding: 6px 8px; text-align: left; font-size: 12px; }
+.spot small { display: block; color: var(--muted); font-size: 10px; line-height: 1.3; }
+.spot.on { border-color: #ffcf5c; background: linear-gradient(180deg, #5a3d10, #3d2a0d); }
+.shopfield { display: flex; align-items: center; gap: 8px; font-size: 12.5px; font-weight: 700; }
+.shopfield input { flex: 1; min-width: 0; height: 34px; border-radius: 10px; border: 1px solid var(--line); background: var(--panel); padding: 0 10px; font-weight: 700; }
+.artrow { display: flex; gap: 10px; margin-top: 8px; align-items: flex-start; }
+.artview { flex: none; width: 84px; height: 84px; border-radius: 12px; border: 1px dashed var(--line); display: flex; align-items: center; justify-content: center; font-size: 10.5px; color: var(--muted); overflow: hidden; }
+.artview img { width: 100%; height: 100%; object-fit: cover; }
+.artbtns { display: flex; flex-direction: column; gap: 5px; align-items: flex-start; }
+.artbtns small { font-size: 10.5px; color: var(--muted); text-align: left; }
+.overExtras { display: flex; flex-direction: column; gap: 6px; }
+.overExtras h4 { margin: 4px 0 0; }
+#cardImg { width: 100%; max-height: 66dvh; object-fit: contain; border-radius: 10px; }
+.cust.named { box-shadow: inset 0 0 0 1px rgba(255, 150, 190, 0.8); }
+.cust.dalia { box-shadow: inset 0 0 0 2px #c79bff, 0 0 12px rgba(190, 130, 255, 0.6); }
 .multirow { flex: none; display: grid; grid-template-columns: auto auto 1fr auto; gap: 6px; align-items: center; }
 .multirow input { height: 36px; border-radius: 10px; border: 1px solid var(--line); background: var(--panel); padding: 0 8px; min-width: 0; text-transform: lowercase; letter-spacing: .06em; font-family: var(--font-mono); }
 .multirow .btn { height: 36px; padding: 0 10px; }
@@ -1238,7 +1268,10 @@ body.noatk .atkrow, body.noatk #tgauge, body.noatk #atkbtns { display: none !imp
       <button class="modebtn" id="btnAiHard" type="button"><span class="ico">🔥</span><b>AI 골목 대결</b><small>어려움 사장님</small></button>
     </div>
     <div class="bestrow" id="bestInfo"></div>
-    <button class="btn sm ghost" id="btnSimReset" type="button" style="align-self:center" hidden>🔄 장사 시뮬 처음부터 다시</button>
+    <div class="shoprow">
+      <button class="btn sm shopbtn" id="btnShop" type="button">🏮 내 가게</button>
+      <button class="btn sm ghost" id="btnSimReset" type="button" hidden>🔄 장사 시뮬 처음부터 다시</button>
+    </div>
     <div class="multirow">
       <button class="btn primary" id="btnCreate" type="button">＋ 방 만들기</button>
       <button class="btn" id="btnQuick" type="button">⚡ 빠른 입장</button>
@@ -1429,6 +1462,11 @@ body.noatk .atkrow, body.noatk #tgauge, body.noatk #atkbtns { display: none !imp
     <div class="franchiseBanner" id="franchiseBanner" hidden></div>
     <!-- v18: 장사 미션 · 달성 칭호 (overUi.renderMissionBox 가 채운다) -->
     <div class="missionbox" id="missionBox" hidden></div>
+    <div class="overExtras" id="overExtras" hidden>
+      <h4>📍 다음 장사 자리</h4>
+      <div class="spots" id="overSpots"></div>
+      <button class="btn" id="btnShareCard" type="button">📸 정산 카드 저장·공유</button>
+    </div>
     <div class="simShop" id="simShop" hidden>
       <h4>🔧 트럭 업그레이드 상점 <b id="simBank">0원</b></h4>
       <ul id="simShopList"></ul>
@@ -1438,6 +1476,40 @@ body.noatk .atkrow, body.noatk #tgauge, body.noatk #atkbtns { display: none !imp
       <button class="btn" id="btnMenu" type="button">처음으로</button>
     </div>
     <button class="btn" id="btnEndless" type="button" hidden>계속 굽기 (최고 매출 도전)</button>
+  </div>
+</div>
+
+<div class="overlay" id="pShop" hidden>
+  <div class="card shopcard">
+    <h3>🏮 내 가게</h3>
+    <h4>📅 오늘의 미션 <small>보상은 장사 시뮬 누적 순수익으로</small></h4>
+    <ul class="xlist" id="dailyList"></ul>
+    <h4>📍 장사 자리 <small>혼자 장사 시뮬에 적용</small></h4>
+    <div class="spots" id="shopSpots"></div>
+    <h4>🎨 트럭 꾸미기</h4>
+    <label class="shopfield">가게 이름 <input id="shopName" maxlength="10" autocomplete="off" placeholder="예: 달리아 호떡"></label>
+    <div class="artrow">
+      <div class="artview" id="shopArtView"></div>
+      <div class="artbtns">
+        <label class="btn sm">🖼️ 내 그림 넣기<input id="shopArtFile" type="file" accept="image/*" hidden></label>
+        <button class="btn sm ghost" id="btnArtClear" type="button" hidden>그림 빼기</button>
+        <small>간판·종이컵·정산 카드에 들어가요. 이 기기에만 저장돼요.</small>
+      </div>
+    </div>
+    <h4>📒 단골 수첩</h4>
+    <ul class="xlist" id="friendList"></ul>
+    <button class="btn primary" id="btnShopClose" type="button">닫기</button>
+  </div>
+</div>
+
+<div class="overlay" id="pShare" hidden>
+  <div class="card sharecard">
+    <img id="cardImg" alt="오늘의 정산 카드">
+    <div class="row">
+      <button class="btn primary" id="btnCardShare" type="button">📤 공유하기</button>
+      <button class="btn" id="btnCardSave" type="button">💾 저장</button>
+      <button class="btn ghost" id="btnCardClose" type="button">닫기</button>
+    </div>
   </div>
 </div>
 
@@ -1488,6 +1560,8 @@ body.noatk .atkrow, body.noatk #tgauge, body.noatk #atkbtns { display: none !imp
   <div class="card">
     <h3>🥞 호떡 타이쿤 하는 법</h3>
     <ol class="help-list">
+      <li><b>❤️ 단골 · 🐻 달리아</b>: 이름 있는 단골에게 자주 팔면 친해져 사연과 <b>특별 주문(+2,000원)</b>이 열려요. 가끔 <b>달리아</b>가 놀러 와 <b>큰 팁</b>을 줘요 (자유 연습·장사 시뮬)</li>
+      <li><b>🏮 내 가게</b>: 로비에서 <b>오늘의 미션</b>(매일 3개)·<b>장사 자리</b>·<b>가게 이름과 내 그림</b>·단골 수첩을 볼 수 있고, 정산서는 <b>📸 카드</b>로 저장·공유해요</li>
       <li><b>자유 철판 · 반죽 올리기(오터치 방지)</b>: 고정 칸(QWEASD)이 없어요! <b>도마의 생반죽을 철판으로 끌어다 놓으면</b> 선택한 재료(🥟반죽통·🍯꿀·🌻씨앗·🧀치즈)로 그 자리에 빚어 올려요. 또는 <b>빈 철판을 빠르게 두 번 탭(더블탭)</b>해도 그 자리에 올라가요 — <b>빈 철판을 한 번만 탭하면 반죽이 올라가지 않아요</b>(뒤집다 살짝 빗나가도 안전!). 재료통을 탭하면 가운데 빈 자리에 자동으로 올라요(최대 8개, 겹치지 않게 자동 보정). 끌고 있는 동안에는 따라오는 반죽 고스트와 드롭 자리 링이 보여요</li>
       <li><b>가운데 강불 화구 · 가장자리 약불/보온</b>: 가운데 주황빛 화구(굽기 1.0×)에서 굽고, <b>반죽을 손가락/마우스로 끌어(드래그) 옆 가장자리로 쓱 밀어</b> 보온하세요(약불 0.40× — 가장자리에서도 은근히 익어요, 다 익은 호떡은 0.12×로 거의 타지 않아요). 반죽끼리 닿으면 서로 밀려나요 — <b>가운데서 굽고 눌러 옆으로 밀어두고, 빈 가운데에 새 반죽!</b></li>
       <li><b>제스처</b>: <b>짧은 탭</b>=뒤집기/건져내기/탄 호떡 버리기 · <b>꾹 누르기(홀드)</b>=업소용 누르개로 압착(황금 게이지 55~85%에서 떼면 <b>👌 딱 좋음!</b>) · <b>드래그</b>=옆으로 밀어 이동(누르다 끌면 밀기로 바뀌어요) · <b>도마 생반죽 드래그</b>=원하는 철판 자리에 반죽 올리기 · <b>빈 철판 더블탭</b>=그 자리에 반죽 올리기 · <b>호떡 위 2D 맛 배지(🍯/🌻/🧀/🍠)와 3D 토핑</b>으로 굽는 동안에도 무슨 맛인지 한눈에 보여요</li>

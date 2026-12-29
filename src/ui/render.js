@@ -18,15 +18,29 @@ import {
   // v31: 🧂 시나몬 상시 병 도구 — 뿌리기 모션 시간
   CINNA_SHOWER_MS,
 } from '../config.js';
+import { custLabel, custEmoji } from '../game/extras.js';
+import { animDalia } from './dalia.js';
+import { shopArt, shopName } from '../game/extras.js';
 import { S } from '../state.js';
 import { FX } from './fx.js';
 import {
   buildWorld, makeCustomer, LAYOUT, CHAR, CHAR_HEIGHT,
-  animCustomerGLB, animCustomerServed, custGiveCup, cupWorldPos, releaseCharGroup,
+  animCustomerGLB, animCustomerServed, custGiveCup, cupWorldPos, releaseCharGroup, setShopArtImage,
   rotateBoneChar, setCharClip, upgradeStaffGroup, resetCleanBones, markDirtyBones, AX_X, AX_Y, AX_Z,
   applyViewLayout, applySignLayout, widenKOf, doughTextures, doughTexStatus, makeItemToppings,
   INTERIOR, steelTexStatus, steelEnv, makeSteelMaterial,
 } from './world3d.js';
+
+// 가게 이름 · 내 그림을 3D 간판과 종이컵에 반영
+let worldRef = null, shopSeq = 0;
+export function applyShop() {
+  const W3 = worldRef, seq = ++shopSeq;
+  if (!W3 || !W3.interior || !W3.interior.setShop) return;
+  const done = (img) => { if (seq !== shopSeq) return; setShopArtImage(img); W3.interior.setShop(shopName(), img); };
+  const art = shopArt();
+  if (!art) { done(null); return; }
+  const im = new Image(); im.onload = () => done(im); im.onerror = () => done(null); im.src = art;
+}
 
 export const G = {
   W: 0, H: 0, dpr: 1, cv: null, ov: null, octx: null, rect: null,
@@ -209,6 +223,7 @@ export function initRender(canvas, overlayCanvas) {
     camera.position.set(LAYOUT.camPos[0], LAYOUT.camPos[1], LAYOUT.camPos[2]);
     camera.lookAt(LAYOUT.camLook[0], LAYOUT.camLook[1], LAYOUT.camLook[2]);
     const world = buildWorld(scene, renderer, soft);
+    worldRef = world; applyShop();
     G.three.renderer = renderer; G.three.scene = scene; G.three.camera = camera; G.three.world = world;
     G.three.rev = THREE.REVISION; G.three.soft = soft; G.three.ready = true;
     canvas.addEventListener('webglcontextlost', (e) => { e.preventDefault(); G.three.lost++; }, false);
@@ -1400,17 +1415,17 @@ function updateCustomers(now, dt) {
     if (c && (!st || st.id !== c.id)) {
       // 기존 손님은 퇴장 애니메이션으로
       if (st) leaving.push({ group: st.group, t0: now, dir: i % 2 ? 1 : -1, x0: holder.position.x, slot: i });
-      const g = makeCustomer(c.type, i, c.id);
+      const g = makeCustomer(c.type, i, c.id, c.who);
       g.position.set(0, 0, 0);
       g.userData.custId = c.id;
-      if (g.userData.kind !== 'glb') g.scale.setScalar(0.9);     // 절차적 폴백만 기존 치비 배율
+      if (g.userData.kind !== 'glb' && g.userData.kind !== 'dalia') g.scale.setScalar(0.9);     // 절차적 폴백만 기존 치비 배율
       holder.add(g); holder.visible = true;
       holder.position.y = -0.02;
       custObjs[i] = { id: c.id, type: c.type, group: g, t0: now, dir: (i % 2 ? 1 : -1), lured: !!c.lured, pref: c.pref || '', anim: { id: c.id, mode: 'enter', rub: 0, sway: 0, stamp: 0 } };
       st_enter(custObjs[i], g, now);
-    } else if (c && st && CHAR.ready && st.group.userData.kind !== 'glb') {
+    } else if (c && st && CHAR.ready && st.group.userData.kind !== 'glb' && st.group.userData.kind !== 'dalia') {
       // v13: GLB 로드 완료 → 첫 1~2프레임 폴백 손님을 리얼 휴머노이드로 교체 (등장 모션은 그대로 이어 간다)
-      const g = makeCustomer(c.type, i, c.id);
+      const g = makeCustomer(c.type, i, c.id, c.who);
       g.position.set(0, 0, 0);
       g.userData.custId = c.id;
       try { holder.remove(st.group); releaseCharGroup(st.group); } catch (e) {}
@@ -1456,6 +1471,7 @@ function updateCustomers(now, dt) {
         if (mode === 'wait') rub = clamp(Math.min(ph / 0.08, (0.48 - ph) / 0.08), 0, 1);
         if (mode === 'impatient') { sway = Math.sin(now / 105 + i) * 0.075; stamp = Math.max(0, Math.sin(now / 115 + i * 1.3)); }
       }
+      if (g.userData && g.userData.kind === 'dalia') animDalia(g.userData.fig, now, { impatient: mode === 'impatient' });
       if (glb) {
         // ---- v13: 리얼 휴머노이드 손님 — 골격 클립(Walk·Idle) + 절차적 고개·손 비비기·발 동동 ----
         const bob = k < 1 ? Math.abs(Math.sin(now / 95)) * 0.05 * (1 - k)
@@ -1536,6 +1552,7 @@ function updateCustomers(now, dt) {
         lv.group.updateMatrixWorld(true);
         ai = animCustomerServed(lv.group, t, dt, now);
       } else {
+        if (lv.group.userData && lv.group.userData.kind === 'dalia') animDalia(lv.group.userData.fig, now, { happy: true });
         if (parts && parts.arms) {
           const arm = parts.arms[lv.dir > 0 ? 1 : 0];
           if (arm) {
@@ -2889,7 +2906,7 @@ function drawOverlay(now, dt) {
     const cur = custObjs[i], c = S.customers[i];
     if (!cur || !c) continue;
     const g = cur.group;
-    const badgeTop = (g.userData && g.userData.kind === 'glb') ? 1.80 : 1.95;
+    const badgeTop = (g.userData && g.userData.kind === 'glb') ? 1.80 : (g.userData && g.userData.kind === 'dalia' ? 1.86 : 1.95);
     _v.setFromMatrixPosition(g.matrixWorld);
     const p = project(_v.x, _v.y + badgeTop, _v.z);
     if (p.z > 1) continue;
@@ -2898,6 +2915,7 @@ function drawOverlay(now, dt) {
     if (c.lured) txt = '🥨 시식';
     if (c.extra && SPECIAL[c.extra]) txt = SPECIAL[c.extra].badge;
     if (c.type === 'vip') txt = '👑 VIP 단골';
+    if (c.who) txt = c.who === 'dalia' ? '🐻 달리아TV' : custEmoji(c) + ' ' + custLabel(c);
     if (txt) {
       const spx = SPECIAL[c.extra];
       const stl = c.type === 'vip'

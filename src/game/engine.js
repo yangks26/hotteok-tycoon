@@ -43,6 +43,7 @@ import {
   // ===== v31: 🧂 시나몬 상시 병 도구 — 조리대 시나몬 병을 탭/드래그해 바로 뿌리기 =====
   CINNA_SHOWER_MS,
 } from '../config.js';
+import * as Extras from './extras.js';
 import { S, ui, net, saveSim, saveTitles } from '../state.js';
 import * as SFX from '../audio/sfx.js';
 import { FX } from '../ui/fx.js';
@@ -118,10 +119,12 @@ export function say(text, kind) {
 }
 
 // ---------- 손님 ----------
+const hasBatchim = (w) => { const n = w.charCodeAt(w.length - 1); return n >= 0xac00 && n <= 0xd7a3 && (n - 0xac00) % 28 !== 0; };
 const TYPE_W = [['normal', 46], ['busy', 20], ['gourmet', 18], ['group', 16]];
 function randCustType() {
   const ev = S.simEvent;
-  const W = (ev && ev.typeW) ? ev.typeW : TYPE_W;
+  const boost = (S.spot && S.spot.weights) || {};
+  const W = ((ev && ev.typeW) ? ev.typeW : TYPE_W).map(([t, w]) => [t, w * (boost[t] || 1)]);
   const total = W.reduce((a, b) => a + b[1], 0);
   let r = Math.random() * total;
   for (const [t, w] of W) { r -= w; if (r < 0) return t; }
@@ -154,14 +157,28 @@ function randPref(type) {
 // v10: 시뮬레이터 일차별 이벤트 — 손님 등장 간격 배율
 function spawnDelay() {
   const ev = S.simEvent;
-  return rnd(CUST_SPAWN_MIN_MS, CUST_SPAWN_MAX_MS) * (ev && ev.spawnMul ? ev.spawnMul : 1);
+  return rnd(CUST_SPAWN_MIN_MS, CUST_SPAWN_MAX_MS) * (ev && ev.spawnMul ? ev.spawnMul : 1) * (S.spot ? S.spot.spawnMul : 1);
+}
+// 이름 있는 손님(단골 · 달리아) — 단골은 좋아하는 맛을 주문하고, 친해지면 2개짜리 특별 주문을 한다
+export function makeNamedCustomer(who, now) {
+  const def = Extras.whoDef(who);
+  if (!def) return null;
+  const c = makeCustomer(def.type, def.ing || randIng(), now);
+  c.who = who;
+  c.line = def.lines[who === 'dalia' ? Math.floor(Math.random() * def.lines.length) : Extras.friendLevel(who)];
+  if (who === 'dalia') { c.pref = null; c.patience = Math.round(c.patience * 1.2); c.until = now + c.patience; }
+  else if (Extras.friendLevel(who) >= 2 && Math.random() < (typeof S.orderRate === 'number' ? S.orderRate : Extras.ORDER_RATE)) {
+    c.order = true; c.need = c.qty = 2; c.extra = c.extra || pick(SPECIAL_ORDER);
+    c.patience = Math.round(c.patience * 1.3); c.until = now + c.patience;
+  }
+  return c;
 }
 export function makeCustomer(type, ing, now, pref, special) {
   const cu = CUST[type] || CUST.normal;
   const qty = cu.qty || 1;
   const extra = special === undefined ? randSpecial(type) : (special && SPECIAL[special] ? special : null);
-  // v29: 🔥 손님 난로 업그레이드 — 손님 대기시간 +20%
-  const patience = Math.round(cu.patience * (S.patienceMul || 1));
+  // v29: 🔥 손님 난로 업그레이드 — 손님 대기시간 +20% · 장사 자리(학교 앞은 급함)
+  const patience = Math.round(cu.patience * (S.patienceMul || 1) * (S.spot ? S.spot.patienceMul : 1));
   return {
     id: ++S.custSeq, type, ing: ing || randIng(), need: qty, qty,
     pref: pref === undefined ? randPref(type) : (pref || null),
@@ -182,7 +199,18 @@ function spawnCustomer(slot, now, type, ing) {
     const chance = (typeof S.vipChance === 'number') ? S.vipChance : VIP_SPAWN_CHANCE;
     if (Math.random() < chance) t = 'vip';
   }
-  const c = makeCustomer(t || randCustType(), ing || randIng(), now);
+  S.spawned = (S.spawned || 0) + 1;
+  let c = null;
+  if (!t && !ing && !(S.tut && S.tut.active)) {   // 따라하기 중에는 이름 손님 없음
+    const who = Extras.rollWho({ mode: S.mode, spawned: S.spawned, daliaCame: S.daliaCame, rate: S.whoRate,
+      present: S.customers.filter(Boolean).map((x) => x.who).filter(Boolean) });
+    if (who) c = makeNamedCustomer(who, now);
+  }
+  if (c) {
+    if (c.who === 'dalia') { S.daliaCame = true; say('🐻 달리아TV의 달리아가 놀러 왔어요! 서빙하면 큰 팁!', 'gold'); if (ui.onVip) ui.onVip(slot); }
+    else say(`${Extras.custEmoji(c)} ${Extras.custLabel(c)}${c.order ? ' 특별 주문!' : ''} "${c.line}"`, c.order ? 'gold' : 'info');
+  }
+  c = c || makeCustomer(t || randCustType(), ing || randIng(), now);
   if (c.type === 'vip') {
     S.stats.vipSpawned = (S.stats.vipSpawned || 0) + 1;
     S.vipLog = S.vipLog || [];
@@ -251,6 +279,8 @@ export function resetGame(mode, opts) {
   const UPG0 = () => ({ plate: false, press: false, oil: false, tray: false, sweet: false, choco: false, icecream: false, stove: false, neon: false, stand: false, double: false, autooil: false });
   S.upg = mode === 'sim' ? Object.assign(UPG0(), S.sim.upg) : UPG0();
   applyUpgrades();
+  S.spot = mode === 'sim' ? Extras.spot() : null;
+  S.spawned = 0; S.daliaCame = false; S.dailyDone = [];
   S.simEvent = mode === 'sim' ? simEventOfDay(S.sim.day || 1) : null;
   S.trayTapLog = []; S.perfectStreak = 0; S.regularLog = [];
   S.ledger = { gross: 0, tips: 0, ingCost: 0, oilCost: 0, waste: 0, wage: 0 };
@@ -838,7 +868,10 @@ function updateCustomers(now) {
       S.stats.expired++;
       S.combo = 0;
       if (bomb) { S.tension = Math.max(0, S.tension - 20); say('📢 단체 손님 폭탄이 화났어요! 콤보 초기화', 'bad'); }
-      else { const lab = CUST[c.type].label; say(`${CUST[c.type].emoji} ${lab}${lab.slice(-1) === '골' ? '이' : '가'} 화나서 떠났어요… 콤보 초기화`, 'bad'); }
+      else {
+        const lab = Extras.custLabel(c), josa = hasBatchim(lab) ? '이' : '가';
+        say(`${Extras.custEmoji(c)} ${lab}${josa} ${c.who ? '기다리다 돌아갔어요' : '화나서 떠났어요'}… 콤보 초기화`, 'bad');
+      }
       SFX.sfxCustLeave(bomb);
       S.customers[i] = null;
       S.custNextAt[i] = now + spawnDelay();
@@ -1992,7 +2025,12 @@ function serveCup(ci, cup, opts) {
   const vipRep = vip ? (cu.vipRepBonus || 3) : 0;
   const saleRaw = base * quality * comboMul * feverMul * evSaleMul;
   // v29: ✨ 황금 네온 간판 업그레이드 — 팁 +15%
-  const tipRaw = (tip + gourmetBonus + prefTip + specialTip + vipTip) * comboMul * feverMul * (S.tipMul || 1);
+  const spot = S.spot;
+  const spotFlat = spot ? spot.tipFlat : 0;
+  // 이름 손님 — 마지막 1개를 건네면 특별 보너스(달리아 큰 팁 · 단골 특별 주문)
+  const visit = (c.who && c.need <= 1) ? Extras.finishVisit(c) : null;
+  const whoBonus = visit ? visit.bonus : 0;
+  const tipRaw = (tip + gourmetBonus + prefTip + specialTip + vipTip + spotFlat) * comboMul * feverMul * (S.tipMul || 1) * (spot ? spot.tipMul : 1) + whoBonus;
   let raw = saleRaw + tipRaw;
   const amount = Math.round(raw / 10) * 10;
   // 6차: 장부 분개 — 매출(판매액)과 단골 팁(빠른 서빙·미식가·바삭 취향)을 나눠 기록
@@ -2002,7 +2040,9 @@ function serveCup(ci, cup, opts) {
   syncNet(); syncScore();
   // 6차: 시식 게이지·평판 — 잘 구워 팔수록 시식 게이지가 차고 평판이 오른다
   S.sample = Math.min(SAMPLE_MAX, (S.sample || 0) + (perfect ? SAMPLE_GAIN_PERFECT : SAMPLE_GAIN_NORMAL) + (fast ? SAMPLE_GAIN_FAST : 0));
-  S.rep = (S.rep || 0) + (perfect ? 2 : 1) + (prefMatch ? 2 : 0) + vipRep;
+  S.rep = (S.rep || 0) + (perfect ? 2 : 1) + (prefMatch ? 2 : 0) + vipRep + (visit ? visit.rep : 0);
+  if (visit && c.who === 'dalia') S.stats.daliaServed = (S.stats.daliaServed || 0) + 1;
+  else if (visit) S.stats.regularsServed = (S.stats.regularsServed || 0) + 1;
 
   // v24: 맛별 판매 개수/매출 집계 (일일 정산서 '오늘의 효자 메뉴') — 매출은 팁을 뺀 판매액
   if (S.stats.byIng) {
@@ -2053,7 +2093,8 @@ function serveCup(ci, cup, opts) {
 
   // v18: 손님 리액션 말풍선 — 특제 토핑 요청 매칭 > VIP > 취향 맞춤 > 호떡 맛별 한마디
   const specialReact = specialMatch ? SPECIAL[topId].react : '';
-  const reactText = specialMatch ? specialReact : (vip ? VIP_REACT : (prefMatch ? PREF_REACT : pick((CUST_REACT_BY_ING && CUST_REACT_BY_ING[c.ing]) || CUST_REACT)));
+  const whoReact = c.who === 'dalia' ? '구독 각이에요!' : '';
+  const reactText = whoReact || (specialMatch ? specialReact : (vip ? VIP_REACT : (prefMatch ? PREF_REACT : pick((CUST_REACT_BY_ING && CUST_REACT_BY_ING[c.ing]) || CUST_REACT))));
   const reactKind = specialMatch ? 'special' : (prefMatch ? 'pref' : (vip ? 'vip' : 'warm'));
   S.reactLog.push({ ci, text: reactText, kind: reactKind, ing: c.ing, t: Math.round(now) });
   if (S.reactLog.length > 60) S.reactLog.shift();
@@ -2065,9 +2106,11 @@ function serveCup(ci, cup, opts) {
     + (goldCoat ? ' 👑황금코팅+' + Math.round((GOLD_COAT_PERFECT_MUL - 1) * 100) + '%' : '')
     + (cup.burst ? ' 💥속터짐' : '') + (cup.stuck ? ' 🧽달라붙음' : '') + (fast ? ' ⚡빠른 서빙' : '') + (fever ? ' 🔥피버×2' : '')
     + (gourmetBonus ? ' 🧐미식가+' + fmtWon(gourmetBonus) : '') + (prefMatch ? ' 🔥바삭취향+' + fmtWon(prefTip) : '')
-    + (vip ? ' 👑VIP+' + fmtWon(vipTip) + '·평판+' + vipRep : '') + (specialMatch ? ' ' + SPECIAL[topId].emoji + '특제+' + fmtWon(specialTip) : (topId ? ' ' + SPECIAL[topId].emoji + '토핑' : ''));
+    + (vip ? ' 👑VIP+' + fmtWon(vipTip) + '·평판+' + vipRep : '') + (specialMatch ? ' ' + SPECIAL[topId].emoji + '특제+' + fmtWon(specialTip) : (topId ? ' ' + SPECIAL[topId].emoji + '토핑' : ''))
+    + (whoBonus ? (c.who === 'dalia' ? ' 🐻달리아 큰 팁+' : ' 📝특별 주문+') + fmtWon(whoBonus) : '');
+  const who = { label: Extras.custLabel(c), emoji: Extras.custEmoji(c) };
   if (c.need <= 0) {
-    say(staffSrv ? `🧑‍🍳 "${staffQuote}" ${cu.emoji} ${cu.label} 완료! +${fmtWon(amount)}원${tag} (알바 서빙)` : `${cu.emoji} ${cu.label} 완료! +${fmtWon(amount)}원${tag}`, 'money');
+    say(staffSrv ? `🧑‍🍳 "${staffQuote}" ${who.emoji} ${who.label} 완료! +${fmtWon(amount)}원${tag} (알바 서빙)` : `${who.emoji} ${who.label} 완료! +${fmtWon(amount)}원${tag}`, 'money');
     S.customers[ci] = null;
     S.custNextAt[ci] = now + spawnDelay();
   } else {
@@ -2076,8 +2119,8 @@ function serveCup(ci, cup, opts) {
   if (ui.onServe) ui.onServe(ci, cup, amount, perfect, { fast, tip, gourmetBonus, fever, combo: S.combo, ing: c.ing, thick: !!cup.thick, crisp: !!cup.crisp, dry: !!cup.dry,
     crispy: !!cup.crispy, burst: !!cup.burst, stuck: !!cup.stuck, cold: !!cup.cold, cookPct: cup.cookPct || 0, prefMatch, prefTip, reactText, reactKind,
     regularKind, regularStreak: S.perfectStreak || 0, streakBonus, event: ev ? ev.id : null, staff: staffSrv, staffQuote,
-    vip, vipTip, vipRep, topping: topId, specialMatch, specialTip, extra: c.extra || null,
-    cupExtra: extraFill, extraPrice: extraFill ? EXTRA_FILL_PRICE : 0, shaped: !!cup.shaped, goldCoat, cuType: c.type, customerName: cu.label });
+    vip, vipTip, vipRep, topping: topId, specialMatch, specialTip, extra: c.extra || null, who: c.who || '', whoBonus,
+    cupExtra: extraFill, extraPrice: extraFill ? EXTRA_FILL_PRICE : 0, shaped: !!cup.shaped, goldCoat, cuType: c.type, customerName: who.label });
 
   // v25: 집게로 집어 · 반 접어 · 종이컵(종이 봉투)에 쏙 끼워 손님에게 건네는 포장 마무리 — 바스락 종이/집게 소리 + 기록
   SFX.sfxTongs();
@@ -2087,6 +2130,15 @@ function serveCup(ci, cup, opts) {
   if (S.packLog.length > 60) S.packLog.shift();
   S.stats.packs = (S.stats.packs || 0) + 1;
   if (ui.onPack) ui.onPack(ci, cup, amount, { ing: c.ing, perfect, extra: extraFill, fast, staff: staffSrv });
+
+  if (visit && visit.levelUp) say(`❤️ ${who.label}${hasBatchim(who.label) ? '과' : '와'} 더 친해졌어요! "${visit.line}"` + (visit.levelUp >= 2 ? ' — 이제 특별 주문이 열려요' : ''), 'gold');
+  // 오늘의 미션 — 완료 보상은 장사 시뮬 누적 순수익으로 적립
+  for (const m of Extras.dailyServe({ ing: c.ing, perfect, special: specialMatch, who: c.who && c.who !== 'dalia' ? c.who : '' })) {
+    S.sim.bank = Math.round((S.sim.bank || 0) + m.reward);
+    saveSim();
+    S.dailyDone = (S.dailyDone || []).concat(m.id);
+    say(`📅 오늘의 미션 달성! ${m.emoji} ${m.text} — 보상 ${fmtWon(m.reward)}원 (누적 순수익)`, 'gold');
+  }
 
   addMoney(amount);
 
@@ -2694,6 +2746,7 @@ export function endDay(reason) {
     // v24: 일일 목표·효자 메뉴·VIP·특제 토핑
     goal, goalMet, goalBonus, goalRepBonus, baseNet, bestIng: bestMenuOf(st.byIng), byIng: JSON.parse(JSON.stringify(st.byIng || {})),
     vipServed: st.vipServed || 0, specialMatched: st.specialMatched || 0, topped: st.topped || 0,
+    spot: S.spot ? S.spot.id : 'alley', regularsServed: st.regularsServed || 0, daliaServed: st.daliaServed || 0,
     upg: Object.assign({}, sim.upg), reason: reason || 'day',
   };
   sim.lastSettle = settle;

@@ -19,11 +19,11 @@ function rng(seed) {
   return () => { s ^= s << 13; s >>>= 0; s ^= s >>> 17; s ^= s << 5; s >>>= 0; return s / 4294967296; };
 }
 
-export function pickLook(type, key, seed, base) {
+export function pickLook(type, key, seed, base, fixedAge) {
   const r = rng(seed);
   const pick = (a) => a[Math.floor(r() * a.length)];
   const signature = type === 'vip' || type === 'bomb';
-  const age = signature || type === 'busy' ? 'adult' : AGES[(Math.abs(seed | 0) + 0) % AGES.length];
+  const age = signature || type === 'busy' ? 'adult' : fixedAge || AGES[(Math.abs(seed | 0) + 0) % AGES.length];
   const coat = pick(COATS[age]);
   const st = Object.assign({}, base, { hair: pick(HAIR[age]) });
   if (!signature && type !== 'busy') Object.assign(st, { coat: coat[0], coat2: coat[1], scarf: pick(SCARF), hat: coat[1] });

@@ -9,6 +9,8 @@ import { MeshoptDecoder } from '../../vendor/meshopt_decoder.module.js';
 import { CINNA_BOTTLE } from '../config.js';
 import { mergeGeometries } from '../../vendor/BufferGeometryUtils.js';
 import { pickLook } from './custLooks.js';
+import { makeDalia } from './dalia.js';
+import { REGULARS } from '../game/extras.js';
 
 // ---- 월드 좌표 배치 (단위: m) ----
 export const LAYOUT = {
@@ -1019,6 +1021,12 @@ function accPaperCup(S) {
   const body = new THREE.Mesh(new THREE.CylinderGeometry(0.046 * S, 0.036 * S, 0.105 * S, 10), std(0xf6ecd8, { rough: 0.8 })); body.position.set(0, 0.05 * S, 0.05 * S); g.add(body);
   const band = new THREE.Mesh(new THREE.CylinderGeometry(0.048 * S, 0.044 * S, 0.036 * S, 10, 1, true), std(0xd2533a, { rough: 0.7, side: THREE.DoubleSide })); band.position.set(0, 0.062 * S, 0.05 * S); g.add(band);
   const top = new THREE.Mesh(new THREE.CylinderGeometry(0.042 * S, 0.042 * S, 0.014 * S, 10), std(0xc98732, { rough: 0.8 })); top.position.set(0, 0.105 * S, 0.05 * S); g.add(top);
+  if (SHOP_ART_TEX) {   // 내 그림 포장 라벨 (앞·뒤)
+    for (const back of [0, Math.PI]) {
+      const lab = new THREE.Mesh(new THREE.CylinderGeometry(0.050 * S, 0.044 * S, 0.068 * S, 12, 1, true, back - 0.75, 1.5), new THREE.MeshBasicMaterial({ map: SHOP_ART_TEX }));
+      lab.position.set(0, 0.05 * S, 0.05 * S); g.add(lab);
+    }
+  }
   g.userData.kind = 'cup';
   return g;
 }
@@ -1140,10 +1148,34 @@ export function custModelKey(type, slot) {
 
 // 손님 모델 진입점 — GLB 준비 전/실패 시 절차적 폴백, 준비 후에는 리얼 휴머노이드
 // (GLB 로드 전·실패 시에는 아래 절차적 폴백 makeCustomerProc 이 대신 만들어진다)
-export function makeCustomer(type, slot, seed) {
-  const key = custModelKey(type, slot);
-  if (CHAR.ready && CHAR.models[key]) return makeCustomerGLB(type, slot, key, seed === undefined ? (slot || 0) : seed);
+export function makeCustomer(type, slot, seed, who) {
+  if (who === 'dalia') return makeDaliaCustomer(type);
+  const reg = who ? REGULARS[who] : null;   // 단골은 성별·나이·옷차림이 늘 같다
+  const key = reg ? reg.key : custModelKey(type, slot);
+  if (CHAR.ready && CHAR.models[key]) return makeCustomerGLB(type, slot, key, reg ? reg.seed : (seed === undefined ? (slot || 0) : seed), reg ? reg.age : undefined);
   return makeCustomerProc(type);
+}
+
+// 달리아TV 특별 손님 — 도형으로 만든 치비 피규어. 조리대에 가리지 않게 발판 위에 올려 세운다
+const DALIA_SCALE = 1.0, DALIA_LIFT = 0.16;
+function makeDaliaCustomer(type) {
+  const g = new THREE.Group();
+  const fig = makeDalia();
+  fig.scale.setScalar(DALIA_SCALE); fig.position.y = DALIA_LIFT;
+  g.add(fig);
+  if (W_BLOB_TEX) {
+    const sh = makeBlobShadow(W_BLOB_TEX, 0.62, 0.46, 0.5);
+    sh.position.set(0, 0.012, 0.02); sh.userData.blob = true; g.add(sh);
+  }
+  g.userData = { kind: 'dalia', type, fig, parts: { cup: null }, shape: { height: +(1.55 * DALIA_SCALE + DALIA_LIFT).toFixed(3) } };
+  return g;
+}
+
+// ---- 가게 꾸미기: 직접 그린 그림 (간판 · 포장 컵) ----
+let SHOP_ART_TEX = null;
+export function setShopArtImage(img) {
+  if (SHOP_ART_TEX) { SHOP_ART_TEX.dispose(); SHOP_ART_TEX = null; }
+  if (img) { SHOP_ART_TEX = new THREE.Texture(img); SHOP_ART_TEX.colorSpace = THREE.SRGBColorSpace; SHOP_ART_TEX.needsUpdate = true; }
 }
 
 // ---- 부품 병합: 여러 조각을 한 메쉬(정점색)로 → 그리기 호출 절약 ----
@@ -1291,8 +1323,8 @@ function accBackpack(S, look) {   // 어깨끈 + 뒤 가방
 }
 
 // 손님 GLB 한 명 — 타입별 외투/바지/피부/머리색 + 겨울 소품(본 부착) + AnimationMixer
-function makeCustomerGLB(type, slot, key, seed) {
-  const look = pickLook(type, key, seed, CUST_STYLE[type] || CUST_STYLE.normal);
+function makeCustomerGLB(type, slot, key, seed, fixedAge) {
+  const look = pickLook(type, key, seed, CUST_STYLE[type] || CUST_STYLE.normal, fixedAge);
   const st = look.st;
   if (look.age === 'senior') st.brow = 0x8a847c;
   const M = CHAR.models[key];
@@ -2074,6 +2106,7 @@ export function buildWorld(scene, renderer, soft) {
     // v29: 6종 메뉴(초코 바나나·아이스크림 해금)까지 한 판에 깔끔히 확장되도록 items 를 받아 다시 그리는 draw 함수
     const JFONT = 'Jua, "Noto Sans KR", sans-serif';
     const fitMenuFont = (x, text, weight, size, maxW, minSize) => { let sz = size; x.font = weight + ' ' + sz + 'px ' + JFONT; while (sz > (minSize || 12) && x.measureText(text).width > maxW) { sz -= 1; x.font = weight + ' ' + sz + 'px ' + JFONT; } return sz; };
+    let menuTitle = '달콤 호떡 메뉴';
     const drawMenuW = (x, w, h, items) => {
       const list = (items && items.length) ? items : MENU; const n = Math.max(1, list.length);
       const g = x.createLinearGradient(0, 0, 0, h); g.addColorStop(0, '#18332a'); g.addColorStop(1, '#0c1c16');
@@ -2082,7 +2115,8 @@ export function buildWorld(scene, renderer, soft) {
       x.strokeStyle = 'rgba(255,255,255,0.08)'; x.lineWidth = 2; x.strokeRect(20, 20, w - 40, h - 40);
       x.textAlign = 'center'; x.textBaseline = 'alphabetic';
       x.fillStyle = '#ffe28a'; x.font = '900 ' + (n > 4 ? 50 : 58) + 'px ' + JFONT;
-      x.fillText('달콤 호떡 메뉴', w / 2, n > 4 ? 78 : 88);
+      fitMenuFont(x, menuTitle, 900, n > 4 ? 52 : 58, w - 90, 24);
+      x.fillText(menuTitle, w / 2, n > 4 ? 78 : 88);
       x.strokeStyle = 'rgba(255,226,138,0.7)'; x.lineWidth = 4; x.beginPath(); x.moveTo(64, n > 4 ? 98 : 110); x.lineTo(w - 64, n > 4 ? 98 : 110); x.stroke();
       const top = n > 4 ? 106 : 122, bottom = h - 34, sp = (bottom - top) / n;
       const fs = Math.min(48, Math.round(sp * (n > 4 ? 0.76 : 0.70)));
@@ -2103,8 +2137,8 @@ export function buildWorld(scene, renderer, soft) {
       x.strokeStyle = '#c9a35c'; x.lineWidth = 10; x.strokeRect(5, 5, w - 10, h - 10);
       x.strokeStyle = 'rgba(255,255,255,0.08)'; x.lineWidth = 2; x.strokeRect(13, 13, w - 26, h - 26);
       x.textAlign = 'center'; x.textBaseline = 'alphabetic';
-      x.fillStyle = '#ffe28a'; fitMenuFont(x, '달콤 호떡 메뉴', 900, n > 4 ? 34 : 38, w - 40, 16);
-      x.fillText('달콤 호떡 메뉴', w / 2, 52);
+      x.fillStyle = '#ffe28a'; fitMenuFont(x, menuTitle, 900, n > 4 ? 34 : 38, w - 40, 16);
+      x.fillText(menuTitle, w / 2, 52);
       x.strokeStyle = 'rgba(255,226,138,0.7)'; x.lineWidth = 3; x.beginPath(); x.moveTo(22, 65); x.lineTo(w - 22, 65); x.stroke();
       const top = 68, bottom = h - 6, sp = (bottom - top) / n;
       const fs = Math.min(42, Math.round(sp * (n > 4 ? 0.46 : 0.47))), pf = Math.min(36, Math.round(sp * (n > 4 ? 0.40 : 0.40)));
@@ -2139,12 +2173,20 @@ export function buildWorld(scene, renderer, soft) {
     truck.add(menuG); inter.menuL = menuG; inter.menuMat = menuMat; inter.menuLight = mlight;
 
     // ---- 4) 오른쪽 벽 — 따뜻한 OPEN 네온 + 스테인리스 선반(종이컵·봉투) — 알바생(x 1.62) 서는 자리보다 바깥 ----
-    const neonTex = canvasTex(256, 104, (x, w, h) => {
+    let shopName = '', shopImg = null;
+    const drawNeon = (x, w, h) => {
+      x.shadowBlur = 0;
       x.fillStyle = '#1a0f0c'; x.fillRect(0, 0, w, h);
       x.strokeStyle = '#ffcf7a'; x.lineWidth = 4; x.shadowColor = '#ff9b3c'; x.shadowBlur = 12; x.strokeRect(4, 4, w - 8, h - 8);
-      x.font = '900 50px Jua, "Noto Sans KR", sans-serif'; x.textAlign = 'center'; x.textBaseline = 'middle';
-      x.fillStyle = '#ffe6b0'; x.shadowColor = '#ff8a2a'; x.shadowBlur = 18; x.fillText('호떡 OPEN', w / 2, h / 2 + 3);
-    });
+      const left = shopImg ? h - 6 : 8;
+      if (shopImg) { x.shadowBlur = 0; x.drawImage(shopImg, 10, 10, h - 20, h - 20); }
+      const cx = (left + w - 8) / 2, room = w - 8 - left - 8;
+      const fit = (text, size) => { do { x.font = '900 ' + size + 'px Jua, "Noto Sans KR", sans-serif'; size -= 2; } while (x.measureText(text).width > room && size > 14); };
+      x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillStyle = '#ffe6b0'; x.shadowColor = '#ff8a2a'; x.shadowBlur = 18;
+      if (shopName) { fit(shopName, 44); x.fillText(shopName, cx, h * 0.38); fit('OPEN', 28); x.fillText('OPEN', cx, h * 0.73); }
+      else { const t = shopImg ? 'OPEN' : '호떡 OPEN'; fit(t, 50); x.fillText(t, cx, h / 2 + 3); }
+    };
+    const neonTex = canvasTex(256, 104, drawNeon);
     const nw = I.neonR.x1 - I.neonR.x0, nh = I.neonR.y1 - I.neonR.y0, ncx = (I.neonR.x0 + I.neonR.x1) / 2, ncy = (I.neonR.y0 + I.neonR.y1) / 2;
     const neon = mesh(new THREE.PlaneGeometry(nw, nh), new THREE.MeshBasicMaterial({ map: neonTex, transparent: true }), ncx, ncy, I.neonR.z + 0.014);
     truck.add(neon); inter.neonR = neon;
@@ -2171,6 +2213,20 @@ export function buildWorld(scene, renderer, soft) {
     });
     const cupMatW = new THREE.MeshStandardMaterial({ map: cupTex, roughness: 0.88 });
     const cupMatK = new THREE.MeshStandardMaterial({ map: cupKraftTex, roughness: 0.9 });
+    // 가게 이름 · 내 그림 → 네온 간판, 메뉴판 제목, 쌓인 종이컵
+    const cupBase = [cupTex.image, cupKraftTex.image].map((c) => { const b = document.createElement('canvas'); b.width = c.width; b.height = c.height; b.getContext('2d').drawImage(c, 0, 0); return b; });
+    inter.setShop = (name, img) => {
+      shopName = name || ''; shopImg = img || null; menuTitle = shopName || '달콤 호떡 메뉴';
+      const nc = neonTex.image; drawNeon(nc.getContext('2d'), nc.width, nc.height); neonTex.needsUpdate = true;
+      inter.setMenus(inter.menus.L.items);
+      [cupTex, cupKraftTex].forEach((tex, i) => {
+        const c = tex.image, x = c.getContext('2d');
+        x.drawImage(cupBase[i], 0, 0);
+        if (shopImg) for (let k = 0; k < 3; k++) x.drawImage(shopImg, 4 + k * 22, 16, 17, 30);
+        tex.needsUpdate = true;
+      });
+      inter.shop = { name: shopName, art: !!shopImg };
+    };
     const kraftMat = std(0xc39258, { rough: 0.92 });
     function makeCupStack(x, y, z, n, h, mat, rad) {
       // v19: 컵 쌓임 홈은 텍스처의 가로 줄로 표현(토러스 링 메쉬 n-1개 제거 → 드로우 콜 절약)

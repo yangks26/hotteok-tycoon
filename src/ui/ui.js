@@ -13,12 +13,14 @@ import {
   // v29: 6종 메뉴 · 장비 다단계 쟁반 칸 수
   ALL_MENU, NEW_MENU as NEW_MENUS, TRAY_CAP_BY_LV, upgLv,
 } from '../config.js';
+import { custLabel, custEmoji } from '../game/extras.js';
 import { S, el, ui, net, loadCfg, saveCfg, saveName, saveBest } from '../state.js';
 import { pauseClock, resumeClock, clockPaused } from '../clock.js';
 import * as engine from '../game/engine.js';
 import * as SFX from '../audio/sfx.js';
 import { startBgm, stopBgm, isBgmOn } from '../audio/bgm.js';
 import * as R from './render.js';
+import { initExtrasUi } from './extrasUi.js';
 import { FX } from './fx.js';
 import { OverFX } from './overfx.js';
 import * as RoomNet from '../net/room.js';
@@ -141,6 +143,7 @@ export function initUI() {
   LobbyUi.initLobbyUi({ toast, showScreen, updateHud, saveName });
   OverUi.initOverUi({ showScreen, startSolo, startAi, startSim, syncSroom: LobbyUi.syncSroom, renderRoom: LobbyUi.renderRoom,
     renderLobby: LobbyUi.renderLobby, toast, leaveToLobby: LobbyUi.leaveToLobby });
+  initExtrasUi({ toast, applyShop: R.applyShop, renderLobby: LobbyUi.renderLobby, sfx: () => { SFX.ensureAudio(); SFX.sfxUi(); } });
 
   // 방해 공격 버튼 4종 + 6차 시식 버튼(5번째 칸)
   el.atkbtns.innerHTML = ATTACK_ORDER.map((id) => {
@@ -1277,18 +1280,19 @@ export function updateHud(now, force) {
     }
     const cu = CUST[c.type], ing = ING[c.ing];
     const spx = c.extra && SPECIAL[c.extra] ? SPECIAL[c.extra] : null;
-    const k = `${c.id}|${c.type}|${c.ing}|${c.need}|${c.pref || ''}|${c.extra || ''}`;
+    const k = `${c.id}|${c.type}|${c.ing}|${c.need}|${c.pref || ''}|${c.extra || ''}|${c.who || ''}`;
     if (lastCustKey[i] !== k) {
       lastCustKey[i] = k;
-      btn.className = 'cust ' + c.type + (c.pref === 'crispy' ? ' pref-crispy' : '') + (spx ? ' has-extra' : '');
+      btn.className = 'cust ' + c.type + (c.pref === 'crispy' ? ' pref-crispy' : '') + (spx ? ' has-extra' : '') + (c.who ? ' named' + (c.who === 'dalia' ? ' dalia' : '') : '');
+      btn.dataset.who = c.who || '';
       btn.dataset.type = c.type; btn.dataset.ing = c.ing; btn.dataset.pref = c.pref || ''; btn.dataset.extra = c.extra || '';
-      const tag = c.type === 'busy' ? '팁 2배' : c.type === 'gourmet' ? '완벽 +50%' : c.type === 'group' ? '단체' : c.type === 'bomb' ? '폭탄!' : c.type === 'vip' ? '👑 VIP · 팁 2배' : '';
+      const tag = c.who === 'dalia' ? '🐻 큰 팁' : c.order ? '📝 특별 주문' : c.who ? '❤️ 단골' : c.type === 'busy' ? '팁 2배' : c.type === 'gourmet' ? '완벽 +50%' : c.type === 'group' ? '단체' : c.type === 'bomb' ? '폭탄!' : c.type === 'vip' ? '👑 VIP · 팁 2배' : '';
       // 5차(리얼리티): '🔥 바삭하게' 단골 취향 주문 배지 + v24: 특제 토핑 요청 배지 (v27: 카드 안 개별 인사 버튼 제거)
       const prefBadge = c.pref === 'crispy' ? `<span class="c-pref">🔥 바삭하게</span>` : '';
       const extraBadge = spx ? `<span class="c-extra">${esc(spx.badge)}</span>` : '';
       const luredBadge = c.lured ? `<span class="c-pref c-lured" style="background:rgba(90,40,130,0.85);border-color:#c59bff">🥨 시식</span>` : '';
       btn.innerHTML = (tag ? `<span class="c-tag">${tag}</span>` : '') + extraBadge + prefBadge + luredBadge +
-        `<span class="c-emoji">${cu.emoji}</span><span class="c-label">${cu.label}</span>` +
+        `<span class="c-emoji">${custEmoji(c)}</span><span class="c-label">${custLabel(c)}</span>` +
         `<span class="c-order">${ing.emoji}<span style="font-size:11px">×</span><span class="need">${c.need}</span></span>` +
         `<span class="c-trayhint"></span><span class="c-pbar"><i></i></span>`;
     }

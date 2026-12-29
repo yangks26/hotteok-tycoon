@@ -6,6 +6,7 @@ import * as SFX from '../audio/sfx.js';
 import * as engine from '../game/engine.js';
 import * as RoomNet from '../net/room.js';
 import * as Lobby from '../net/lobby.js';
+import { renderLobbyButton } from './extrasUi.js';
 
 const enc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const hueOf = (s) => { let h = 0; s = String(s || ''); for (let i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) % 360; return h; };
@@ -32,7 +33,7 @@ function renderChatLog(ul, list) {
 const simStarted = (s) => (s.day || 1) > 1 || !!s.bank || !!s.rep || !!s.staff || !!s.franchise || Object.values(s.upg || {}).some(Boolean);
 export function resetSimFromLobby() {
   const sim = S.sim || {};
-  const ok = window.confirm(`장사 시뮬을 1일차부터 다시 시작할까요?\n\n지워져요: ${sim.day || 1}일차 · 누적 순수익 ${fmtWon(sim.bank || 0)}원 · 평판 · 업그레이드 · 알바 · 2호점\n남아요: 칭호 · 자유 연습 기록 · 이름\n\n되돌릴 수 없어요.`);
+  const ok = window.confirm(`장사 시뮬을 1일차부터 다시 시작할까요?\n\n지워져요: ${sim.day || 1}일차 · 누적 순수익 ${fmtWon(sim.bank || 0)}원 · 평판 · 업그레이드 · 알바 · 2호점\n남아요: 칭호 · 자유 연습 기록 · 이름 · 단골 수첩 · 가게 꾸미기\n\n되돌릴 수 없어요.`);
   if (!ok) return;
   engine.resetSim();
   renderLobby();
@@ -49,6 +50,7 @@ export function renderLobby() {
   const rs = document.getElementById('btnSimReset');
   if (rs) rs.hidden = !simStarted(sim);   // 진행한 기록이 있을 때만 보여 준다
   if (el.simChip) el.simChip.textContent = `${sim.day || 1}일차`;
+  renderLobbyButton();
   renderChatLog(el.lchatLog, Lobby.L.chat);
   const rooms = Lobby.L.rooms || [];
   const key = JSON.stringify(rooms);

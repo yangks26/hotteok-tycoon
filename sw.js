@@ -10,7 +10,7 @@
 // · /api/** (대기실)는 절대 캐시하지 않고 항상 네트워크로 보낸다. 목록만 여기 남겨 둔다.
 // · CACHE_VERSION 은 빌드마다 올라간다.
 // ASSETS / API_FILES 목록은 tests/build_manifest.py 가 src/**·api/** 를 훑어 자동으로 채운다(빠짐없이 포함 검증).
-const CACHE_VERSION = 'hotteok-tycoon-20261229-1357';
+const CACHE_VERSION = 'hotteok-tycoon-20261229-1601';
 
 // <assets:begin>
 // (tests/build_manifest.py 가 자동 생성 — src/**, api/** 를 빠짐없이 포함)
@@ -21,11 +21,12 @@ const ASSETS = [
   './vendor/SkeletonUtils.js', './vendor/meshopt_decoder.module.js', './vendor/peerjs.min.js', './vendor/three.module.min.js',
   './assets/models/chef_male.glb', './assets/models/suit_female.glb', './assets/models/suit_male.glb', './src/audio/bgm.js',
   './src/audio/sfx.js', './src/clock.js', './src/config.js', './src/game/bot.js',
-  './src/game/engine.js', './src/main.js', './src/net/lobby.js', './src/net/relay.js',
-  './src/net/room.js', './src/state.js', './src/ui/custLooks.js', './src/ui/fx.js',
-  './src/ui/haptics.js', './src/ui/lobbyUi.js', './src/ui/orient.js', './src/ui/overUi.js',
-  './src/ui/overfx.js', './src/ui/pwaUi.js', './src/ui/render.js', './src/ui/tutorial.js',
-  './src/ui/ui.js', './src/ui/world3d.js'
+  './src/game/engine.js', './src/game/extras.js', './src/main.js', './src/net/lobby.js',
+  './src/net/relay.js', './src/net/room.js', './src/state.js', './src/ui/custLooks.js',
+  './src/ui/dalia.js', './src/ui/extrasUi.js', './src/ui/fx.js', './src/ui/haptics.js',
+  './src/ui/lobbyUi.js', './src/ui/orient.js', './src/ui/overUi.js', './src/ui/overfx.js',
+  './src/ui/pwaUi.js', './src/ui/render.js', './src/ui/tutorial.js', './src/ui/ui.js',
+  './src/ui/world3d.js'
 ];
 const API_FILES = [
   './api/_lib/lobby-store.js', './api/lobby.js'
