@@ -1291,10 +1291,12 @@ export function updateHud(now, force) {
       const prefBadge = c.pref === 'crispy' ? `<span class="c-pref">🔥 바삭하게</span>` : '';
       const extraBadge = spx ? `<span class="c-extra">${esc(spx.badge)}</span>` : '';
       const luredBadge = c.lured ? `<span class="c-pref c-lured" style="background:rgba(90,40,130,0.85);border-color:#c59bff">🥨 시식</span>` : '';
-      btn.innerHTML = (tag ? `<span class="c-tag">${tag}</span>` : '') + extraBadge + prefBadge + luredBadge +
-        `<span class="c-emoji">${custEmoji(c)}</span><span class="c-label">${custLabel(c)}</span>` +
-        `<span class="c-order">${ing.emoji}<span style="font-size:11px">×</span><span class="need">${c.need}</span></span>` +
-        `<span class="c-trayhint"></span><span class="c-pbar"><i></i></span>`;
+      // c-main(누가·무엇) / c-sub(요청·태그·안내): 세로에서는 display:contents, 가로에서는 두 줄로 나눠 겹치지 않게 한다
+      btn.innerHTML = extraBadge +
+        `<span class="c-main"><span class="c-emoji">${custEmoji(c)}</span><span class="c-label">${custLabel(c)}</span>` +
+        `<span class="c-order">${ing.emoji}<span style="font-size:11px">×</span><span class="need">${c.need}</span></span></span>` +
+        `<span class="c-sub">` + (tag ? `<span class="c-tag">${tag}</span>` : '') + prefBadge + luredBadge +
+        `<span class="c-trayhint"></span></span><span class="c-pbar"><i></i></span>`;
     }
     const ratio = clamp((c.until - now) / c.patience, 0, 1);
     const bar = btn.querySelector('.c-pbar i'); if (bar) bar.style.width = (ratio * 100) + '%';
@@ -1310,10 +1312,10 @@ export function updateHud(now, force) {
       let ht = '', hcls = 'c-trayhint';
       if (c.extra === 'cinnamon' && hasCinna) { ht = '👆 ✨ 시나몬 호떡 서빙!'; hcls += ' sp-now'; }
       else if (c.extra === 'cinnamon' && has) { ht = '🧂 시나몬 병을 톡!'; hcls += ' sp-now'; }
-      else if (c.extra === 'cinnamon') { ht = '🧂 시나몬 병으로 뿌려 주세요!'; hcls += ' sp-tip'; }
+      else if (c.extra === 'cinnamon') { ht = '🧂 시나몬 뿌려 주세요!'; hcls += ' sp-tip'; }
       else if (c.extra === 'extraHoney' && hasHoney) { ht = '👆 🍯 꿀+ 호떡 서빙!'; hcls += ' sp-now'; }
       else if (c.extra === 'extraHoney' && has) { ht = '🍯 꿀+ 버튼을 톡!'; hcls += ' sp-now'; }
-      else if (c.extra === 'extraHoney') { ht = '🍯 꿀+ 버튼으로 뿌려 주세요!'; hcls += ' sp-tip'; }
+      else if (c.extra === 'extraHoney') { ht = '🍯 꿀+ 뿌려 주세요!'; hcls += ' sp-tip'; }
       else if (has) { ht = '👆 탭! 서빙'; }
       if (hint.dataset.t !== ht) { hint.dataset.t = ht; hint.textContent = ht; }
       if (hint.className !== hcls) hint.className = hcls;
