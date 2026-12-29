@@ -739,6 +739,7 @@ export function initUI() {
   });
   el.btnCreateCancel.addEventListener('click', () => { el.pCreate.hidden = true; });
   el.btnMake.addEventListener('click', () => { LobbyUi.makeRoom(); });
+  document.getElementById('btnSimReset').addEventListener('click', () => { SFX.sfxUi(); LobbyUi.resetSimFromLobby(); });
   el.btnQuick.addEventListener('click', () => { LobbyUi.quickJoin(); });
   el.btnJoin.addEventListener('click', () => { LobbyUi.joinByCode(); });
   el.joinCode.addEventListener('keydown', (e) => { if (e.key === 'Enter') LobbyUi.joinByCode(); });

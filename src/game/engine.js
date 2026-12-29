@@ -2913,7 +2913,9 @@ export function debugEndDay(reason) { return endDay(reason || 'debug'); }
 export function debugBuyUpgrade(id) { return buyUpgrade(id); }
 export function debugAddBank(n) { S.sim.bank = Math.round((S.sim.bank || 0) + (Number(n) || 0)); saveSim(); return S.sim.bank; }
 export function debugSetDayRemaining(ms) { if (S.simDay) { S.simDay.endsAt = S.now + Math.max(0, Number(ms) || 0); } return S.simDay ? S.simDay.endsAt : 0; }
-export function debugSimReset() {
+export function debugSimReset() { return resetSim(); }
+// 혼자 장사 시뮬을 1일차부터 다시 (칭호·자유 연습 기록·이름은 남는다)
+export function resetSim() {
   try { localStorage.removeItem('ht-sim-v1'); } catch (e) {}
   S.sim = { day: 1, bank: 0, rep: 0, upg: { plate: false, press: false, oil: false, tray: false, sweet: false, choco: false, icecream: false, stove: false, neon: false, stand: false, double: false, autooil: false }, staff: 0, bestDay: 0, lastSettle: null, franchise: false, franchiseAt: 0 };
   S.franchiseNew = false;

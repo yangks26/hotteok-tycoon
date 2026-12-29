@@ -29,6 +29,15 @@ function renderChatLog(ul, list) {
 }
 
 // ================= 로비 =================
+const simStarted = (s) => (s.day || 1) > 1 || !!s.bank || !!s.rep || !!s.staff || !!s.franchise || Object.values(s.upg || {}).some(Boolean);
+export function resetSimFromLobby() {
+  const sim = S.sim || {};
+  const ok = window.confirm(`장사 시뮬을 1일차부터 다시 시작할까요?\n\n지워져요: ${sim.day || 1}일차 · 누적 순수익 ${fmtWon(sim.bank || 0)}원 · 평판 · 업그레이드 · 알바 · 2호점\n남아요: 칭호 · 자유 연습 기록 · 이름\n\n되돌릴 수 없어요.`);
+  if (!ok) return;
+  engine.resetSim();
+  renderLobby();
+  D.toast('1일차부터 다시 시작해요', 'ok');
+}
 export function renderLobby() {
   el.lobbyStat.textContent = Lobby.L.up ? `지금 ${Lobby.L.online}명 접속 중 · 멀티 대기실 열림` : (Lobby.L.fails > 1 ? '대기실에 연결하지 못했어요… 다시 시도 중' : '대기실에 연결하는 중…');
   const b = S.best || {};
@@ -37,6 +46,8 @@ export function renderLobby() {
   el.bestInfo.innerHTML = simTxt + ((b.bestTime || b.bestRevenue)
     ? ` · 🏅 자유 연습 최단 <b>${b.bestTime ? (b.bestTime / 1000).toFixed(1) + '초' : '-'}</b> · 최고 매출 <b>${fmtWon(b.bestRevenue || 0)}원</b>`
     : ' · 🏅 자유 연습 기록 없음');
+  const rs = document.getElementById('btnSimReset');
+  if (rs) rs.hidden = !simStarted(sim);   // 진행한 기록이 있을 때만 보여 준다
   if (el.simChip) el.simChip.textContent = `${sim.day || 1}일차`;
   renderChatLog(el.lchatLog, Lobby.L.chat);
   const rooms = Lobby.L.rooms || [];
