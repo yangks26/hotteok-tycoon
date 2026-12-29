@@ -1041,8 +1041,9 @@ export function tapBoard(opts) {
     S.boardLog.push({ type: 'fill', ing: sh.ing, t: Math.round(now) });
     if (S.boardLog.length > 100) S.boardLog.shift();
     if (p) FX.spawnText(p.x, p.y - 22, `${ING[sh.ing].emoji} ${ING[sh.ing].name} 소 넣기!`, '#ffe8b8', 13);
-    say(`${ING[sh.ing].emoji} ${ING[sh.ing].name} 소를 듬뿍 넣었어요! 도마를 한 번 더 톡 → 동그랗게 오므리기 · ✨ 속 듬뿍는 도마 톡톡(또는 ✨ 버튼)으로 한 스푼 더!`, 'info');
-    if (S.customers.some((c) => c && c.extra === 'extraHoney')) say('🍯 꿀+ 손님이 있어요 — 왼쪽 🍯 꿀 버튼을 톡 하면 꿀 듬뿍!', 'gold');
+    const honeyHint = S.customers.some((c) => c && c.extra === 'extraHoney');
+    say(`${ING[sh.ing].emoji} ${ING[sh.ing].name} 소를 듬뿍 넣었어요! 도마를 한 번 더 톡 → 동그랗게 오므리기 · ✨ 속 듬뿍는 도마 톡톡(또는 ✨ 버튼)으로 한 스푼 더!`
+      + (honeyHint ? ' 🍯 꿀+ 손님이 있어요 — 왼쪽 🍯 꿀 버튼을 톡 하면 꿀 듬뿍!' : ''), honeyHint ? 'gold' : 'info');
     return true;
   }
   if (sh.step === 2) {

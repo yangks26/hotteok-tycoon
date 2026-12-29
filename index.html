@@ -1168,6 +1168,11 @@ body:not([data-screen="game"]) .tutlayer { display: none; }
 /* 특제 요청은 아래 안내 문구(+3D 머리 위 배지)로 충분하다 — 카드 위 배지는 같은 말이 겹쳐 보여 숨긴다 */
 .cust .c-extra { display: none; }
 .cust .c-main, .cust .c-sub { display: contents; }
+/* 세로 좁은 카드: 특제 요청이 있으면 취향 배지를 🔥 하나로 줄여 오른쪽 태그와 겹치지 않게 한다 */
+@media (orientation: portrait), (max-width: 519px) {
+  .cust.has-extra .c-pref:not(.c-lured) { font-size: 0; }
+  .cust.has-extra .c-pref:not(.c-lured)::before { content: '🔥'; font-size: 8.5px; }
+}
 .cust.react-special::after { background: #fff3c4; color: #6a3a04; box-shadow: 0 0 16px rgba(255,200,80,0.95), 0 2px 10px rgba(0,0,0,0.5); }
 .myline #targetLabel.goal-met { color: #9ff5b8; font-weight: 800; text-shadow: 0 0 8px rgba(110,240,150,0.5); }
 @media (orientation: landscape) and (max-height: 440px) {
