@@ -87,7 +87,7 @@ export function itemById(id) {
   return null;
 }
 // v25: 도마 위 직접 빚기 상태 — step 0(생반죽 동그란 공) → 1(반죽 펴짐) → 2(속 넣음) → 3(오므리기 완료)
-function newBoardShape() { return { step: 0, ing: null, extra: false, t0: 0, changeT: 0, extraAt: 0, lastFoldTapAt: 0 }; }
+function newBoardShape() { return { step: 0, ing: null, extra: false, honey: false, t0: 0, changeT: 0, extraAt: 0, lastFoldTapAt: 0 }; }
 function removeItem(it) {
   const k = S.items.indexOf(it);
   if (k >= 0) S.items.splice(k, 1);
@@ -925,6 +925,13 @@ function beginTask(req) {
   const it = makeItem(req.ing, spot.x, spot.y);
   // v25: 도마에서 3단계로 빚은 반죽(shaped) · ✨ 속 듬뿍(extra)을 예약 반죽에 그대로 옮긴다
   it.extra = !!req.extra; it.shaped = !!req.shaped;
+  // 도마에서 꿀을 더 넣은 반죽은 그대로 🍯 꿀+ 호떡 — 구운 뒤 꿀+ 를 따로 뿌릴 필요가 없다
+  if (req.honey) {
+    it.honeyPlus = true; it.honeyPlusAt = now; it.honeyPlusVia = 'board';
+    S.stats.honeyTopped = (S.stats.honeyTopped || 0) + 1;
+    S.honeyLog.push({ type: 'sprinkle', target: 'item', item: it.id, ing: it.ing, via: 'board', t: Math.round(now) });
+    if (S.honeyLog.length > 80) S.honeyLog.shift();
+  }
   S.items.push(it);
   S.bench.task = { id: ++S.bench.nextTaskId, ing: req.ing, itemId: it.id, t0: now, dur: CRAFT_MS, hadDough, shaped: !!req.shaped, extra: !!req.extra,
     snd: req.shaped ? { scoop: true, drop: true, fold: true } : {} };
@@ -941,7 +948,7 @@ function beginTask(req) {
 export function requestCraft(ing, target, opts) {
   if (S.phase !== 'play' || !ING[ing]) return false;
   const o = opts || {};
-  const extra = !!o.extra, shaped = !!o.shaped;
+  const extra = !!o.extra, shaped = !!o.shaped, honey = !!o.honey;
   let tgt = null;
   if (target && typeof target === 'object' && typeof target.x === 'number' && typeof target.y === 'number') tgt = { x: target.x, y: target.y };
   if (S.items.length >= (S.maxItems || MAX_ITEMS) && !S.bench.task) {
@@ -949,15 +956,15 @@ export function requestCraft(ing, target, opts) {
     return false;
   }
   if (!S.bench.task) {
-    const ok = beginTask({ ing, x: tgt ? tgt.x : undefined, y: tgt ? tgt.y : undefined, extra, shaped });
+    const ok = beginTask({ ing, x: tgt ? tgt.x : undefined, y: tgt ? tgt.y : undefined, extra, shaped, honey });
     if (!ok) { SFX.sfxErr(); say(S.items.length >= (S.maxItems || MAX_ITEMS) ? '철판이 가득 찼어요! 옆으로 밀어두거나 건져내세요' : '빈 자리가 없어요!', 'warn'); }
     return ok;
   }
   // 손이 이미 빚는 중 → 큐에 넣어 연속 탭도 매끄럽게
   if (!tgt) { // 빈 자리 자동 — 큐 시점에 자리 확인
-    if (S.bench.queue.length < 2) { S.bench.queue.push({ ing, x: undefined, y: undefined, extra, shaped }); return true; }
+    if (S.bench.queue.length < 2) { S.bench.queue.push({ ing, x: undefined, y: undefined, extra, shaped, honey }); return true; }
   } else if (S.bench.queue.length < 2) {
-    S.bench.queue.push({ ing, x: tgt.x, y: tgt.y, extra, shaped }); return true;
+    S.bench.queue.push({ ing, x: tgt.x, y: tgt.y, extra, shaped, honey }); return true;
   }
   SFX.sfxErr(); say('손이 바빠요 — 잠시만요!', 'warn');
   return false;
@@ -974,8 +981,27 @@ export function tapTub(id) {
     return true;
   }
   if (!ING[id]) return false;
+  // 속 넣은 반죽이 도마에 있을 때 🍯 꿀 버튼 = 꿀 한 스푼 더
+  if (id === 'honey' && boardHoneyReady()) return honeyFill();
   selectIng(id);
   return requestCraft(id, null);
+}
+
+export function boardHoneyReady() {
+  const sh = S.bench.shape;
+  return S.phase === 'play' && !!S.bench.dough && !S.bench.task && !!sh && sh.step >= 2;
+}
+function honeyFill() {
+  const sh = S.bench.shape, now = S.now;
+  if (sh.honey) { SFX.sfxErr(); say('이미 🍯 꿀이 듬뿍이에요! 도마를 톡 해서 올려 주세요', 'info'); return false; }
+  sh.honey = true; sh.changeT = now; sh.lastFoldTapAt = 0;
+  SFX.sfxExtraFill('honey');
+  S.boardLog.push({ type: 'honey', ing: sh.ing, t: Math.round(now) });
+  if (S.boardLog.length > 100) S.boardLog.shift();
+  const p = ui.benchXY ? ui.benchXY('board') : null;
+  if (p) { FX.spawnText(p.x, p.y - 24, '🍯 꿀 듬뿍!', '#ffd45c', 15); FX.spawnSparks(p.x, p.y, 10, '#ffc040'); }
+  say('🍯 꿀 듬뿍! 이대로 구우면 꿀+ 호떡이에요 — 꿀+ 손님에게 바로 서빙하면 +' + fmtWon(SPECIAL.extraHoney.tip) + '원', 'gold');
+  return true;
 }
 
 // ===== v25: 도마 위 '속 넣고 오므리기' 직접 빚기 (펴기 → 속 넣기 → 오므리기 3단계) =====
@@ -1016,6 +1042,7 @@ export function tapBoard(opts) {
     if (S.boardLog.length > 100) S.boardLog.shift();
     if (p) FX.spawnText(p.x, p.y - 22, `${ING[sh.ing].emoji} ${ING[sh.ing].name} 소 넣기!`, '#ffe8b8', 13);
     say(`${ING[sh.ing].emoji} ${ING[sh.ing].name} 소를 듬뿍 넣었어요! 도마를 한 번 더 톡 → 동그랗게 오므리기 · ✨ 속 듬뿍는 도마 톡톡(또는 ✨ 버튼)으로 한 스푼 더!`, 'info');
+    if (S.customers.some((c) => c && c.extra === 'extraHoney')) say('🍯 꿀+ 손님이 있어요 — 왼쪽 🍯 꿀 버튼을 톡 하면 꿀 듬뿍!', 'gold');
     return true;
   }
   if (sh.step === 2) {
@@ -1042,6 +1069,7 @@ export function extraFill() {
   if (sh.step < 2) { SFX.sfxErr(); say('먼저 도마를 탭해 반죽을 펴고 속을 넣어 주세요! 속을 넣은 뒤에 ✨ 속 듬뿍를 하나 더 넣을 수 있어요', 'warn'); return false; }
   if (sh.step >= 3 || sh.extra) { SFX.sfxErr(); say('이미 속이 듬뿍 들어 있어요! 이제 철판으로 올려 주세요', 'info'); return false; }
   sh.extra = true; sh.extraAt = now; sh.changeT = now; sh.t0 = now; sh.lastFoldTapAt = 0;
+  if (sh.ing === 'honey') sh.honey = true;   // 꿀 호떡의 속 듬뿍 = 꿀 듬뿍
   S.stats.extraFill = (S.stats.extraFill || 0) + 1;
   SFX.sfxExtraFill(sh.ing || S.fill);
   S.boardLog.push({ type: 'extra', ing: sh.ing, t: Math.round(now) });
@@ -1075,7 +1103,7 @@ export function placeShapedBoard(nx, ny) {
     S.stats.boardShape = (S.stats.boardShape || 0) + 1;
   }
   const t = (typeof nx === 'number' && typeof ny === 'number') ? { x: nx, y: ny } : null;
-  const ok = requestCraft(ing, t, { extra: !!sh.extra, shaped: true });
+  const ok = requestCraft(ing, t, { extra: !!sh.extra, shaped: true, honey: !!sh.honey });
   if (!ok) return false;
   return true;
 }

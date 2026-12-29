@@ -668,7 +668,7 @@ export function initUI() {
       tubDrag = { id, x0: e.clientX, y0: e.clientY, moved: false, pid: e.pointerId, btn: b };
       // v24: 재료(맛) 버튼을 누르자마자 해당 맛으로 선택 — 꾹 누르거나 바로 끌어도 그 맛으로 빚는다
       if (id !== 'dough' && ING[id]) {
-        engine.selectIng(id);
+        if (!(id === 'honey' && engine.boardHoneyReady())) engine.selectIng(id);   // 꿀 더 넣기는 선택 맛을 바꾸지 않는다
         S.tubDragLog = S.tubDragLog || [];
         S.tubDragLog.push({ id, phase: 'down', n: 0, t: Math.round(performance.now()) });
         if (S.tubDragLog.length > 60) S.tubDragLog.shift();
@@ -1315,7 +1315,7 @@ export function updateHud(now, force) {
       else if (c.extra === 'cinnamon') { ht = '🧂 시나몬 뿌려 주세요!'; hcls += ' sp-tip'; }
       else if (c.extra === 'extraHoney' && hasHoney) { ht = '👆 🍯 꿀+ 호떡 서빙!'; hcls += ' sp-now'; }
       else if (c.extra === 'extraHoney' && has) { ht = '🍯 꿀+ 버튼을 톡!'; hcls += ' sp-now'; }
-      else if (c.extra === 'extraHoney') { ht = '🍯 꿀+ 뿌려 주세요!'; hcls += ' sp-tip'; }
+      else if (c.extra === 'extraHoney') { ht = '🍯 도마에서 꿀+ 넣기!'; hcls += ' sp-tip'; }
       else if (has) { ht = '👆 탭! 서빙'; }
       if (hint.dataset.t !== ht) { hint.dataset.t = ht; hint.textContent = ht; }
       if (hint.className !== hcls) hint.className = hcls;
@@ -1426,6 +1426,16 @@ export function updateHud(now, force) {
     el.tubRow.querySelectorAll('.tubbtn').forEach((b) => {
       const id = b.dataset.tub;
       b.classList.toggle('sel', id !== 'dough' && S.fill === id);
+      if (id === 'honey') {
+        // 도마에 속 넣은 반죽이 있으면 꿀 버튼이 '꿀 더'로 바뀐다
+        const more = engine.boardHoneyReady() && !S.bench.shape.honey;
+        if (b.classList.contains('more') !== more) {
+          b.classList.toggle('more', more);
+          b.querySelector('b').textContent = more ? '꿀 더!' : (ING.honey.short || '꿀');
+          b.querySelector('small').textContent = more ? '도마에 넣기' : fmtWon(ING.honey.price) + '원';
+          b.setAttribute('aria-label', more ? '도마 반죽에 꿀 더 넣기' : '꿀 호떡 빚기');
+        }
+      }
     });
   }
   // 6차: 소화기 · 불길 · 찬바람 (v11: 길고양이·비둘기 HUD 제거)

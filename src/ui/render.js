@@ -1975,6 +1975,7 @@ function updateEnv(now, dt) {
       W.boardFillMat.color.set(bIng.fill);
       W.boardFillMat.emissive.set(bIng.fill);
       W.boardFillMat.emissiveIntensity = sh.extra ? (0.45 + 0.35 * Math.sin(t * 6.2)) : 0.30;
+      if (sh.honey) { W.boardFillMat.emissive.set(0xffa318); W.boardFillMat.emissiveIntensity = 0.55 + 0.25 * Math.sin(t * 5.4); }   // 꿀 듬뿍 = 황금빛 윤기
       if (W.boardFillParts && W.boardFillParts[1]) W.boardFillParts[1].visible = !!sh.extra;
       // v29: 속 재료별 3D 입자/토핑 메쉬 — 선택 맛 것만 속 덩이 위에 보인다
       if (W.boardFillBits) {
@@ -2956,8 +2957,8 @@ function drawOverlay(now, dt) {
     const ing = ING[bs.ing] || ING.honey;
     const bp = project(LAYOUT.bench.board.x, LAYOUT.bench.board.y + 0.12, LAYOUT.bench.board.z);
     const txt = bs.step === 1 ? ('1/3 🫓 반죽 펴기 · 톡 → ' + ing.emoji + ' ' + ing.name + ' 속 넣기')
-      : bs.step === 2 ? (bs.extra ? '2/3 ✨ 속 듬뿍! · 톡 → 오므리기' : '2/3 ' + ing.emoji + ' 속 넣음 · 톡 → 오므리기')
-      : '3/3 🙌 오므리기 완료 · 철판으로 끌기';
+      : bs.step === 2 ? (S.bench.shape && S.bench.shape.honey ? '2/3 🍯 꿀 듬뿍! · 톡 → 오므리기' : bs.extra ? '2/3 ✨ 속 듬뿍! · 톡 → 오므리기' : '2/3 ' + ing.emoji + ' 속 넣음 · 톡 → 오므리기')
+      : (S.bench.shape && S.bench.shape.honey ? '3/3 🍯 꿀 듬뿍 완료 · 철판으로 끌기' : '3/3 🙌 오므리기 완료 · 철판으로 끌기');
     ctx.font = '800 11px Jua, "Noto Sans KR", sans-serif';
     const chipW = Math.ceil(ctx.measureText(txt).width + 16), chipH = 18;
     const es = G.hudSlots && G.hudSlots.extraFill;
