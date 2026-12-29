@@ -7,6 +7,8 @@ import { GLTFLoader } from '../../vendor/GLTFLoader.js';
 import * as SkeletonUtils from '../../vendor/SkeletonUtils.js';
 import { MeshoptDecoder } from '../../vendor/meshopt_decoder.module.js';
 import { CINNA_BOTTLE } from '../config.js';
+import { mergeGeometries } from '../../vendor/BufferGeometryUtils.js';
+import { pickLook } from './custLooks.js';
 
 // ---- 월드 좌표 배치 (단위: m) ----
 export const LAYOUT = {
@@ -893,7 +895,7 @@ function makeCharMat(src, colorHex, o) {
 
 const CUST_MAT_DEF = {
   Skin: (st) => [st.skin, { rough: 0.78 }],
-  Face: () => [0xffffff, { rough: 0.55 }],
+  Face: (st) => [st.brow !== undefined ? st.brow : 0x2a1810, { rough: 0.45 }],
   Hair: (st) => [st.hair !== undefined ? st.hair : 0x2a1c12, { rough: 0.86 }],
   Shirt: (st) => [st.coat2, { rough: 0.84 }],
   Details: (st) => [st.accent !== undefined ? st.accent : st.scarf, { rough: 0.72 }],
@@ -920,6 +922,7 @@ function applyCustomerMaterials(root, M, st) {
     const def = CUST_MAT_DEF[nm];
     const arr = def ? def(st) : [0x888888, {}];
     const m = makeCharMat(src, arr[0], arr[1]);
+    if (nm !== 'Face') m.emissive.copy(m.color).multiplyScalar(nm === 'Skin' ? 0.17 : 0.08);
     o.material = m;
     colors[nm] = '#' + m.color.getHexString();
   });
@@ -1137,18 +1140,164 @@ export function custModelKey(type, slot) {
 
 // 손님 모델 진입점 — GLB 준비 전/실패 시 절차적 폴백, 준비 후에는 리얼 휴머노이드
 // (GLB 로드 전·실패 시에는 아래 절차적 폴백 makeCustomerProc 이 대신 만들어진다)
-export function makeCustomer(type, slot) {
+export function makeCustomer(type, slot, seed) {
   const key = custModelKey(type, slot);
-  if (CHAR.ready && CHAR.models[key]) return makeCustomerGLB(type, slot, key);
+  if (CHAR.ready && CHAR.models[key]) return makeCustomerGLB(type, slot, key, seed === undefined ? (slot || 0) : seed);
   return makeCustomerProc(type);
 }
 
+// ---- 부품 병합: 여러 조각을 한 메쉬(정점색)로 → 그리기 호출 절약 ----
+function mergeParts(group, rough) {
+  group.updateMatrixWorld(true);
+  const inv = group.matrixWorld.clone().invert(), geos = [], olds = [];
+  group.traverse((o) => {
+    if (!o.isMesh) return;
+    const g = o.geometry.index ? o.geometry.toNonIndexed() : o.geometry.clone();
+    g.applyMatrix4(inv.clone().multiply(o.matrixWorld));
+    g.deleteAttribute('uv');
+    const n = g.attributes.position.count, col = new Float32Array(n * 3), c = o.material.color;
+    for (let i = 0; i < n; i++) col.set([c.r, c.g, c.b], i * 3);
+    g.setAttribute('color', new THREE.BufferAttribute(col, 3));
+    geos.push(g); olds.push(o);
+  });
+  if (!geos.length) return group;
+  const merged = mergeGeometries(geos, false);
+  geos.forEach((g) => g.dispose());
+  if (!merged) return group;
+  olds.forEach((o) => { o.geometry.dispose(); o.material.dispose(); o.parent.remove(o); });
+  group.children.slice().forEach((c) => group.remove(c));
+  const m = new THREE.Mesh(merged, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: rough === undefined ? 0.75 : rough, side: THREE.DoubleSide, emissive: 0x0c0806 }));
+  group.add(m);
+  return group;
+}
+function part(g, geo, color, x, y, z, sx, sy, sz, rx, ry, rz) {
+  const m = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ color }));
+  m.position.set(x, y, z); m.scale.set(sx === undefined ? 1 : sx, sy === undefined ? 1 : sy, sz === undefined ? 1 : sz);
+  m.rotation.set(rx || 0, ry || 0, rz || 0); g.add(m); return m;
+}
+const _ball = () => new THREE.SphereGeometry(1, 12, 9);
+
+// 부드러운 음영 — 같은 위치 정점의 법선을 평균(모델 지오메트리당 1회)
+function smoothCharacter(root) {
+  root.traverse((o) => { if (o.isSkinnedMesh && (Array.isArray(o.material) || /Skin/.test(o.material.name))) smoothNormals(o.geometry); });
+}
+function smoothNormals(geo) {
+  if (geo.userData.smoothed) return; geo.userData.smoothed = true;
+  geo.computeVertexNormals();
+  const p = geo.attributes.position, n = geo.attributes.normal, sum = new Map(), keys = [];
+  for (let i = 0; i < p.count; i++) {
+    const k = p.getX(i) + ',' + p.getY(i) + ',' + p.getZ(i); keys.push(k);
+    const v = sum.get(k) || new THREE.Vector3(); v.x += n.getX(i); v.y += n.getY(i); v.z += n.getZ(i); sum.set(k, v);
+  }
+  const out = new Float32Array(p.count * 3), t = new THREE.Vector3();
+  for (let i = 0; i < p.count; i++) { t.copy(sum.get(keys[i])).normalize(); out.set([t.x, t.y, t.z], i * 3); }
+  geo.setAttribute('normal', new THREE.BufferAttribute(out, 3));
+}
+
+// 모자 쓴 손님: 모자 높이 위의 머리카락 삼각형을 뺀 지오메트리 (모델·높이별 1회 생성 후 공유)
+const _trimmed = new Map();
+function trimHair(root, S, maxY) {
+  root.updateMatrixWorld(true);
+  const v = new THREE.Vector3();
+  root.traverse((o) => {
+    if (!o.isSkinnedMesh || Array.isArray(o.material) || o.material.name !== 'Hair') return;
+    const src = o.geometry, key = src.uuid + ':' + maxY;
+    let geo = _trimmed.get(key);
+    if (!geo) {
+      o.skeleton.update();
+      const idx = src.index ? src.index.array : null, n = idx ? idx.length : src.attributes.position.count, keep = [];
+      const high = (i) => { o.getVertexPosition(i, v); v.applyMatrix4(o.matrixWorld); return v.y / S > maxY; };
+      for (let t = 0; t < n; t += 3) {
+        const a = idx ? idx[t] : t, b = idx ? idx[t + 1] : t + 1, c = idx ? idx[t + 2] : t + 2;
+        if (!high(a) && !high(b) && !high(c)) keep.push(a, b, c);
+      }
+      geo = src.clone(); geo.setIndex(keep); geo.userData.shared = true;
+      _trimmed.set(key, geo);
+    }
+    o.geometry = geo;
+  });
+}
+
+// 눈·코·입·볼 (+ 어르신 주름·콧수염). 원점 = 두 눈 사이 얼굴 앞면
+function accFace(S, look) {
+  const g = new THREE.Group(), u = S / 0.825, senior = look && look.age === 'senior';
+  for (const sx of [-1, 1]) {
+    part(g, _ball(), 0x24140c, sx * 0.116 * u, 0, 0.004 * u, 0.025 * u, (senior ? 0.022 : 0.033) * u, 0.012 * u);
+    part(g, _ball(), 0xffffff, (sx * 0.116 + 0.008) * u, 0.012 * u, 0.017 * u, 0.007 * u, 0.007 * u, 0.004 * u);
+    part(g, _ball(), 0xe08670, sx * 0.14 * u, -0.063 * u, -0.014 * u, 0.033 * u, 0.017 * u, 0.008 * u);
+    if (senior) part(g, new THREE.TorusGeometry(0.03, 0.003, 4, 8, Math.PI * 0.6), 0x9a6448, sx * 0.116 * u, -0.01 * u, 0, u, u, u, 0, 0, Math.PI * 1.2);
+  }
+  part(g, _ball(), 0xdd9e76, 0, -0.04 * u, 0.002 * u, 0.022 * u, 0.028 * u, 0.024 * u);
+  part(g, new THREE.TorusGeometry(0.042, 0.007, 6, 14, Math.PI * 0.75), 0x8a3228, 0, -0.07 * u, 0.002 * u, u, 0.8 * u, u, 0, 0, Math.PI * 1.125);
+  if (look && look.mustache) for (const sx of [-1, 1]) part(g, _ball(), look.st.hair, sx * 0.028 * u, -0.07 * u, 0.016 * u, 0.038 * u, 0.014 * u, 0.012 * u, 0, 0, sx * -0.25);
+  g.userData.kind = 'face';
+  return mergeParts(g, 0.5);
+}
+function accCap(S, st) {
+  const g = new THREE.Group(), r = 0.34 * S;
+  part(g, new THREE.SphereGeometry(r, 16, 10, 0, Math.PI * 2, 0, Math.PI * 0.52), st.hat, 0, 0, 0, 1, 0.9, 1.14);
+  part(g, new THREE.CylinderGeometry(0.19 * S, 0.19 * S, 0.028 * S, 16), st.scarf, 0, 0.01 * S, r * 1.08, 1.25, 1, 1);
+  part(g, _ball(), st.scarf, 0, r * 0.9, 0, 0.035 * S, 0.025 * S, 0.035 * S);
+  g.userData.kind = 'cap';
+  return g;
+}
+function accFlatcap(S, st) {
+  const g = new THREE.Group();
+  part(g, _ball(), st.hat, 0, 0.04 * S, 0, 0.36 * S, 0.15 * S, 0.39 * S);
+  part(g, new THREE.CylinderGeometry(0.17 * S, 0.17 * S, 0.035 * S, 14), st.hat, 0, -0.005 * S, 0.34 * S, 1.3, 1, 0.8);
+  g.userData.kind = 'flatcap';
+  return g;
+}
+function accEarmuffs(S, st) {   // 원점 = 귀 높이 머리 중심
+  const g = new THREE.Group();
+  for (const sx of [-1, 1]) part(g, _ball(), st.scarf, sx * 0.345 * S, 0, 0, 0.075 * S, 0.12 * S, 0.12 * S);
+  part(g, new THREE.TorusGeometry(0.35 * S, 0.024 * S, 6, 24, Math.PI), st.hat, 0, 0, 0, 1, 1.12, 1);
+  g.userData.kind = 'earmuffs';
+  return g;
+}
+function accHairdo(S, look) {   // 원점 = 귀 높이 머리 중심
+  const g = new THREE.Group(), c = look.st.hair;
+  const bare = look.st.hatType === 'hair';
+  if (look.hairdo === 'bun') part(g, _ball(), c, 0, (bare ? 0.36 : 0.05) * S, -0.30 * S, 0.15 * S, 0.13 * S, 0.14 * S);
+  if (look.hairdo === 'pigtails') for (const sx of [-1, 1]) {
+    part(g, _ball(), c, sx * 0.39 * S, -0.10 * S, -0.02 * S, 0.11 * S, 0.17 * S, 0.11 * S, 0, 0, sx * 0.35);
+    part(g, _ball(), look.st.scarf, sx * 0.34 * S, 0.04 * S, 0, 0.045 * S, 0.045 * S, 0.045 * S);
+  }
+  g.userData.kind = 'hairdo';
+  return g;
+}
+function accTop(S, look) {   // 원점 = 가슴 (y 0.95·S)
+  const g = new THREE.Group(), st = look.st;
+  if (look.top === 'padded') {
+    for (let k = 0; k < 3; k++) part(g, new THREE.TorusGeometry((0.19 + k * 0.01) * S, 0.058 * S, 8, 22), k % 2 ? st.coat2 : st.coat, 0, (0.07 - k * 0.12) * S, 0, 1.04, 0.86, 1, Math.PI / 2);
+    part(g, new THREE.BoxGeometry(0.018 * S, 0.34 * S, 0.02 * S), 0xd8d2c4, 0, -0.05 * S, 0.232 * S);
+  } else if (look.top === 'hoodie') {
+    part(g, new THREE.TorusGeometry(0.21 * S, 0.09 * S, 8, 20), st.coat2, 0, 0.14 * S, -0.09 * S, 1.15, 1, 1, Math.PI / 2.4);
+    for (const sx of [-1, 1]) part(g, new THREE.CylinderGeometry(0.009 * S, 0.009 * S, 0.2 * S, 6), 0xf0e8d8, sx * 0.055 * S, -0.04 * S, 0.215 * S);
+    part(g, new THREE.BoxGeometry(0.24 * S, 0.11 * S, 0.03 * S), st.coat2, 0, -0.22 * S, 0.19 * S);
+  } else if (look.top === 'coat') {
+    for (let k = 0; k < 3; k++) part(g, _ball(), 0xe8d8b0, 0.05 * S, (0.02 - k * 0.11) * S, 0.205 * S, 0.026 * S, 0.026 * S, 0.014 * S);
+    for (const sx of [-1, 1]) part(g, new THREE.BoxGeometry(0.075 * S, 0.19 * S, 0.02 * S), st.coat2, sx * 0.09 * S, 0.06 * S, 0.19 * S, 1, 1, 1, 0, 0, sx * 0.45);
+  }
+  g.userData.kind = 'top';
+  return g;
+}
+function accBackpack(S, look) {   // 어깨끈 + 뒤 가방
+  const g = new THREE.Group(), c = look.st.scarf;
+  part(g, new THREE.BoxGeometry(0.42 * S, 0.40 * S, 0.18 * S), c, 0, -0.03 * S, -0.27 * S);
+  for (const sx of [-1, 1]) part(g, new THREE.BoxGeometry(0.052 * S, 0.40 * S, 0.035 * S), c, sx * 0.17 * S, -0.02 * S, 0.215 * S, 1, 1, 1, -0.12, 0, sx * 0.08);
+  g.userData.kind = 'backpack';
+  return g;
+}
+
 // 손님 GLB 한 명 — 타입별 외투/바지/피부/머리색 + 겨울 소품(본 부착) + AnimationMixer
-function makeCustomerGLB(type, slot, key) {
-  const st = CUST_STYLE[type] || CUST_STYLE.normal;
+function makeCustomerGLB(type, slot, key, seed) {
+  const look = pickLook(type, key, seed, CUST_STYLE[type] || CUST_STYLE.normal);
+  const st = look.st;
+  if (look.age === 'senior') st.brow = 0x8a847c;
   const M = CHAR.models[key];
   const g = new THREE.Group();
-  const S = CHAR_HEIGHT[key] / M.nominalH;
+  const S = CHAR_HEIGHT[key] * look.heightK / M.nominalH;
   const root = SkeletonUtils.clone(M.scene);
   root.traverse((o) => { if (o.isSkinnedMesh) o.frustumCulled = false; });
   const colors = applyCustomerMaterials(root, M, st);
@@ -1156,24 +1305,54 @@ function makeCustomerGLB(type, slot, key) {
   g.add(root);
   root.updateMatrixWorld(true);
   const B = findBones(root);
+  smoothCharacter(root);
   const parts = Object.assign({ model: root, skinned: [], cup: null, shadow: null, kid: null }, B);
   root.traverse((o) => { if (o.isSkinnedMesh) parts.skinned.push(o); });
+  const fz = (CHAR_FACE_Z[key] || 0.25) * S;
+
+  // 얼굴 · 머리모양 · 옷차림 (본에 부착)
+  parts.face = accFace(S, look);
+  attachToBone(root, B.head, parts.face, 0, 1.416 * S, fz);
+  if (look.hairdo === 'bun' || look.hairdo === 'pigtails') {
+    parts.hairdo = mergeParts(accHairdo(S, look));
+    attachToBone(root, B.head, parts.hairdo, 0, 1.40 * S, 0);
+  }
+  if (look.top !== 'suit') {
+    parts.top = mergeParts(accTop(S, look));
+    attachToBone(root, B.torso, parts.top, 0, 0.95 * S, 0);
+  }
+  if (look.backpack) {
+    parts.backpack = mergeParts(accBackpack(S, look));
+    attachToBone(root, B.torso, parts.backpack, 0, 0.95 * S, 0);
+  }
 
   // 겨울 소품 — 각각 실제 본(머리·목·오른손)에 부착해 골격을 따라 움직인다
+  const brimY = { beanie: 1.54, cap: 1.55, flatcap: 1.55 }[st.hatType];
+  if (brimY) trimHair(root, S, brimY);
   if (st.hatType === 'beanie') {
     parts.hat = accBeanie(S, st);
-    attachToBone(root, B.head, parts.hat, 0, 1.56 * S, 0.01 * S);
+    mergeParts(parts.hat);
+    parts.hat.children.forEach((m) => m.geometry && m.geometry.scale(1.07, 1.07, 1.22));
+    attachToBone(root, B.head, parts.hat, 0, 1.575 * S, 0.01 * S);
+  } else if (st.hatType === 'cap' || st.hatType === 'flatcap') {
+    parts.hat = mergeParts(st.hatType === 'cap' ? accCap(S, st) : accFlatcap(S, st));
+    attachToBone(root, B.head, parts.hat, 0, 1.60 * S, 0);
+  } else if (st.hatType === 'earmuffs') {
+    parts.hat = mergeParts(accEarmuffs(S, st));
+    attachToBone(root, B.head, parts.hat, 0, 1.42 * S, 0);
   } else if (st.hatType === 'fedora') {
-    parts.hat = accFedora(S, st);
+    parts.hat = mergeParts(accFedora(S, st));
     attachToBone(root, B.head, parts.hat, 0, 1.62 * S, 0.01 * S);
-    parts.glasses = accGlasses(S);
-    attachToBone(root, B.head, parts.glasses, 0, 1.46 * S, (CHAR_FACE_Z[key] || 0.25) * S + 0.014);
   } else if (st.hatType === 'crown') {
     // v24: VIP 단골 — 황금 왕관 (머리 본에 부착)
     parts.hat = accCrown(S);
     attachToBone(root, B.head, parts.hat, 0, 1.66 * S, 0.01 * S);
   }
-  parts.scarf = accScarf(S, st);
+  if (look.glasses) {
+    parts.glasses = mergeParts(accGlasses(S), 0.35);
+    attachToBone(root, B.head, parts.glasses, 0, 1.418 * S, fz + 0.032);
+  }
+  parts.scarf = mergeParts(accScarf(S, st));
   attachToBone(root, B.neck, parts.scarf, 0, 1.15 * S, 0.015 * S);
   if (type === 'busy') {
     // 바쁜 직장인 — 옆구리에 낀 서류가방 (창문 위로 보이는 높이 · Torso 본에 부착)
@@ -1207,7 +1386,9 @@ function makeCustomerGLB(type, slot, key) {
     kroot.updateMatrixWorld(true);
     const KB = findBones(kroot);
     const khat = accBeanie(KS, kst);
-    attachToBone(kroot, KB.head, khat, 0, 1.56 * KS, 0.01 * KS);
+    attachToBone(kroot, KB.head, khat, 0, 1.575 * KS, 0.01 * KS);
+    smoothCharacter(kroot);
+    attachToBone(kroot, KB.head, accFace(KS, null), 0, 1.416 * KS, (CHAR_FACE_Z[kKey] || 0.25) * KS);
     const kscarf = accScarf(KS, kst);
     attachToBone(kroot, KB.neck, kscarf, 0, 1.15 * KS, 0.015 * KS);
     const kmixer = new THREE.AnimationMixer(kroot);
@@ -1232,7 +1413,8 @@ function makeCustomerGLB(type, slot, key) {
   const ud = {
     kind: 'glb', type, slot, key, scale: S, model: root, parts, bones: B, skinned: parts.skinned,
     mixer, actions, current: actions.Idle || null, clip: 'Idle', materials: colors, kidData,
-    shape: { height: CHAR_HEIGHT[key], headTop: 1.60 * S, hatType: st.hatType },
+    look: { age: look.age, top: look.top, hairdo: look.hairdo, hat: st.hatType },
+    shape: { height: +(CHAR_HEIGHT[key] * look.heightK).toFixed(3), headTop: 1.60 * S, hatType: st.hatType },
   };
   g.userData = Object.assign(ud, { type, parts });
   return g;
@@ -1438,7 +1620,7 @@ function makeStaffGLB() {
   root.traverse((o) => { if (o.isSkinnedMesh) o.frustumCulled = false; });
   const MAT = {
     Clothes: [0xf6f0e4, { rough: 0.84 }], Band: [0xd2533a, { rough: 0.82 }], DarkClothes: [0x2b3346, { rough: 0.88 }],
-    Skin: [0xf3c9a2, { rough: 0.78 }], Face: [0xffffff, { rough: 0.55 }], Hair: [0x2a1c12, { rough: 0.86 }],
+    Skin: [0xf3c9a2, { rough: 0.78 }], Face: [0x2a1810, { rough: 0.45 }], Hair: [0x2a1c12, { rough: 0.86 }],
   };
   const colors = {};
   root.traverse((o) => {
@@ -1453,6 +1635,8 @@ function makeStaffGLB() {
   root.updateMatrixWorld(true);
   const B = findBones(root);
   const parts = Object.assign({ model: root, skinned: [] }, B);
+  smoothCharacter(root);
+  attachToBone(root, B.head, accFace(S, null), 0, 1.416 * S, (CHAR_FACE_Z.staff || 0.28) * S);
   root.traverse((o) => { if (o.isSkinnedMesh) parts.skinned.push(o); });
   // [0] = 화면 왼쪽(모델 -X, 오른손) — 쟁반·손님 쪽으로 건네는 서빙 손
   parts.arms = [{ pivot: B.armR, hand: B.fistR, sx: -1 }, { pivot: B.armL, hand: B.fistL, sx: 1 }];

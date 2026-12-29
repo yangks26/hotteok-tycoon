@@ -198,7 +198,9 @@ export function initRender(canvas, overlayCanvas) {
   if (G.three.ready) { resize(); return; }
   try {
     const soft = detectSoftGL();
-    const renderer = new THREE.WebGLRenderer({ canvas, antialias: !soft, alpha: false, powerPreference: 'high-performance', preserveDrawingBuffer: true });
+    const renderer = new THREE.WebGLRenderer({ canvas, antialias: !soft, alpha: false, powerPreference: 'high-performance',
+      // 화면 픽셀을 다시 읽는 건 자동화 테스트뿐 — 실제 플레이에선 버퍼를 보존하지 않는다
+      preserveDrawingBuffer: !!navigator.webdriver });
     renderer.setClearColor(0x060b18, 1);
     renderer.outputColorSpace = THREE.SRGBColorSpace;
     renderer.toneMapping = THREE.NoToneMapping;
@@ -1398,7 +1400,7 @@ function updateCustomers(now, dt) {
     if (c && (!st || st.id !== c.id)) {
       // 기존 손님은 퇴장 애니메이션으로
       if (st) leaving.push({ group: st.group, t0: now, dir: i % 2 ? 1 : -1, x0: holder.position.x, slot: i });
-      const g = makeCustomer(c.type, i);
+      const g = makeCustomer(c.type, i, c.id);
       g.position.set(0, 0, 0);
       g.userData.custId = c.id;
       if (g.userData.kind !== 'glb') g.scale.setScalar(0.9);     // 절차적 폴백만 기존 치비 배율
@@ -1408,7 +1410,7 @@ function updateCustomers(now, dt) {
       st_enter(custObjs[i], g, now);
     } else if (c && st && CHAR.ready && st.group.userData.kind !== 'glb') {
       // v13: GLB 로드 완료 → 첫 1~2프레임 폴백 손님을 리얼 휴머노이드로 교체 (등장 모션은 그대로 이어 간다)
-      const g = makeCustomer(c.type, i);
+      const g = makeCustomer(c.type, i, c.id);
       g.position.set(0, 0, 0);
       g.userData.custId = c.id;
       try { holder.remove(st.group); releaseCharGroup(st.group); } catch (e) {}

@@ -1187,6 +1187,14 @@ body.noatk .atkrow, body.noatk #tgauge, body.noatk #atkbtns { display: none !imp
   body[data-rule="coop"] .scorebar { grid-template-areas: "my net" "bar bar" "team team" "opp opp"; }
   body[data-rule="survival"] .scorebar { grid-template-areas: "my net" "bar bar" "heart heart" "opp opp"; }
 }
+
+/* 세로 폰: 튜토리얼 창을 낮춰 손님·메뉴판이 보이게 · 재료 버튼 가격 글씨 키움 */
+@media (orientation: portrait) and (max-width: 520px) {
+  .tutbubble { padding: 4px 8px 5px; }
+  .tuttip, .tutdots { display: none; }
+  .tuttext { font-size: 12px; line-height: 1.32; margin-top: 2px; }
+  .tubbtn .tt2 small { font-size: 10.5px; }
+}
 </style>
 </head>
 <body data-screen="lobby" data-ltab="rooms">

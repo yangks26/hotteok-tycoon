@@ -3325,10 +3325,11 @@ class Runner:
         self.check("13b-2. [v13 손님 타입별 복제 머티리얼·겨울 소품 본 부착] normal(파란 외투)·busy(짙은 정장+서류가방)·gourmet(갈색 외투+페도라·안경)의 외투(#%s/#%s/#%s)·바지(#%s/#%s/#%s)·피부색이 모두 다르고, 비니는 Head 본·목도리는 Neck 본·가방은 Torso 본·페도라와 안경은 Head 본에 부착되어 골격을 따라 움직인다" % (
                        tuple((mats[i] or {}).get("coat", "-").lstrip("#") for i in range(3)) + tuple((mats[i] or {}).get("pants", "-").lstrip("#") for i in range(3))),
                    len(set(m.get("coat") for m in mats)) == 3 and len(set(m.get("pants") for m in mats)) == 3 and len(set(m.get("Skin") for m in mats)) == 3
-                   and w1[0]["hat"] and w1[0]["hatBone"] == "Head" and w1[0]["hatType"] == "beanie" and w1[0]["scarfBone"] == "Neck"
-                   and w1[0]["glasses"] is False and w1[0]["bag"] is False and w1[0]["megaphone"] is False
-                   and w1[1]["bag"] is True and w1[1]["hat"] is False and w1[1]["hatType"] == "hair" and w1[1]["scarfBone"] == "Neck"
-                   and w1[2]["hatType"] == "fedora" and w1[2]["glasses"] is True and w1[2]["hatBone"] == "Head"
+                   # v33: 모자·머리·안경은 손님마다 다르다 — 타입 상징(가방·중절모+안경)과 본 부착만 고정
+                   and all(e["scarfBone"] == "Neck" and e["megaphone"] is False for e in w1 if e)
+                   and all(e["hatBone"] == "Head" for e in w1 if e and e["hat"]) and w1[0]["bag"] is False
+                   and w1[1]["bag"] is True and w1[1]["hat"] is False and w1[1]["hatType"] == "hair"
+                   and w1[2]["hatType"] == "fedora" and w1[2]["glasses"] is True
                    and all(e["cup"] is False and e["shadow"] is True for e in w1 if e), {"mats": mats, "acc": [{k: e[k] for k in ("type", "key", "hat", "hatType", "hatBone", "scarfBone", "bag", "glasses", "megaphone", "kid")} for e in w1 if e]})
 
         # 13b-3. group(작은 사람 동반자) · bomb(확성기) — 동반자도 같은 GLB 클론(1.12m)에 자기 mixer 로 Idle 동작
@@ -5566,7 +5567,7 @@ class Runner:
           const ctrl = navigator.serviceWorker && navigator.serviceWorker.controller ? navigator.serviceWorker.controller.scriptURL : '';
           return { build: __ht.build, ver: v.v, cfgBuild: (cfg.match(/export const BUILD = '([^']+)'/) || [])[1] || '', chip: document.getElementById('verChip').textContent,
             cacheVer, keys, cur, hasMain, hasIndex, ctrl,
-            netFirst: sw.indexOf('network-first') >= 0 && sw.indexOf("cache: isNav ? 'no-store' : 'reload'") >= 0,
+            netFirst: sw.indexOf('network-first') >= 0 && sw.indexOf("cache: isNav ? 'no-store' : 'no-cache'") >= 0,
             oldCacheFirst: sw.indexOf('e.respondWith(caches.match(req).then((hit) => {') >= 0,
             swap: sw.indexOf('skipWaiting') >= 0 && sw.indexOf('clients.claim') >= 0,
             delOld: sw.indexOf('keys.filter((k) => k !== CACHE_VERSION).map((k) => caches.delete(k))') >= 0,
@@ -5574,7 +5575,7 @@ class Runner:
         }""")
         main_txt = P.evaluate("async () => await (await fetch('src/main.js', { cache: 'no-store' })).text()")
         ctrl_reload = ("controllerchange" in main_txt and "ht-sw-reloaded" in main_txt)
-        self.check("23f. [v23 서비스워커 캐시 혼합 방지] sw.js CACHE_VERSION %s = version.json v %s = config BUILD %s = 버전 칩 '%s' · network-first(HTML no-store / 자산 reload) %s · 옛 cache-first 제거 %s · skipWaiting+clients.claim %s · 구버전 캐시 삭제 %s · 현재 캐시에 index.html/main.js %s/%s · 새 워커 제어 전환 시 1회 새로고침 %s · 캐시 키 %s" % (
+        self.check("23f. [v23 서비스워커 캐시 혼합 방지] sw.js CACHE_VERSION %s = version.json v %s = config BUILD %s = 버전 칩 '%s' · network-first(HTML no-store / 자산 no-cache) %s · 옛 cache-first 제거 %s · skipWaiting+clients.claim %s · 구버전 캐시 삭제 %s · 현재 캐시에 index.html/main.js %s/%s · 새 워커 제어 전환 시 1회 새로고침 %s · 캐시 키 %s" % (
             swm["cacheVer"], swm["ver"], swm["cfgBuild"], swm["chip"], swm["netFirst"], not swm["oldCacheFirst"], swm["swap"], swm["delOld"], swm["hasIndex"], swm["hasMain"], ctrl_reload, swm["keys"]),
             swm["cacheVer"] == "hotteok-tycoon-" + swm["build"] and swm["ver"] == swm["build"] and swm["cfgBuild"] == swm["build"] and swm["build"] in swm["chip"]
             and swm["netFirst"] and not swm["oldCacheFirst"] and swm["swap"] and swm["delOld"] and swm["hasIndex"] and swm["hasMain"] and ctrl_reload
