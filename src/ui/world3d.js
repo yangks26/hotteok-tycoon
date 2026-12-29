@@ -2106,7 +2106,7 @@ export function buildWorld(scene, renderer, soft) {
     // v29: 6종 메뉴(초코 바나나·아이스크림 해금)까지 한 판에 깔끔히 확장되도록 items 를 받아 다시 그리는 draw 함수
     const JFONT = 'Jua, "Noto Sans KR", sans-serif';
     const fitMenuFont = (x, text, weight, size, maxW, minSize) => { let sz = size; x.font = weight + ' ' + sz + 'px ' + JFONT; while (sz > (minSize || 12) && x.measureText(text).width > maxW) { sz -= 1; x.font = weight + ' ' + sz + 'px ' + JFONT; } return sz; };
-    let menuTitle = '달콤 호떡 메뉴';
+    let menuTitle = '달콤 호떡 메뉴', shopName = '', shopImg = null;   // 메뉴판·네온이 함께 쓴다
     const drawMenuW = (x, w, h, items) => {
       const list = (items && items.length) ? items : MENU; const n = Math.max(1, list.length);
       const g = x.createLinearGradient(0, 0, 0, h); g.addColorStop(0, '#18332a'); g.addColorStop(1, '#0c1c16');
@@ -2115,7 +2115,7 @@ export function buildWorld(scene, renderer, soft) {
       x.strokeStyle = 'rgba(255,255,255,0.08)'; x.lineWidth = 2; x.strokeRect(20, 20, w - 40, h - 40);
       x.textAlign = 'center'; x.textBaseline = 'alphabetic';
       x.fillStyle = '#ffe28a'; x.font = '900 ' + (n > 4 ? 50 : 58) + 'px ' + JFONT;
-      fitMenuFont(x, menuTitle, 900, n > 4 ? 52 : 58, w - 90, 24);
+      if (shopName) fitMenuFont(x, menuTitle, 900, n > 4 ? 50 : 58, w - 90, 24);
       x.fillText(menuTitle, w / 2, n > 4 ? 78 : 88);
       x.strokeStyle = 'rgba(255,226,138,0.7)'; x.lineWidth = 4; x.beginPath(); x.moveTo(64, n > 4 ? 98 : 110); x.lineTo(w - 64, n > 4 ? 98 : 110); x.stroke();
       const top = n > 4 ? 106 : 122, bottom = h - 34, sp = (bottom - top) / n;
@@ -2173,7 +2173,6 @@ export function buildWorld(scene, renderer, soft) {
     truck.add(menuG); inter.menuL = menuG; inter.menuMat = menuMat; inter.menuLight = mlight;
 
     // ---- 4) 오른쪽 벽 — 따뜻한 OPEN 네온 + 스테인리스 선반(종이컵·봉투) — 알바생(x 1.62) 서는 자리보다 바깥 ----
-    let shopName = '', shopImg = null;
     const drawNeon = (x, w, h) => {
       x.shadowBlur = 0;
       x.fillStyle = '#1a0f0c'; x.fillRect(0, 0, w, h);
@@ -2184,7 +2183,8 @@ export function buildWorld(scene, renderer, soft) {
       const fit = (text, size) => { do { x.font = '900 ' + size + 'px Jua, "Noto Sans KR", sans-serif'; size -= 2; } while (x.measureText(text).width > room && size > 14); };
       x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillStyle = '#ffe6b0'; x.shadowColor = '#ff8a2a'; x.shadowBlur = 18;
       if (shopName) { fit(shopName, 44); x.fillText(shopName, cx, h * 0.38); fit('OPEN', 28); x.fillText('OPEN', cx, h * 0.73); }
-      else { const t = shopImg ? 'OPEN' : '호떡 OPEN'; fit(t, 50); x.fillText(t, cx, h / 2 + 3); }
+      else if (shopImg) { fit('OPEN', 50); x.fillText('OPEN', cx, h / 2 + 3); }
+      else { x.font = '900 50px Jua, "Noto Sans KR", sans-serif'; x.fillText('호떡 OPEN', w / 2, h / 2 + 3); }
     };
     const neonTex = canvasTex(256, 104, drawNeon);
     const nw = I.neonR.x1 - I.neonR.x0, nh = I.neonR.y1 - I.neonR.y0, ncx = (I.neonR.x0 + I.neonR.x1) / 2, ncy = (I.neonR.y0 + I.neonR.y1) / 2;

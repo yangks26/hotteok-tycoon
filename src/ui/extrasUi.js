@@ -25,6 +25,20 @@ export function initExtrasUi(deps) {
   $('btnCardShare').addEventListener('click', () => shareCard());
   $('btnCardSave').addEventListener('click', () => saveCard());
   renderBrand();
+  // 낮은 가로 화면은 세로 공간이 없어 '내 가게' 버튼을 이름 줄로 옮긴다
+  const low = window.matchMedia('(orientation: landscape) and (max-height: 440px)');
+  const place = () => {
+    const to = document.querySelector(low.matches ? '#pLobby .nickrow' : '#pLobby .shoprow');
+    if (to) to.insertBefore(btn, low.matches ? null : to.firstChild);
+    syncShopRow();
+  };
+  const btn = $('btnShop');
+  low.addEventListener('change', place);
+  place();
+}
+function syncShopRow() {
+  const row = document.querySelector('#pLobby .shoprow');
+  if (row) row.hidden = !Array.from(row.children).some((c) => !c.hidden);
 }
 
 function onSpot(e) {
@@ -55,6 +69,7 @@ export function renderLobbyButton() {
   if (!b) return;
   const s = X.spot(), list = X.dailyList(), done = list.filter((m) => m.done).length;
   b.innerHTML = `🏮 내 가게 <small>${s.emoji} ${enc(s.name)} · 📅 오늘의 미션 ${done}/${list.length}</small>`;
+  syncShopRow();
 }
 
 export function openShop() {

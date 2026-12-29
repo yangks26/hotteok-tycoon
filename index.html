@@ -159,6 +159,9 @@ body[data-screen="lobby"] #app { max-width: 1040px; padding-left: max(12px, env(
 .bestrow { flex: none; font-size: 11.5px; color: var(--muted); display: flex; justify-content: center; gap: 6px; flex-wrap: wrap; }
 .bestrow b { color: var(--gold); }
 .shoprow { flex: none; display: flex; justify-content: center; gap: 6px; flex-wrap: wrap; }
+.shoprow[hidden] { display: none; }
+.nickrow .shopbtn { flex: none; margin-left: auto; height: 28px; padding: 0 9px; }
+.nickrow .shopbtn small { display: none; }
 .shopbtn { border-color: #c79bff; background: linear-gradient(180deg, #3b2266, #27164a); }
 .shopbtn small { font-size: 10.5px; color: #d9c4ff; font-weight: 600; }
 header.top .brand { max-width: 40vw; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
