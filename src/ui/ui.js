@@ -14,6 +14,7 @@ import {
   ALL_MENU, NEW_MENU as NEW_MENUS, TRAY_CAP_BY_LV, upgLv,
 } from '../config.js';
 import { S, el, ui, net, loadCfg, saveCfg, saveName, saveBest } from '../state.js';
+import { pauseClock, resumeClock, clockPaused } from '../clock.js';
 import * as engine from '../game/engine.js';
 import * as SFX from '../audio/sfx.js';
 import { startBgm, stopBgm, isBgmOn } from '../audio/bgm.js';
@@ -33,6 +34,7 @@ const $ = (id) => document.getElementById(id);
 let lastCustKey = ['', '', ''];
 let lastTrayKey = '';
 let lastOppKey = '';
+let closePauseRef = null;
 let myMoneyPopT = 0;
 let atkFlashT = {};
 let trayFlashT = 0;
@@ -764,11 +766,37 @@ export function initUI() {
     RoomNet.hostStart();
   });
   el.btnLeaveRoom.addEventListener('click', () => { SFX.sfxUi(); LobbyUi.leaveToLobby(true); });
+  // ---------- 일시정지 · 나가기 확인 ----------
+  const pPause = document.getElementById('pPause');
+  const running = () => S.screen === 'game' && (S.phase === 'play' || S.phase === 'count' || S.phase === 'judging');
+  const openPause = () => {
+    if (!running() || !pPause.hidden) return;
+    const multi = S.mode === 'multi';
+    document.getElementById('pauseTitle').textContent = multi ? '게임에서 나갈까요?' : '⏸ 일시정지';
+    document.getElementById('pauseDesc').textContent = multi ? '대결 중에는 시간이 멈추지 않아요. 나가면 이번 판은 포기예요.' : '타이머와 손님이 모두 멈췄어요.';
+    document.getElementById('btnPauseQuit').textContent = multi ? '나가기' : '그만 굽기';
+    if (!multi) { pauseClock(); SFX.stopSizzle(); }
+    pPause.hidden = false;
+  };
+  const closePause = () => {
+    if (pPause.hidden) return;
+    pPause.hidden = true;
+    if (clockPaused()) { resumeClock(); if (running()) SFX.startSizzle(); }
+  };
+  closePauseRef = closePause;
+  document.getElementById('btnResume').addEventListener('click', () => { SFX.sfxUi(); closePause(); });
+  document.getElementById('btnPauseQuit').addEventListener('click', () => {
+    SFX.sfxUi(); closePause();
+    if (S.mode === 'multi') { toast('방에서 나왔어요', 'info'); LobbyUi.leaveToLobby(); return; }
+    engine.quitGame();
+  });
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden && S.mode !== 'multi' && !(S.tut && S.tut.active)) openPause();
+  });
   el.btnQuit.addEventListener('click', () => {
     SFX.sfxUi();
     if (S.tut && S.tut.active) { Tut.skipTutorial(); return; }
-    if (S.mode === 'multi') { toast('방에서 나왔어요', 'info'); LobbyUi.leaveToLobby(); return; }
-    engine.quitGame();
+    openPause();
   });
 
   // 오버레이 버튼
@@ -778,11 +806,13 @@ export function initUI() {
 
   // ---------- 키보드 ----------
   window.addEventListener('keydown', (e) => {
+    if (!pPause.hidden) { if (e.key === 'Escape') closePause(); return; }
     if (e.key === 'Escape') {
       if (S.tut && S.tut.active && !S.tut.completed) { Tut.skipTutorial(); return; }
       if (el.pInstall && !el.pInstall.hidden) { PwaUi.closeGuide(); return; }
       if (!el.pHelp.hidden) el.pHelp.hidden = true;
       if (!el.pCreate.hidden) el.pCreate.hidden = true;
+      openPause();
       return;
     }
     if (S.screen === 'lobby' && e.key === 'Enter' && document.activeElement === el.joinCode) return;
@@ -827,7 +857,7 @@ export function initUI() {
     const rule = RoomNet.ROOM.rule || 'duel';
     if (m.id === RoomNet.ROOM.myId) {
       // v28: 서바이벌 '마지막 생존자'는 호스트가 선언 → 내 화면이 아직 play 이면 승리 처리
-      if (S.screen === 'game' && S.phase === 'play' && S.mode === 'multi') {
+      if (S.screen === 'game' && S.mode === 'multi') {
         engine.youWon({ reason: m.reason || (rule === 'survival' ? 'survival' : 'win'), winner: m.n || '', rule });
       }
       return;
@@ -835,11 +865,14 @@ export function initUI() {
     if (S.screen === 'game') engine.opponentWon(m.reason === 'allDead' ? '' : (m.n || '친구'), m.m || 0, { rule, dead: m.reason === 'allDead' });
     else if (S.screen === 'room') toast(m.reason === 'allDead' ? '모두 탈락했어요!' : (m.n || '친구') + '님이 먼저 우승했어요!', 'info');
   });
+  RoomNet.onRoom('result', (m) => { if (S.screen === 'game') engine.applyResult(m, RoomNet.ROOM.myId); });
+  RoomNet.onRoom('notice', (text) => { if (text) toast(text, 'info'); });
   RoomNet.onRoom('sample', (m) => {
     if (S.screen === 'game' && S.phase === 'play') engine.receiveSample(m.ing, m.n || '친구');
   });
   RoomNet.onRoom('closed', () => {
     if (S.screen === 'room' || S.screen === 'game' || S.screen === 'over') {
+      engine.abortGame();
       S.screen = 'lobby';
       RoomNet.ROOM.code = '';
       showScreen('lobby');
@@ -897,12 +930,24 @@ export function initUI() {
   };
   net.sendAttack = (kind) => {
     if (!RoomNet.ROOM.code) return;
-    if (RoomNet.ROOM.isHost) RoomNet.hostSendAttack(kind); else RoomNet.guestSendAttack(kind);
+    if (RoomNet.ROOM.isHost) RoomNet.hostSendAttack(kind, S.targetId); else RoomNet.guestSendAttack(kind, S.targetId);
   };
   net.sendSample = (ing) => {
     if (!RoomNet.ROOM.code) return;
-    if (RoomNet.ROOM.isHost) RoomNet.hostSendSample(ing); else RoomNet.guestSendSample(ing);
+    if (RoomNet.ROOM.isHost) RoomNet.hostSendSample(ing, S.targetId); else RoomNet.guestSendSample(ing, S.targetId);
   };
+  net.hostAlive = () => S.mode === 'multi' && RoomNet.hostLinked();
+  net.timeUp = (score) => { if (RoomNet.ROOM.isHost) RoomNet.hostTimeUp(score); else RoomNet.guestSendFinal(score); };
+  net.coopDone = () => { if (S.mode === 'multi' && RoomNet.ROOM.isHost) { RoomNet.hostSetScore(S.net || 0); RoomNet.hostJudge(); } };
+  // 3인 이상 대결: 상대 점수 칸을 눌러 견제 대상을 고른다(다시 누르면 무작위)
+  el.oppRow.addEventListener('click', (e) => {
+    const box = e.target.closest && e.target.closest('.opp[data-oid]');
+    if (!box || S.mode !== 'multi' || S.multiRule === 'coop' || S.others.length < 2) return;
+    S.targetId = S.targetId === box.dataset.oid ? '' : box.dataset.oid;
+    toast(S.targetId ? '🎯 ' + ((S.others.find((o) => o.id === S.targetId) || {}).n || '친구') + '님을 견제 대상으로 골랐어요' : '견제 대상: 무작위', 'info');
+    updateHud(performance.now());
+  });
+
   // v28: ❤️ 서바이벌 — 내가 탈락하면 호스트에게 알려 남은 생존자 우승 판정
   net.reportDead = () => {
     if (!RoomNet.ROOM.code) return;
@@ -926,6 +971,7 @@ export function initUI() {
 
 // ================= 화면 전환 =================
 export function showScreen(name) {
+  if (name !== 'game' && closePauseRef) closePauseRef();
   S.screen = name === 'room' || name === 'game' ? name : 'lobby';
   document.body.dataset.screen = S.screen;
   if (S.screen !== 'game') document.body.dataset.rule = '';
@@ -977,6 +1023,7 @@ function startAi(diff) {
   engine.startCountdown();
 }
 function beginMultiGame() {
+  S.targetId = '';
   LobbyUi.syncSroom();
   engine.resetGame('multi');
   showScreen('game');
@@ -1138,7 +1185,7 @@ export function updateHud(now, force) {
       const lb = AI[S.diff].label;
       el.oppRow.innerHTML = `<div class="opp" id="oppAi"><span class="on">🤖 AI 사장님(${lb})</span><span class="om">0원</span><div class="obar"><i></i></div><span class="botdots">${'<span></span>'.repeat(6)}</span></div>`;
     } else if (S.mode === 'multi') {
-      el.oppRow.innerHTML = (S.others.length ? S.others : [{ id: 'r', n: '친구', m: 0 }]).map((o) =>
+      el.oppRow.innerHTML = S.others.map((o) =>
         `<div class="opp" data-oid="${esc(o.id)}"><span class="on">${esc(o.n)}</span>${mRule === 'survival' ? '<span class="oh"></span>' : ''}<span class="om">0원</span><div class="obar"><i></i></div></div>`).join('');
     } else {
       el.oppRow.innerHTML = '';
@@ -1172,6 +1219,7 @@ export function updateHud(now, force) {
       rivalBest = Math.max(rivalBest, o.m || 0);
       box.querySelector('.om').textContent = fmtWon(o.m || 0) + '원';
       box.querySelector('.obar i').style.width = Math.min(100, Math.max(0, (o.m || 0) / (S.netTarget || NET_TARGET) * 100)) + '%';
+      box.classList.toggle('target', box.dataset.oid === S.targetId);
       // v28: ❤️ 서바이벌 — 상대 남은 하트 표시(탈락 시 💀)
       if (mRule === 'survival') {
         const oh = box.querySelector('.oh');

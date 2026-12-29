@@ -2024,7 +2024,7 @@ class Runner:
         P.click("#cust0"); P.wait_for_timeout(130)
         s = P.evaluate("() => ({phase: __ht.S.phase, endless: __ht.S.endless, money: __ht.S.money, over: !document.getElementById('pOver').hidden, tag: document.getElementById('modeTag').textContent})")
         self.check("2u. '계속 굽기' → 무한 모드로 계속 영업(매출 누적, 오버레이 닫힘)", s["phase"] == "play" and s["endless"] and s["money"] > 30000 and not s["over"] and "무한" in s["tag"], s)
-        P.click("#btnQuit"); P.wait_for_timeout(220)
+        P.click("#btnQuit"); P.click("#btnPauseQuit"); P.wait_for_timeout(220)
         s = P.evaluate("() => ({over: !document.getElementById('pOver').hidden, title: document.getElementById('overTitle').textContent})")
         P.click("#btnMenu"); P.wait_for_timeout(200)
         s2 = P.evaluate("() => ({screen: __ht.S.screen, lobby: !document.getElementById('pLobby').hidden})")
@@ -2235,7 +2235,7 @@ class Runner:
                    cs["coldServed"] == 1 and "🥶식음" in (cs["toast"] or "") and cs["tray"] == 0, cs)
 
         # ---- 6f. 혼자 장사 시뮬: 영업일 → 일일 순수익 정산서 → localStorage ----
-        P.click("#btnQuit"); P.wait_for_timeout(200); P.click("#btnMenu"); P.wait_for_timeout(200)
+        P.click("#btnQuit"); P.click("#btnPauseQuit"); P.wait_for_timeout(200); P.click("#btnMenu"); P.wait_for_timeout(200)
         P.evaluate("() => __ht.debug.simReset()")
         P.click("#btnSim"); P.wait_for_selector("#pGame:not([hidden])", timeout=5000)
         self.wait_play(P, 8)
@@ -2324,7 +2324,7 @@ class Runner:
                    n10 == 10 and all(i >= 0 for i in ids10) and pl["pl"] and pl["pl"][-1]["stuck"] is False and pl["pl"][-1]["glossy"] is True, {"n10": n10, "press": pl})
         self.shot(P, "06_sim_day2.png")
         # 그만 굽기 → 시뮬은 그날 정산서
-        P.click("#btnQuit"); P.wait_for_timeout(250)
+        P.click("#btnQuit"); P.click("#btnPauseQuit"); P.wait_for_timeout(250)
         q = P.evaluate("() => ({over: !document.getElementById('pOver').hidden, title: document.getElementById('overTitle').textContent, bank: __ht.S.sim.bank, day: __ht.S.sim.day})")
         self.check("6g-5. 시뮬 중 '그만 굽기' → 그날의 일일 정산서(2일차)로 마무리 · 누적 순수익 반영",
                    q["over"] and "일일 정산서" in q["title"] and "2일차" in q["title"] and q["day"] == 2, q)
@@ -2483,7 +2483,7 @@ class Runner:
         ok, dt = self.wait_until(lambda: P.evaluate("() => __ht.S.opp.money > 0"), timeout=48)
         s = P.evaluate("() => ({diff: __ht.S.diff, tag: document.getElementById('modeTag').textContent, money: __ht.S.opp.money, served: __ht.S.opp.served, pushedToEdge: __ht.S.opp.pushedToEdge})")
         self.check("3l. AI 보통 난이도도 자유 철판에서 호떡을 구워 팔아 매출 상승", bool(ok) and s["diff"] == "easy" and "보통" in s["tag"], "%.1fs %s" % (dt, s))
-        P.click("#btnQuit"); P.wait_for_timeout(150); P.click("#btnMenu"); P.wait_for_timeout(150)
+        P.click("#btnQuit"); P.click("#btnPauseQuit"); P.wait_for_timeout(150); P.click("#btnMenu"); P.wait_for_timeout(150)
         ctx.close()
 
     # ---------- 4) 레이아웃 (모바일/데스크톱) ----------
@@ -2582,7 +2582,7 @@ class Runner:
                 P.evaluate("(id) => { const it = __ht.S.items.find(x => x.id === id); it.pressQ = 0.92; it.pressIdleAt = performance.now(); }", iid_b); P.wait_for_timeout(180)
                 self.shot(P, "02_rev8_overpress_mobile390x844.png")
             P.evaluate("(id) => { const it = __ht.S.items.find(x => x.id === id); it.pressQ = 0; it.pressIdleAt = 0; }", iid_b)
-            P.click("#btnQuit"); P.wait_for_timeout(150); P.click("#btnMenu"); P.wait_for_timeout(150)
+            P.click("#btnQuit"); P.click("#btnPauseQuit"); P.wait_for_timeout(150); P.click("#btnMenu"); P.wait_for_timeout(150)
             ctx.close()
 
     # ---------- 5) 멀티 대결 ----------
@@ -4677,7 +4677,7 @@ class Runner:
                    bool(okb) and hm["burnt"] >= 1 and l3["noWaste"]["failed"] is True and l3["noWaste"]["done"] is False and l3["noWaste"]["progress"] == 0
                    and hm["m"]["doneCount"] == 4 and hm["helpVis"] and "장사 미션" in hm["text"] and "4/5" in hm["text"] and "폐기 발생" in hm["text"] and "내 칭호" in hm["text"] and "압착 달인" in hm["text"] and "명품 장인" in hm["text"], {"hm": hm})
         # 영업 종료(그만 굽기) → 결과 화면 미션 박스 + 칭호 유지 · 새로고침 후에도 칭호 누적 저장
-        P.click("#btnQuit"); P.wait_for_timeout(360)
+        P.click("#btnQuit"); P.click("#btnPauseQuit"); P.wait_for_timeout(360)
         ov = P.evaluate("""() => {
           const box = document.getElementById('missionBox'); const lis = Array.from(box.querySelectorAll('li')).map(li => ({ id: li.dataset.ms, cls: li.className, txt: li.textContent }));
           return { over: !document.getElementById('pOver').hidden, hidden: box.hidden, text: box.textContent || '', head: (box.querySelector('.mshead') || {}).textContent || '', titles: (box.querySelector('.mstitles') || {}).textContent || '', lis, scrollH: document.getElementById('pOver').querySelector('.card').scrollHeight, clientH: document.getElementById('pOver').querySelector('.card').clientHeight };
@@ -6782,7 +6782,8 @@ class Runner:
             return bool(ok and okP)
 
         def start_game():
-            B.click("#btnReady")
+            if not B.evaluate("() => { const R = __ht.room.ROOM; return !!(R.players.find(p => p.id === R.myId) || {}).ready; }"):
+                B.click("#btnReady")   # '한 판 더'로 돌아온 손님은 이미 준비 상태
             ok, _ = self.wait_until(lambda: A.evaluate("() => !document.getElementById('btnStart').disabled"), timeout=8)
             A.click("#btnStart")
             okA, _ = self.wait_until(lambda: A.evaluate("() => __ht.S.screen === 'game' && __ht.S.phase === 'play'"), timeout=12)
@@ -6814,7 +6815,7 @@ class Runner:
         def quit_to_lobby():
             # 진행 중(결과 화면 아님) 게임에서 방장이 '그만 굽기'로 방을 닫고 로비로 → 게스트는 closed 이벤트로 로비 복귀
             try:
-                if A.evaluate("() => __ht.S.screen === 'game' && document.getElementById('pOver').hidden"): A.click("#btnQuit", timeout=3000)
+                if A.evaluate("() => __ht.S.screen === 'game' && document.getElementById('pOver').hidden"): (A.click("#btnQuit", timeout=3000), A.click("#btnPauseQuit", timeout=3000))
                 elif A.evaluate("() => __ht.S.screen !== 'lobby'"): A.click("#btnMenu", timeout=3000)
             except Exception: pass
             okA, _ = self.wait_until(lambda: A.evaluate("() => __ht.S.screen === 'lobby' && !document.getElementById('pLobby').hidden"), timeout=8)
@@ -8067,7 +8068,7 @@ class Runner:
         start_solo(P)
         a_solo = atk_probe(P)
         self.shot(P, "32_rev32_solo_no_atk_390x760.png")
-        P.click("#btnQuit"); P.wait_for_timeout(360)
+        P.click("#btnQuit"); P.click("#btnPauseQuit"); P.wait_for_timeout(360)
         ok_over, _ = self.wait_until(lambda: P.evaluate("() => !document.getElementById('pOver').hidden"), timeout=3)
         P.click("#btnMenu"); P.wait_for_timeout(360)
         P.wait_for_selector("#pLobby:not([hidden])", timeout=8000); P.wait_for_timeout(240)

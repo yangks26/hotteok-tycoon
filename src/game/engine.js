@@ -2152,6 +2152,12 @@ export function addMoney(n) {
     // v28: duel(기본) · race(목표 30,000원 선착순)만 순수익 달성 시 즉시 우승 — coop·survival 은 별도 판정
     const rule = S.mode === 'multi' ? (S.multiRule || 'duel') : 'duel';
     if ((rule === 'duel' || rule === 'race') && S.phase === 'play' && S.netTarget && score >= S.netTarget) {
+      // 멀티는 먼저 도착한 한 명만 우승: 방장의 판정을 기다린다(응답이 없으면 승리 처리)
+      if (S.mode === 'multi' && net.hostAlive && net.hostAlive()) {
+        startJudging('🎯 목표 달성! 결과 확인 중…', () => endGame('win', { net: score, netTarget: S.netTarget, rule, raceTarget: rule === 'race' ? S.netTarget : 0 }));
+        net.reportWin(score);
+        return S.money;
+      }
       endGame('win', { net: score, netTarget: S.netTarget, rule, raceTarget: rule === 'race' ? S.netTarget : 0 });
       if (net.reportWin) net.reportWin(score);
     }
@@ -2194,15 +2200,58 @@ function endGame(outcome, extra) {
   if (ui.showOver) ui.showOver(S.result);
 }
 
+// 멀티: 손은 멈추고 방장의 판정을 기다린다
+let judgeT = 0;
+function startJudging(msg, fallback) {
+  S.phase = 'judging'; S.running = false;
+  for (const it of S.items) { it.pressing = false; it.dragging = false; }
+  SFX.stopSizzle();
+  say(msg, 'gold');
+  clearTimeout(judgeT);
+  judgeT = setTimeout(() => { if (S.phase === 'judging' && S.mode === 'multi') fallback(); }, 6000);
+}
+const live = () => S.phase === 'play' || S.phase === 'judging';
+
+// 방장이 보낸 최종 순위 적용
+export function applyResult(msg, myId) {
+  if (S.mode !== 'multi' || !live()) return false;
+  const rank = msg.rank || [], winners = msg.winners || [];
+  const me = rank.find((p) => p.id === myId) || { m: netProfit() };
+  const other = rank.find((p) => p.id !== myId) || { m: 0, n: '친구' };
+  const won = winners.includes(myId);
+  const base = { rule: msg.rule, rank, net: me.m, myId, timeUp: true, oppNet: other.m, hearts: S.hearts, heartsMax: S.heartsMax, heartLog: (S.heartLog || []).slice() };
+  if (msg.rule === 'coop') {
+    const info = { coop: true, teamNet: msg.team, oppNet: msg.team, coopTarget: msg.target, reason: won ? 'coop' : 'coopTime' };
+    endGame(won ? 'win' : 'lose', Object.assign(base, info));
+  } else if (won && winners.length > 1) {
+    endGame('draw', Object.assign(base, { reason: 'draw' }));
+  } else if (won) endGame('win', base);
+  else {
+    const top = rank.find((p) => winners.includes(p.id)) || other;
+    endGame('lose', Object.assign(base, { reason: 'time', winner: top.n, oppNet: top.m }));
+  }
+  return true;
+}
+
+// 방에서 나가면 게임을 완전히 멈춘다(결과창 없이)
+export function abortGame() {
+  clearTimeout(judgeT);
+  S.phase = 'idle'; S.running = false; S.countdown = null;
+  for (const it of S.items) { it.pressing = false; it.dragging = false; }
+  if (S.bench) { S.bench.task = null; S.bench.queue = []; }
+  if (S.fire) S.fire.active = false;
+  SFX.stopSizzle();
+}
+
 // 멀티: 다른 사람이 먼저 목표 순수익 달성 → 패배 처리 (v28: 서바이벌 막차 탈락·전원 탈락 등 extra 로 사유 전달)
 export function opponentWon(name, money, extra) {
-  if (S.phase !== 'play') return;
+  if (!live()) return;
   endGame('lose', Object.assign({ reason: 'opp', winner: name, oppMoney: money, oppNet: money }, extra || {}));
 }
 // v28: 멀티 — 내가 승자(최후의 생존자 등)로 선언됨 → 승리 결과 화면
 //   (기존 duel·race 는 내가 먼저 endGame('win') 한 뒤라 phase 가 이미 over → 무시)
 export function youWon(info) {
-  if (S.phase !== 'play') return false;
+  if (!live()) return false;
   endGame('win', Object.assign({ rule: S.multiRule || '', net: netProfit(), reason: 'survival', hearts: S.hearts, heartsMax: S.heartsMax, heartLog: (S.heartLog || []).slice() }, info || {}));
   return true;
 }
@@ -2734,6 +2783,24 @@ export function advanceSimDay() {
   return S.sim.day;
 }
 
+function judgeLocal(rule, others, my) {
+  if (rule === 'coop') {
+    const team = others.reduce((t, o) => t + (o.m || 0), my);
+    endGame('lose', { rule, reason: 'coopTime', net: my, oppNet: team, teamNet: team, coopTarget: S.coopTarget });
+    return;
+  }
+  let best = null;
+  for (const o of others) {
+    if (rule === 'survival' && o.alive === false) continue;   // 탈락한 상대는 제외
+    if (!best || (o.m || 0) > (best.m || 0)) best = o;
+  }
+  const oppScore = best ? (best.m || 0) : 0; const who = best ? best.n : '친구';
+  const common = { rule, net: my, timeUp: true, oppNet: oppScore, hearts: S.hearts, heartsMax: S.heartsMax, heartLog: (S.heartLog || []).slice() };
+  if (best && my === oppScore) endGame('draw', Object.assign({ reason: 'draw' }, common));
+  else if (my > oppScore || !best) endGame('win', common);
+  else endGame('lose', Object.assign({ reason: 'time', winner: who }, common));
+}
+
 function checkTimers(now) {
   if (S.phase !== 'play') return;
   if (S.mode === 'sim' && S.simDay && S.simDay.endsAt && now >= S.simDay.endsAt) { endDay('day'); return; }
@@ -2741,6 +2808,12 @@ function checkTimers(now) {
     const rule = S.multiRule || 'duel';
     const others = S.others || [];
     const my = syncNet();
+    // 시간 종료: 방장이 모두의 최종 점수로 판정한다(연결이 없으면 아래의 내 화면 판정)
+    if (S.timeLimit && S.elapsed >= S.timeLimit && net.hostAlive && net.hostAlive()) {
+      startJudging('⏱ 시간 종료! 결과 확인 중…', () => judgeLocal(rule, others, my));
+      net.timeUp(my);
+      return;
+    }
     if (rule === 'coop') {
       // 🤝 우리 팀 협동전 — 내 순수익 + 팀원 전원 순수익 = 팀 합산 순수익
       let team = my;
@@ -2749,6 +2822,7 @@ function checkTimers(now) {
       if (!S.coopWon && S.coopTarget && team >= S.coopTarget) {
         S.coopWon = true;
         endGame('win', { rule, reason: 'coop', coop: true, net: my, oppNet: team, teamNet: team, coopTarget: S.coopTarget });
+        if (net.coopDone) net.coopDone();
         return;
       }
       if (S.timeLimit && S.elapsed >= S.timeLimit) {
@@ -2757,20 +2831,7 @@ function checkTimers(now) {
       return;
     }
     if (rule === 'race') return;   // 🏁 선착순 레이스 — 시간 제한 없음 (목표 달성 시 addMoney 에서 즉시 우승)
-    if (!S.timeLimit) return;
-    if (S.elapsed >= S.timeLimit) {
-      let best = null;
-      for (const o of others) {
-        if (rule === 'survival' && o.alive === false) continue;   // 탈락한 상대는 제외
-        if (!best || (o.m || 0) > (best.m || 0)) best = o;
-      }
-      const oppScore = best ? (best.m || 0) : 0; const who = best ? best.n : '친구';
-      if (rule === 'survival') {
-        const common = { rule, reason: 'time', timeUp: true, net: my, oppNet: oppScore, hearts: S.hearts, heartsMax: S.heartsMax, heartLog: (S.heartLog || []).slice() };
-        if (my >= oppScore) endGame('win', common); else endGame('lose', Object.assign({ winner: who }, common));
-      } else if (my >= oppScore) endGame('win', { rule, net: my, timeUp: true, oppNet: oppScore });
-      else endGame('lose', { rule, reason: 'time', winner: who, net: my, oppNet: oppScore });
-    }
+    if (S.timeLimit && S.elapsed >= S.timeLimit) judgeLocal(rule, others, my);
     return;
   }
   if (S.mode === 'ai' && S.timeLimit && S.elapsed >= S.timeLimit) {

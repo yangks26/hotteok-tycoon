@@ -3,6 +3,7 @@
 import { clamp, cleanName, cleanChat, cleanCode, rndCode, fmtWon, starsOf, MULTI_RULES, RACE_TARGET, COOP_TARGET_PER, SURVIVAL_HEARTS, normRule, normDurSec } from '../config.js';
 import { S, el } from '../state.js';
 import * as SFX from '../audio/sfx.js';
+import * as engine from '../game/engine.js';
 import * as RoomNet from '../net/room.js';
 import * as Lobby from '../net/lobby.js';
 
@@ -45,7 +46,7 @@ export function renderLobby() {
   el.rooms.innerHTML = rooms.map((rm, idx) => {
     const cls = 'room' + (rm.mine ? ' mine' : '') + (rm.st === 'play' ? ' play' : '') + (rm.n >= rm.mx ? ' full' : '');
     return `<li><button type="button" class="${cls}" data-code="${rm.c}">` +
-      `<span class="rc-top"><span class="c-no">${String(idx + 1).padStart(3, '0')}</span><span class="c-title">${enc(rm.t)}</span><span class="c-code">#${rm.c}</span></span>` +
+      `<span class="rc-top"><span class="c-no">${String(idx + 1).padStart(3, '0')}</span><span class="c-title">${enc(rm.t)}</span>${rm.pw ? '<span>🔒</span>' : ''}<span class="c-code">#${rm.c}</span></span>` +
       `<span class="rc-bot"><span>👑 ${enc(rm.h)}</span>${rm.mine ? '<span class="c-note">내 방</span>' : ''}<span class="sp"></span><span>${rm.n}/${rm.mx}명</span><span class="c-st ${rm.st === 'wait' ? 'wait' : ''}">${rm.st === 'play' ? '게임 중' : '대기 중'}</span></span>` +
       `</button></li>`;
   }).join('');
@@ -62,12 +63,12 @@ async function tapRoom(rm) {
   if (rm.mine) { D.toast('내가 만든 방이에요', 'info'); return; }
   if (rm.st === 'play') { D.toast('이미 게임 중인 방이에요', 'warn'); return; }
   if (rm.n >= rm.mx) { D.toast('방이 가득 찼어요', 'warn'); return; }
-  await joinFlow(rm.c, rm.k);
+  await joinFlow(rm.c, rm.k, rm.pw);
 }
 export async function quickJoin() {
   readName();
   try { await Lobby.lobbyPollNow(); } catch (e) {}
-  const open = (Lobby.L.rooms || []).filter((rm) => rm.st === 'wait' && !rm.mine && rm.n < rm.mx);
+  const open = (Lobby.L.rooms || []).filter((rm) => rm.st === 'wait' && !rm.mine && rm.n < rm.mx && !rm.pw);
   if (open.length) { await joinFlow(open[0].c, open[0].k); return; }
   D.toast('바로 들어갈 수 있는 방이 없어요. 방 만들기로 첫 방을 열어 보세요!', 'warn');
 }
@@ -80,18 +81,23 @@ export async function joinByCode() {
   if (rm.mine) { D.toast('내가 만든 방이에요', 'info'); return; }
   if (rm.st === 'play') { D.toast('이미 게임 중인 방이에요', 'warn'); return; }
   if (rm.n >= rm.mx) { D.toast('방이 가득 찼어요', 'warn'); return; }
-  await joinFlow(rm.c, rm.k);
+  await joinFlow(rm.c, rm.k, rm.pw);
 }
 
-async function joinFlow(code, key) {
+async function joinFlow(code, key, locked) {
   if (Lobby.L.joining) return;
+  let pw = '';
+  if (locked) {
+    pw = String(window.prompt('🔒 방 비밀번호를 입력해 주세요') || '').trim().slice(0, 8);
+    if (!pw) return;
+  }
   Lobby.L.joining = true;
   D.toast('방에 연결하는 중…', 'info');
   let r;
-  try { r = await RoomNet.joinRoom(code, key, {}); } catch (e) { r = { ok: false, err: 'failed' }; }
+  try { r = await RoomNet.joinRoom(code, key, { pw }); } catch (e) { r = { ok: false, err: 'failed' }; }
   Lobby.L.joining = false;
   if (!r.ok) {
-    const msg = { full: '방이 가득 찼어요', started: '이미 게임이 시작됐어요', gone: '방이 사라졌어요', failed: '방에 연결하지 못했어요' }[r.err] || '방에 연결하지 못했어요';
+    const msg = { full: '방이 가득 찼어요', started: '이미 게임이 시작됐어요', pw: '비밀번호가 달라요', gone: '방이 사라졌어요', failed: '방에 연결하지 못했어요' }[r.err] || '방에 연결하지 못했어요';
     D.toast(msg, 'bad'); Lobby.lobbyPollNow();
     return;
   }
@@ -125,7 +131,8 @@ export function syncOthers() {
   if (S.mode !== 'multi') return;
   const RM = RoomNet.ROOM;
   const list = (RM.players || []).filter((p) => p.id !== RM.myId).map((p) => ({ id: p.id, n: p.n, m: p.m || 0, h: p.h || 0, alive: p.alive !== false }));
-  S.others = list.length ? list : [{ id: 'rival', n: '친구', m: 0, h: 0, alive: true }];
+  S.others = list.length || RM.code ? list : [{ id: 'rival', n: '친구', m: 0, h: 0, alive: true }];
+  if (S.targetId && !list.some((o) => o.id === S.targetId)) S.targetId = '';
   if (S.screen === 'game') { try { D.updateHud(performance.now()); } catch (e) {} }
 }
 
@@ -151,7 +158,7 @@ export async function makeRoom() {
   const btn = el.btnMake; btn.disabled = true;
   const code = rndCode(5), key = rndCode(10);
   let r;
-  try { r = await RoomNet.hostRoom(code, key, { title, max, rule, durSec }); } catch (e) { r = { ok: false, err: 'failed' }; }
+  try { r = await RoomNet.hostRoom(code, key, { title, max, rule, durSec, pw: (document.getElementById('rPw').value || '').trim() }); } catch (e) { r = { ok: false, err: 'failed' }; }
   btn.disabled = false;
   if (!r.ok) { el.errCreate.textContent = r.err === 'exists' ? '방 코드가 겹쳤어요. 다시 눌러 주세요.' : '방을 열지 못했어요. 잠시 후 다시 시도해 주세요.'; return; }
   RoomNet.ROOM.title = title; RoomNet.ROOM.max = max; RoomNet.ROOM.rule = rule; RoomNet.ROOM.durSec = durSec;
@@ -166,6 +173,7 @@ export async function makeRoom() {
 
 export function leaveToLobby(msg) {
   const wasHost = RoomNet.ROOM.isHost;
+  engine.abortGame();
   RoomNet.leaveRoom();
   S.chat.room = [];
   D.showScreen('lobby');

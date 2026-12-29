@@ -13,6 +13,7 @@ function enc(s) { return String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '
 
 // ================= 오버레이 =================
 export function showOver(result) {
+  const pause = document.getElementById('pPause'); if (pause) pause.hidden = true;
   const isSolo = result.mode === 'solo';
   const isSim = result.outcome === 'sim';
   el.pOver.hidden = false;
@@ -117,7 +118,10 @@ export function showOver(result) {
       else sub = '아쉽게 졌어요! 다시 도전!';
     }
   }
-  else if (result.outcome === 'solo') { title = '🎉 목표 달성!'; el.pOver.classList.add('win');
+  else if (result.outcome === 'draw') { title = '🤝 무승부!';
+    sub = '제한 시간 종료! 순수익 ' + fmtWon(result.net || 0) + '원으로 동점이에요 — 다시 한 판?'; }
+  if (result.reason === 'forfeit') sub = '다른 사장님들이 모두 나가서 우리 트럭이 승리했어요';
+  if (result.outcome === 'solo') { title = '🎉 목표 달성!'; el.pOver.classList.add('win');
     sub = `${(result.elapsed / 1000).toFixed(1)}초 만에 30,000원 달성!`; }
   else if (result.outcome === 'quit') { sub = '영업을 마쳤어요. 수고했어요!'; }
   el.overTitle.textContent = title;
@@ -152,10 +156,22 @@ export function showOver(result) {
   if (duel && !(isMulti && mRule === 'coop')) rows.push(['방해 공격 발사/피격', (st.attacksOut || 0) + ' / ' + (st.attacksIn || 0) + ((st.attackBlocked || 0) ? ' (🛡️ 차단 ' + st.attackBlocked + ')' : '')]);
   if (duel) rows.push(['화재 진화 · 방해요소 퇴치 · 시식', (st.firesOut || 0) + ' · ' + ((st.pestsCaught || 0) + (st.gustsClosed || 0)) + ' · ' + (st.samples || 0)]);
   if (isSolo) rows.push(['최고 기록', `최단 ${S.best.bestTime ? (S.best.bestTime / 1000).toFixed(1) + '초' : '-'} · 최고 매출 ${fmtWon(S.best.bestRevenue || 0)}원`]);
+  // 멀티: 전체 순위 (방장이 모은 최종 점수, 없으면 내 화면 기준)
+  if (isMulti) {
+    const myId = result.myId || S.myId;
+    const rank = (result.rank || [{ id: myId, n: S.name || '나', m: result.net || 0, alive: !S.dead }]
+      .concat((S.others || []).map((o) => ({ id: o.id, n: o.n, m: o.m || 0, alive: o.alive !== false }))))
+      .slice().sort((a, b) => (b.alive - a.alive) || (b.m - a.m));
+    let place = 0, prev = null;
+    rows.unshift(...rank.map((p, i) => {
+      const key = p.alive + ':' + p.m; if (key !== prev) { place = i + 1; prev = key; }
+      return [(['🥇', '🥈', '🥉'][place - 1] || place + '위') + ' ' + enc(p.n) + (p.id === myId ? ' (나)' : '') + (mRule === 'survival' && !p.alive ? ' 💀' : ''), fmtWon(p.m) + '원'];
+    }));
+  }
   el.overStats.innerHTML = rows.map((r) => `<li><span>${r[0]}</span><b>${r[1]}</b></li>`).join('');
   el.btnEndless.hidden = !(isSolo && result.outcome === 'solo');
   el.btnAgain.hidden = false;
-  el.btnAgain.textContent = S.mode === 'multi' ? '방으로 돌아가기' : '한 판 더';
+  el.btnAgain.textContent = S.mode === 'multi' ? '🔁 한 판 더' : '한 판 더';
   el.btnMenu.textContent = '처음으로';
   renderMissionBox();
 }
@@ -249,6 +265,7 @@ export function renderSimShop() {
 export function hideOver() { el.pOver.hidden = true; if (el.franchiseBanner) el.franchiseBanner.hidden = true; }
 
 export function againFromOver() {
+  if (S.mode === 'multi' && RoomNet.ROOM.isHost && RoomNet.hostMatchBusy()) { D.toast('다른 사장님들이 아직 장사 중이에요. 끝나면 눌러 주세요', 'info'); return; }
   el.pOver.hidden = true;
   if (S.mode === 'sim') { engine.advanceSimDay(); D.startSim(); return; }
   if (S.mode === 'multi') {
@@ -256,7 +273,7 @@ export function againFromOver() {
       RoomNet.hostResetForReplay();
       Lobby.publishLobby();
     } else {
-      RoomNet.guestSetReady(false);
+      RoomNet.guestSetReady(true);   // 한 판 더 = 바로 준비 완료
     }
     D.syncSroom();
     S.phase = 'idle'; S.running = false;

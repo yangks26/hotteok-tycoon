@@ -84,7 +84,7 @@ function mqttOpen(url, clientId, onMessage, onClose) {
   });
 }
 
-export function makeRelayPeerCtor(roomId, key) {
+export function makeRelayPeerCtor(roomId, key, broker) {
   const topic = 'hotteok-tycoon/v1/' + roomId + '/' + (key || 'x') + '/m';
   const beaconTopic = 'hotteok-tycoon/v1/' + roomId + '/' + (key || 'x') + '/h';
 
@@ -150,12 +150,13 @@ export function makeRelayPeerCtor(roomId, key) {
   RelayPeer.prototype.reconnect = function () {};
   RelayPeer.prototype._start = function (attempt) {
     if (this.destroyed) return;
-    const url = RELAY_BROKERS[(relayBrokerIdx + attempt) % RELAY_BROKERS.length];
+    const base = broker != null ? broker : relayBrokerIdx;
+    const url = RELAY_BROKERS[(base + attempt) % RELAY_BROKERS.length];
     const cid = 'ht-' + Math.random().toString(36).slice(2, 10);
     mqttOpen(url, cid, (t, p) => this._onMsg(t, p), () => this._onWsClose())
       .then((mq) => {
         if (this.destroyed) { mq.close(); return; }
-        relayBrokerIdx = (relayBrokerIdx + attempt) % RELAY_BROKERS.length;
+        relayBrokerIdx = (base + attempt) % RELAY_BROKERS.length;
         this._mq = mq;
         this._reconAttempt = 0;
         mq.subscribe(topic);
@@ -164,7 +165,7 @@ export function makeRelayPeerCtor(roomId, key) {
       })
       .catch(() => {
         if (this.destroyed) return;
-        if (attempt + 1 < RELAY_BROKERS.length) this._start(attempt + 1);
+        if (!this._opened && broker == null && attempt + 1 < RELAY_BROKERS.length) this._start(attempt + 1);
         else if (this._opened) this._scheduleReconnect();
         else this.emit('error', { type: 'server-error', message: 'relay_unavailable' });
       });

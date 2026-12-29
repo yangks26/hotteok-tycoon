@@ -293,6 +293,9 @@ body[data-screen="lobby"] #app { max-width: 1040px; padding-left: max(12px, env(
 .bar > i { display: block; height: 100%; width: 0%; border-radius: 999px; background: linear-gradient(90deg, #f29f1e, #ffd45e); transition: width .18s ease-out; }
 #oppRow { display: flex; flex-wrap: wrap; gap: 4px 6px; min-height: 0; }
 .opp { flex: 1 1 40%; min-width: 0; display: flex; align-items: center; gap: 5px; background: var(--panel); border: 1px solid var(--line); border-radius: 9px; padding: 2px 6px; font-size: 11px; }
+.opp[data-oid] { cursor: pointer; }
+.opp.target { border-color: #ffb03a; box-shadow: 0 0 0 1px #ffb03a; }
+.opp.target .on::before { content: '🎯 '; }
 .opp .on { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 42%; color: var(--muted); }
 .opp .om { font-family: var(--font-mono); font-weight: 700; color: #ffd9a0; font-size: 11.5px; white-space: nowrap; }
 .opp .obar { flex: 1; height: 5px; border-radius: 999px; background: #101828; overflow: hidden; min-width: 20px; }
@@ -1404,6 +1407,17 @@ body.noatk .atkrow, body.noatk #tgauge, body.noatk #atkbtns { display: none !imp
 <div class="ori-toast" id="oriToast" role="status" aria-live="polite" hidden></div>
 <div class="overlay" id="pCount" hidden><div id="cnt">3</div></div>
 
+<div class="overlay" id="pPause" hidden>
+  <div class="card">
+    <h3 id="pauseTitle">⏸ 일시정지</h3>
+    <p class="muted" id="pauseDesc"></p>
+    <div class="row">
+      <button class="btn primary" id="btnResume" type="button">계속하기</button>
+      <button class="btn danger" id="btnPauseQuit" type="button">그만 굽기</button>
+    </div>
+  </div>
+</div>
+
 <div class="overlay" id="pOver" hidden>
   <div class="card">
     <h2 id="overTitle">영업 종료</h2>
@@ -1458,6 +1472,9 @@ body.noatk .atkrow, body.noatk #tgauge, body.noatk #atkbtns { display: none !imp
         </select>
       </label>
     </div>
+    <label class="field">비밀번호 (선택 · 8자)
+      <input id="rPw" maxlength="8" autocomplete="off" placeholder="비워 두면 누구나 입장">
+    </label>
     <p class="err" id="errCreate"></p>
     <div class="row">
       <button class="btn primary" id="btnMake" type="button">방 열기</button>

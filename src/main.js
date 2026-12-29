@@ -1,4 +1,5 @@
 // 달콤 바삭 호떡 타이쿤 — 진입점: UI 초기화 + rAF 루프 + 테스트 훅(window.__ht)
+import { clockPaused } from './clock.js';
 import { BUILD, TARGET, ING, TRAY_CAP } from './config.js';
 import * as CFG from './config.js';
 import { S } from './state.js';
@@ -299,11 +300,12 @@ uiMod.initUI();
 if (S.cfg.bgm) { try { BGM.startBgm(); } catch (e) {} }
 
 let last = performance.now();
-function frame(now) {
+function frame() {
+  const now = performance.now();   // 일시정지 구간이 빠진 게임 시간
   const dt = Math.max(0, Math.min(120, now - last));
   last = now;
   try {
-    engine.update(dt, now);
+    if (!clockPaused()) engine.update(dt, now);
     FX.update(dt);
     OverFX.update(now);
     if (S.screen === 'game') {

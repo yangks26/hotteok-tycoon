@@ -87,7 +87,7 @@ function myRoomInfo() {
   const playing = ROOM.started || S.screen === 'game';
   const hostP = ROOM.players.find((p) => p.id === 'host');
   return { c: ROOM.code, k: ROOM.key, t: ROOM.title || ((hostP && hostP.n) || '사장님') + '의 방',
-    mx: ROOM.max, pw: 0, n: Math.max(1, Math.min(ROOM.max, ROOM.players.length)), st: playing ? 'play' : 'wait',
+    mx: ROOM.max, pw: ROOM.pw ? 1 : 0, n: Math.max(1, Math.min(ROOM.max, ROOM.players.length)), st: playing ? 'play' : 'wait',
     h: (hostP && hostP.n) || '사장님' };
 }
 
