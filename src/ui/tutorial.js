@@ -4,7 +4,7 @@
 //   · 단계: 1) 재료 고르기 & 도마 반죽 끌어놓기(또는 빈 철판 더블탭) → 2) 뒤집고 누르개로 꾹(👌 딱 좋음! 구간에서 떼기)
 //          → 3) 한 번 더 뒤집고 바삭하게 익혀 건지기(보온 쟁반) → 4) 손님 탭해서 서빙 → 완료 축하 + 실전 시작
 //   · 언제든 건너뛰기(건너뛰기 ✕ · Esc) 가능.
-import { ING, GOLD_START, PRESS_ZONE_GOOD, PRESS_ZONE_OVER } from '../config.js';
+import { ING, GOLD_START, FLIP_TOTAL, PRESS_ZONE_GOOD, PRESS_ZONE_OVER } from '../config.js';
 import { S } from '../state.js';
 import * as engine from '../game/engine.js';
 import * as R from './render.js';
@@ -260,12 +260,12 @@ export function update(now) {
       if (S.tray.length > T.tray0) { T.sub = 'serve'; paintStep(4, now); }
       else recoverToPlace(now, 'item-gone');
     } else if (it.stage === 'burnt') { recoverToPlace(now, 'burnt'); }
-    else if (it.round <= 2 && it.cook >= GOLD_START) {
+    else if (it.round < FLIP_TOTAL && it.cook >= GOLD_START) {
       T.sub = 'flip-ready';
-      setSubText('✨ 지금! 황금 링이 찼어요 — 호떡을 톡 탭해서 ' + (it.round === 1 ? '뒤집기 2/3' : '뒤집기 3/3') + '!', '한 번 더 뒤집어 앞·뒤를 골고루 구워요');
-    } else if (it.round <= 2) {
+      setSubText('✨ 지금! 황금 링이 찼어요 — 호떡을 톡 탭해서 마지막으로 뒤집어요!', '한 번 더 뒤집어 앞·뒤를 골고루 구워요');
+    } else if (it.round < FLIP_TOTAL) {
       T.sub = 'cook';
-      setSubText('⏳ ' + (it.round === 1 ? '뒤집기 2/3' : '뒤집기 3/3') + ' — 황금 링이 차면 톡! 탭해서 뒤집어요', '링이 황금 구간에 오면 "띡띡!" 소리가 나요');
+      setSubText('⏳ 눌러 편 면을 지지는 중 — 황금 링이 차면 톡! 한 번 더 뒤집어요', '링이 황금 구간에 오면 "띡띡!" 소리가 나요');
     } else if (it.cook >= GOLD_START) {
       T.sub = 'lift-ready';
       setSubText('🔥 마지막 면이 노릇해졌어요 — 지금 탭해서 보온 쟁반으로 건져요!', '마지막 면이 83% 이상이면 🔥 바삭! 배지가 붙어요');

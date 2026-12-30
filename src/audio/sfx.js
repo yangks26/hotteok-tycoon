@@ -261,12 +261,14 @@ export function sfxOilLow() {
   tone(520, 0.12, 'square', 0.10, 0, 420);
   tone(420, 0.14, 'square', 0.10, 0.15, 330);
 }
-// 라운드 2·3 추가 뒤집기: 뒤집개 '슥' + 가벼운 띡
+// 누른 뒤의 뒤집기: 뒤집개 '슥' → 철판에 내려앉으며 '치익~'
 export function sfxFlipMore(hole, round) {
   logSfx('flip', Object.assign({}, hole !== undefined ? { hole } : null, round !== undefined ? { round } : null));
-  noise(0.16, 0.10, 0, 1400, 3600, 2.2, 'bandpass');
-  tone(1046, 0.07, 'triangle', 0.15, 0.05, 1318);
-  tone(1318, 0.09, 'triangle', 0.11, 0.12, 1568);
+  noise(0.16, 0.10, 0, 1400, 3600, 2.2, 'bandpass');     // 뒤집개 '슥'
+  noise(0.08, 0.13, 0.34, 500, 220, 1.0, 'bandpass');    // 철썩 내려앉음
+  noise(0.55, 0.16, 0.36, 5600, 2600, 1.4, 'bandpass');  // 치이익~
+  tone(1046, 0.07, 'triangle', 0.12, 0.05, 1318);
+  tone(1318, 0.09, 'triangle', 0.09, 0.12, 1568);
 }
 // 황금 구간 도달 (앞면 → 뒤집기 신호): 밝고 경쾌한 '띡띡!'
 export function sfxFlipReady(hole) {

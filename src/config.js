@@ -1,5 +1,5 @@
 // 달콤 바삭 호떡 타이쿤 — 공통 설정/상수
-export const BUILD = '20261230-1157';
+export const BUILD = '20261230-1344';
 export const APP_NAME = '호떡 타이쿤';
 export const TARGET = 30000;           // 목표 매출 (선착순 승리)
 
@@ -31,10 +31,10 @@ export const COOK_FRONT_MS = 7000;  // 앞면 0→100 (1차 5000 → 7000)
 export const COOK_BACK_MS = 5800;   // 뒷면 0→100 (1차 4100 → 5800)
 
 // ===== 3차: 트럭 통철판 · 여러 번 뒤집어 굽기 =====
-export const FLIP_TOTAL = 3;                       // 뒤집기 횟수 (총 4면: 앞 → 눕힘 → 뒤 → 앞 → 뒤 → 건지기)
-export const ROUND_SIDE = ['front', 'back', 'front', 'back'];   // 라운드별 굽는 면
-// v8(템포 개선): 4차 [4000,3800,3900,4100] 대비 약 32.5% 빠르게 — 손님 여럿이 몰려도 쳐낼 수 있게 경쾌하게
-export const ROUND_COOK_MS = [2700, 2560, 2630, 2770];         // 라운드별 0→100% 시간(ms) · 황금 66~90% 감속 포함 4면 이론 완성 ≈ 11.9초(누르개 700ms 포함)
+export const FLIP_TOTAL = 2;                       // 뒤집기 횟수 — 실제 호떡처럼: 올리기 → 뒤집어 꾹 누르기 → 한 번 더 뒤집기 → 건지기
+export const ROUND_SIDE = ['front', 'back', 'front'];   // 라운드별 굽는 면
+// 뒤집기를 3번 → 2번으로 줄이고 한 면을 조금 더 오래 지진다 (색이 드는 걸 보며 뒤집는 맛 · 완벽 구간도 넓어짐)
+export const ROUND_COOK_MS = [3000, 3200, 3400];          // 라운드별 0→100% 시간(ms)
 export const TEMPO_SPEEDUP = 1.325;                            // v8: 4차 대비 굽기 템포 배속(≈32.5% 단축) — 테스트/밸런스 기준값
 export const GOLD_SLOW = 0.36;                     // 황금 구간(66~90%)에 들어가면 게이지가 천천히 차올라 여유
 export const WARN_SLOW = 1.0;                      // 타기 직전 구간(90~100%) 속도 배율
@@ -106,7 +106,7 @@ export const PRESS_OVER_MS = 1000;     // 100% — 이만큼 계속 누르면 �
 // v8(손가락 가림 개선): 누르는 동안 호떡 '주변 작은 링' 대신 호떡 중심에서 위로 충분히 떨어진 곳에 가로형 압력 게이지 바
 export const PRESS_BAR_UP = 70;        // 압력 바 중심이 호떡 중심에서 위로 떨어진 거리(캔버스 px · 모바일 기준 60~80px)
 export const PRESS_BAR_MIN_GAP = 45;   // 호떡 중심 → 바 아래 모서리 최소 간격(px) — 손가락 회피 기준(테스트 검증)
-export const FLIP_ANIM_MS = 280;       // v7: 3D 호떡이 포물선 점프 + X축 180° 회전하며 뒤집히는 시간
+export const FLIP_ANIM_MS = 380;       // 3D 호떡이 포물선 점프 + X축 180° 회전하며 뒤집히는 시간 (철썩 내려앉는 느낌)
 // 5차(리얼리티): 과압 '속 터짐' 가격 감액 · 누르개 기름 코팅/달라붙음
 export const PRESS_BURST_PRICE_MUL = 0.8;   // 과압 터짐 호떡 가격 ×0.8
 export const PRESS_OVER_PRICE_MUL = 0.95;   // 경고 구간에서 떼어낸 과압(안 터짐) 가격 ×0.95

@@ -1098,19 +1098,23 @@ function burstSparks(x, z, n, power) {
   return c;
 }
 
+const _RAW = new THREE.Color(0xf2e2c0), _LIGHT = new THREE.Color(0xe4b672), _GOLD = new THREE.Color(0xc4802c), _DARK = new THREE.Color(0x6b3d14);
+// 지진 정도(0 생반죽 → 0.8 황금 갈색 → 1.2 진갈색) → 표면 색
+function browning(d, out) {
+  const t = clamp((d - 0.05) / 0.95, 0, 1);
+  if (t < 0.45) out.copy(_RAW).lerp(_LIGHT, t / 0.45);
+  else if (t < 0.8) out.copy(_LIGHT).lerp(_GOLD, (t - 0.45) / 0.35);
+  else out.copy(_GOLD).lerp(_DARK, (t - 0.8) / 0.2);
+  return t;
+}
+// 위에 보이는 면 = 지금 철판에 닿지 않은 면. 뒤집으면 방금 노릇하게 지진 면이 올라온다.
+function upDoneness(it) {
+  if (it.stage === 'press') return it.frontBase || 0;
+  if (it.stage === 'back') return it.frontBase || 0;
+  return it.round > 0 ? (it.backBase || 0) : 0;
+}
 function toneColor(it, out) {
-  // v6 표면 색 공식 유지: 생반죽 → 연노릇 → 황금 갈색 → 숯
-  // v29: 6종 호떡 구운 표면 색감 차별화 — 반죽 색(ING.dough)으로 살짝 물들여 맛마다 빻는 색이 다르게 보인다
-  if (it.stage === 'burnt') return out.setRGB(0.055, 0.047, 0.040);
-  const back = it.stage === 'back';
-  const base = back ? (it.backBase || 0) : (it.frontBase || 0);
-  const isPress = it.stage === 'press';
-  const doneCur = isPress ? clamp((it.frontBase || 0) / 2, 0, 1) * 0.62 : clamp((base + clamp(it.cook, 0, 100) / 100) / 2, 0, 1.2);
-  const t = clamp((doneCur - 0.18) / 0.8, 0, 1);
-  const raw = new THREE.Color(0xf2e2c0), light = new THREE.Color(0xe4b672), gold = new THREE.Color(0xc98732), dark = new THREE.Color(0x6b3d14);
-  if (t < 0.45) out.copy(raw).lerp(light, t / 0.45);
-  else if (t < 0.8) out.copy(light).lerp(gold, (t - 0.45) / 0.35);
-  else out.copy(gold).lerp(dark, (t - 0.8) / 0.2);
+  const t = browning(upDoneness(it), out);
   // v29: 맛별 반죽·구운 표면 색감 — 익어 갈수록 각 맛의 대표 색(ING.tint)으로 물들어 6종이 한눈에 다르게 보인다
   const ing = ING[it.ing] || ING.honey;
   const tw = clamp(0.05 + 0.50 * t, 0, 0.55);
@@ -1145,6 +1149,63 @@ function ensurePresser() {
   presserObj = { group: g, handle, shadow: sh, pos: new THREE.Vector3(0, 1.4, -0.45), target: new THREE.Vector3(), has: false };
 }
 
+const BUBBLE_N = 18;
+let _crustTex = null, _rimGeo = null, _crustGeo = null, _bubGeo = null, _bubMat = null;
+function crustTexture() {
+  if (_crustTex) return _crustTex;
+  const c = document.createElement('canvas'); c.width = c.height = 128;
+  const x = c.getContext('2d');
+  let seed = 7;
+  const r = () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647; };
+  const blot = (px, py, rad, a) => {
+    const g = x.createRadialGradient(px, py, 0, px, py, rad);
+    g.addColorStop(0, 'rgba(84, 34, 2, ' + a + ')'); g.addColorStop(0.65, 'rgba(108, 50, 6, ' + (a * 0.6) + ')'); g.addColorStop(1, 'rgba(108, 50, 6, 0)');
+    x.fillStyle = g; x.beginPath(); x.arc(px, py, rad, 0, Math.PI * 2); x.fill();
+  };
+  // 가운데는 눌려 진하게, 둘레는 띠처럼 얼룩덜룩
+  blot(64, 64, 30, 0.6);
+  for (let i = 0; i < 26; i++) { const a = r() * Math.PI * 2, d = 14 + r() * 36; blot(64 + Math.cos(a) * d, 64 + Math.sin(a) * d, 6 + r() * 11, 0.5 + r() * 0.45); }
+  for (let i = 0; i < 40; i++) { const a = r() * Math.PI * 2, d = r() * 50; blot(64 + Math.cos(a) * d, 64 + Math.sin(a) * d, 1.5 + r() * 2.5, 0.8); }
+  _crustTex = new THREE.CanvasTexture(c);
+  _crustTex.colorSpace = THREE.SRGBColorSpace;
+  return _crustTex;
+}
+// 구의 윗부분 캡 — 위에서 내려다본 평면 UV (극점 왜곡 없이 얼룩이 그대로 보이게)
+function crustCapGeo() {
+  if (_crustGeo) return _crustGeo;
+  _crustGeo = new THREE.SphereGeometry(1.008, 28, 8, 0, Math.PI * 2, 0, Math.PI * 0.40);
+  const p = _crustGeo.attributes.position, uv = _crustGeo.attributes.uv;
+  const R = Math.sin(Math.PI * 0.40) * 1.008;
+  for (let i = 0; i < p.count; i++) uv.setXY(i, p.getX(i) / (2 * R) + 0.5, p.getZ(i) / (2 * R) + 0.5);
+  return _crustGeo;
+}
+function rimGeo() { return _rimGeo || (_rimGeo = new THREE.TorusGeometry(0.93, 0.15, 8, 40)); }
+function bubbleGeo() { return _bubGeo || (_bubGeo = new THREE.SphereGeometry(1, 8, 6)); }
+function bubbleMat() {
+  return _bubMat || (_bubMat = new THREE.MeshStandardMaterial({ color: 0xfff0c0, emissive: 0x4a3410, roughness: 0.12, metalness: 0.1, transparent: true, opacity: 0.55, depthWrite: false }));
+}
+const _bubM = new THREE.Matrix4();
+function updateBubbles(o, it, now, rx, on) {
+  o.bubbles.visible = on;
+  if (!on) { o.bubbleN = 0; return; }
+  const oil = 0.35 + 0.65 * clamp(S.oil / OIL_MAX, 0, 1);
+  const hot = it.stage === 'press' ? 0.6 : 0.55 + 0.45 * clamp(it.cook / 80, 0, 1);
+  const n = Math.max(5, Math.round(BUBBLE_N * oil));
+  const R0 = G.itemRWorld;
+  for (let k = 0; k < BUBBLE_N; k++) {
+    const h = (it.id * 31 + k * 17) % 97 / 97;
+    const ph = (now / (260 + h * 240) + h) % 1;                    // 부풀었다 톡 터지는 주기
+    const a = (k / BUBBLE_N) * Math.PI * 2 + h * 0.6;
+    const d = rx * (1.06 + 0.10 * ((h * 7) % 1));
+    const sz = k < n ? R0 * (0.03 + 0.04 * ((h * 13) % 1)) * Math.sin(Math.PI * ph) * hot : 0;
+    _bubM.makeScale(sz, sz * 0.7, sz);
+    _bubM.setPosition(o.px + Math.cos(a) * d, LAYOUT.plateY + 0.008 + sz * 0.35, o.pz + Math.sin(a) * d);
+    o.bubbles.setMatrixAt(k, _bubM);
+  }
+  o.bubbles.instanceMatrix.needsUpdate = true;
+  o.bubbleN = n;
+}
+
 function makeItemObj(it) {
   const R0 = G.itemRWorld;
   const group = new THREE.Group();
@@ -1153,6 +1214,18 @@ function makeItemObj(it) {
   const mat = new THREE.MeshStandardMaterial({ color: 0xf2e2c0, roughness: 0.86, metalness: 0.02, map: dtex.map, bumpMap: dtex.bumpMap, bumpScale: 0.9, roughnessMap: dtex.roughnessMap });
   const mesh = new THREE.Mesh(new THREE.SphereGeometry(1, 22, 14), mat);
   group.add(mesh);
+  // 철판에 닿은 면의 익음이 가장자리에서 올라온다 (생반죽 → 황금 → 진갈색)
+  const rimMat = new THREE.MeshStandardMaterial({ color: 0xf2e2c0, roughness: 0.55, metalness: 0.03 });
+  const rim = new THREE.Mesh(rimGeo(), rimMat);
+  rim.rotation.x = Math.PI / 2; rim.position.y = -0.28; rim.visible = false; group.add(rim);
+  // 뒤집어 올라온 면의 얼룩덜룩한 갈색 지짐 자국
+  const crustMat = new THREE.MeshStandardMaterial({ map: crustTexture(), transparent: true, opacity: 0, roughness: 0.6, metalness: 0.02, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2 });
+  const crust = new THREE.Mesh(crustCapGeo(), crustMat);
+  crust.visible = false; crust.renderOrder = 1; group.add(crust);
+  // 기름에 지져지며 가장자리에서 보글보글 올라오는 거품
+  const bubbles = new THREE.InstancedMesh(bubbleGeo(), bubbleMat(), BUBBLE_N);
+  bubbles.visible = false; bubbles.renderOrder = 3; bubbles.frustumCulled = false;
+  W.scene.add(bubbles);
   // v25: 반짝이는 기름막(광택) — 압착 중·기름이 넉넉할 때 호떡 표면에 얇게 입혀지는 금빛 광택 셸
   const glossMat = new THREE.MeshBasicMaterial({ color: 0xffe08a, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false });
   const gloss = new THREE.Mesh(new THREE.SphereGeometry(1, 20, 12), glossMat);
@@ -1198,7 +1271,7 @@ function makeItemObj(it) {
   }
   // 상대 탭 힌트용 큰 히트 판정은 투영 원으로 처리
   W.scene.add(group);
-  const o = { group, mesh, mat, gloss, glossMat, glossK: 0, oilRich: false, tops, topSets, cinnaTop, honeyPlusTop, ooze, seep, seepMat, ice, ghost, shadow, lastFlipT: 0, flip: null, tone: new THREE.Color(0xf2e2c0), prevTone: new THREE.Color(0xf2e2c0),
+  const o = { group, mesh, mat, rim, rimMat, crust, crustMat, bubbles, bubbleN: 0, landAt: 0, gloss, glossMat, glossK: 0, oilRich: false, tops, topSets, cinnaTop, honeyPlusTop, ooze, seep, seepMat, ice, ghost, shadow, lastFlipT: 0, flip: null, tone: new THREE.Color(0xf2e2c0), prevTone: new THREE.Color(0xf2e2c0),
     px: wx(it.x), pz: wz(it.y), py: LAYOUT.plateY, foot: 1, thick: 0.4, stage: it.stage, spawnT: performance.now(), prevStage: null, sizzleN: 0 };
   itemObjs.set(it.id, o);
   return o;
@@ -1245,7 +1318,7 @@ function updateItems(now, dt) {
         const rc = o.flipRec; rc.frames++;
         if (arc > rc.peakArc) rc.peakArc = +arc.toFixed(4);
         if (rotX > rc.peakRot) rc.peakRot = +rotX.toFixed(3);
-        if (fp >= 1) { rc.landed = true; o.flip = null; rotX = 0; }
+        if (fp >= 1) { rc.landed = true; o.flip = null; rotX = 0; o.landAt = now; burstSteam(wx(it.x), wz(it.y), 6); burstSparks(wx(it.x), wz(it.y), 9, 0.9); }
       } else if (fp >= 1) { o.flip = null; rotX = 0; }
     }
     o.stage = it.stage;
@@ -1280,11 +1353,13 @@ function updateItems(now, dt) {
       o.mesh.visible = false; o.ghost.visible = true; o.ice.visible = false; o.ooze.visible = false; o.seep.visible = false;
       o.tops.visible = false; o.gloss.visible = false; o.glossK = 0;
       const sc = R0 * 0.95;
+      o.rim.visible = false; o.crust.visible = false; o.bubbles.visible = false;
       o.ghost.scale.setScalar(sc); o.ghost.position.y = -ry * 0.86 + 0.004; o.ghost.rotation.z = now / 600;
       o.mat.opacity = 0.5;
     } else {
       o.mesh.visible = true; o.ghost.visible = false;
-      o.mesh.scale.set(rx, ry, rx);
+      const squash = o.landAt && now - o.landAt < 170 ? Math.sin(Math.PI * (now - o.landAt) / 170) : 0;
+      o.mesh.scale.set(rx * (1 + 0.09 * squash), ry * (1 - 0.24 * squash), rx * (1 + 0.09 * squash));
       // v17: 맛별 3D 토핑 — 메시와 같은 타원( rx, ry, rx )에 얹혀 눌리면 함께 납짝해진다. 생반죽(예약)·탄 숯덩이에는 안 보인다
       o.tops.visible = it.stage !== 'burnt';
       o.tops.scale.set(rx, ry, rx);
@@ -1309,6 +1384,23 @@ function updateItems(now, dt) {
       } else {
         o.tone.lerp(curTone, Math.min(1, dt / 140));
         o.mat.color.copy(o.tone);
+      }
+      // 가장자리 크러스트 = 지금 철판에 닿은 면 · 윗면 얼룩 = 이미 지져서 올라온 면
+      {
+        const cooking = it.stage === 'front' || it.stage === 'back';
+        const base = it.stage === 'back' ? (it.backBase || 0) : (it.frontBase || 0);
+        o.rim.visible = cooking && !o.flip && it.cook > 4;
+        if (o.rim.visible) {
+          o.rim.scale.set(rx, rx, ry);   // 링은 x축으로 눕혀져 있어 로컬 z 가 높이
+          browning(base + clamp(it.cook, 0, 100) / 100, o.rimMat.color);
+          if (it.cook >= 90) o.rimMat.color.lerp(_colT.set(0x8a2a08), clamp((it.cook - 90) / 10, 0, 1));
+        }
+        const flipHalf = o.flip && (now - o.flip.t0) / o.flip.dur < 0.5;
+        const crustK = it.stage === 'burnt' || flipHalf ? 0 : clamp((upDoneness(it) - 0.35) / 0.45, 0, 1);
+        o.crust.visible = crustK > 0.02;
+        if (o.crust.visible) { o.crust.scale.set(rx, ry, rx); o.crustMat.opacity = 0.9 * crustK; }
+        const frying = (cooking || (it.stage === 'press' && it.pressing)) && !o.flip && !it.dragging && !(it.frozenUntil > now);
+        updateBubbles(o, it, now, rx, frying);
       }
       // 탄 숯덩이
       if (it.stage === 'burnt') { o.mat.roughness = 0.98; o.mat.color.setRGB(0.055, 0.047, 0.040); }
@@ -1362,7 +1454,8 @@ function updateItems(now, dt) {
   // 사라진 아이템 정리
   for (const [id, o] of itemObjs) {
     if (!alive.has(id)) {
-      W.scene.remove(o.group); o.mat.dispose();
+      W.scene.remove(o.group); o.mat.dispose(); o.rimMat.dispose(); o.crustMat.dispose();
+      W.scene.remove(o.bubbles); o.bubbles.dispose();
       if (o.shadow) { W.scene.remove(o.shadow); o.shadow.geometry.dispose(); o.shadow.material.dispose(); }
       itemObjs.delete(id);
     }
@@ -3761,6 +3854,7 @@ export function item3D(id) {
     y: +o.group.position.y.toFixed(4), x: +o.group.position.x.toFixed(3), z: +o.group.position.z.toFixed(3),
     rx: +o.mesh.scale.x.toFixed(4), ry: +o.mesh.scale.y.toFixed(4), rz: +o.mesh.scale.z.toFixed(4),
     color: '#' + o.mat.color.getHexString(), flip: !!o.flip, stage: o.stage,
+    rim: o.rim.visible ? '#' + o.rimMat.color.getHexString() : null, crust: o.crust.visible ? +o.crustMat.opacity.toFixed(2) : 0, bubbles: o.bubbles.visible ? o.bubbleN : 0,
     // v25: ✨ 속 듬뿍 · 압착 퍼짐(반지름/두께) · 기름 광택 · 지글 거품
     extra: !!(o.obj && o.obj.extra), shaped: !!(o.obj && o.obj.shaped), foot: +o.foot.toFixed(3), thick: +o.thick.toFixed(3),
     gloss: +(o.glossK || 0).toFixed(3), glossVisible: !!(o.gloss && o.gloss.visible), glossOpacity: o.glossMat ? +o.glossMat.opacity.toFixed(3) : 0,

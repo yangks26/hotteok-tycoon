@@ -10,7 +10,7 @@
 // · /api/** (대기실)는 절대 캐시하지 않고 항상 네트워크로 보낸다. 목록만 여기 남겨 둔다.
 // · CACHE_VERSION 은 빌드마다 올라간다.
 // ASSETS / API_FILES 목록은 tests/build_manifest.py 가 src/**·api/** 를 훑어 자동으로 채운다(빠짐없이 포함 검증).
-const CACHE_VERSION = 'hotteok-tycoon-20261230-1157';
+const CACHE_VERSION = 'hotteok-tycoon-20261230-1344';
 
 // <assets:begin>
 // (tests/build_manifest.py 가 자동 생성 — src/**, api/** 를 빠짐없이 포함)

@@ -71,7 +71,7 @@ export function makeItem(ing, x, y) {
     pressOver: false, pressWarned: false, pressStuck: false, pressHoldMs: 0, stickT: 0, glossT: 0,
     burst: false, burstAt: 0, leakAt: 0, steam2At: 0,
     pressIdleAt: 0, pressAnimT: 0, steamAt: 0, ashAt: 0, burntAt: 0,
-    round: 0, frontBase: 0, backBase: 0, perfRounds: [false, false, false],
+    round: 0, frontBase: 0, backBase: 0, perfRounds: new Array(FLIP_TOTAL).fill(false),
     crisp: false, flipLog: [], zone: 'center', heat: CENTER_HEAT,
     // v25: 도마에서 직접 빚은 흔적 — shaped(3단계 빚기) · extra(✨ 속 듬뿍: 단가 +400원 · 과압 구간 78%)
     extra: false, shaped: false, bubbleAt: 0, sizzleN: 0,
@@ -1212,7 +1212,7 @@ function placeDough(it, ing, now) {
   it.pressing = false; it.pressQ = 0; it.pressDone = null; it.perfPress = false; it.pressIdleAt = 0;
   it.pressOver = false; it.pressWarned = false; it.pressStuck = false; it.pressHoldMs = 0;
   it.burst = false; it.burstAt = 0; it.leakAt = 0; it.stickT = 0; it.glossT = 0; it.steam2At = 0;
-  it.round = 0; it.frontBase = 0; it.backBase = 0; it.perfRounds = [false, false, false];
+  it.round = 0; it.frontBase = 0; it.backBase = 0; it.perfRounds = new Array(FLIP_TOTAL).fill(false);
   it.flipLog = []; it.flipAnimT = 0;
   it.crisp = now < S.oilBonusUntil;
   const h = heatOf(it); it.zone = h.zone; it.heat = h.mul;
@@ -1397,7 +1397,7 @@ export function finishPress(it, now, auto) {
     msg = '🛢️ 기름이 부족해 누르개가 달라붙어요! 기름병을 탭해 부으면 매끄럽게 떨어져요';
     kind = 'warn';
   } else if (perfect) {
-    msg = '👌 딱 좋게 눌림! 완벽 압착 (' + Math.round(q * 100) + '%)' + (glossy ? ' 반짝— 매끄럽게 떨어졌어요!' : '') + ' 이제 앞·뒤로 두 번 더 뒤집어가며 구우세요';
+    msg = '👌 딱 좋게 눌림! 완벽 압착 (' + Math.round(q * 100) + '%)' + (glossy ? ' 반짝— 매끄럽게 떨어졌어요!' : '') + ' 이제 지지다가 황금빛이 되면 한 번 더 뒤집어요';
     kind = 'gold';
   } else if (over) {
     msg = '😵 과압! ' + Math.round(overZone * 100) + '%를 넘겨 눌러 살짝 퍼졌어요 — 완벽 보너스는 없어요' + (it.extra ? ' (✨ 속 듬뿍은 과압 구간이 ' + Math.round(overZone * 100) + '%부터라 민감해요)' : '');
@@ -1447,7 +1447,7 @@ export function tapItem(id) {
   if (it.stage === 'reserved') { it.shakeT = now; SFX.sfxErr(); say('손이 반죽을 빚고 있어요 — 잠시만요!', 'info'); return false; }
 
   if (it.stage === 'front' || it.stage === 'back') {
-    // 3차: 한 면이 황금 구간이 되면 탭 — 라운드 0·1·2는 뒤집기, 라운드 3(마지막 면)은 건지기
+    // 3차: 한 면이 황금 구간이 되면 탭 — 라운드 0·1은 뒤집기, 라운드 2(마지막 면)는 건지기
     if (it.cook < GOLD_START) {
       it.shakeT = now; SFX.sfxErr();
       say(it.round === 0 ? '아직 덜 익었어요! 게이지 황금 구간에서 뒤집어요' : '아직 이 면이 덜 익었어요! 게이지 황금 구간을 기다리세요', 'warn');
@@ -1475,7 +1475,7 @@ export function tapItem(id) {
         it.pressQ = 0; it.pressDone = null; it.perfPress = false; it.pressing = false; it.pressIdleAt = now;
         SFX.sfxPressFlip(id);
         if (ui.itemXY) { const p = ui.itemXY(id); if (p) FX.spawnSteam(p.x, p.y, 6); }
-        say(perfect ? '✨ 완벽한 뒤집기 1/3! 이제 누르개로 꾹 눌러 주세요 (압력 게이지 황금 구간 55~85%에서 떼면 완벽 · 100%까지 누르면 터져요)' : '뒤집기 1/3! 누르개로 꾹 눌러 주세요 (압력 게이지 황금 구간 55~85%에서 떼면 완벽 · 100%까지 누르면 터져요)', perfect ? 'gold' : 'info');
+        say(perfect ? '✨ 완벽한 뒤집기 1/' + FLIP_TOTAL + '! 이제 누르개로 꾹 눌러 주세요 (압력 게이지 황금 구간 55~85%에서 떼면 완벽 · 100%까지 누르면 터져요)' : '뒤집기 1/' + FLIP_TOTAL + '! 누르개로 꾹 눌러 주세요 (압력 게이지 황금 구간 55~85%에서 떼면 완벽 · 100%까지 누르면 터져요)', perfect ? 'gold' : 'info');
       } else {
         it.round += 1;
         it.stage = ROUND_SIDE[it.round] || 'back';
@@ -1489,7 +1489,7 @@ export function tapItem(id) {
       return true;
     }
 
-    // ---- 라운드 3 마지막 면: 건져서 보온 쟁반으로 ----
+    // ---- 마지막 면: 건져서 보온 쟁반으로 ----
     if (S.tray.length >= S.trayCap) {
       it.shakeT = now; SFX.sfxErr();
       say('보온 쟁반이 가득 찼어요! 손님에게 먼저 서빙하세요', 'warn');
@@ -1695,7 +1695,7 @@ export function serveTraySlotTo(ci, slot) {
 // ===== v31: 🧂 시나몬 상시 병 도구 — 식용유 병처럼 조리대에 늘 놓인 3D 시나몬 병을 톡 누르거나 쟁반/철판 호떡 위로 끌어다 놓으면 바로 뿌려진다 =====
 //  · 미리 켜기(armed)/대기 팝업 없음 · 꿀+ 는 기존 원터치 armed 방식 유지
 //  · 원터치 톡: 지금 쟁반에 있는 일반 호떡 중 시나몬 요청 손님의 맛 우선 → 없으면 쟁반 맨 앞 일반 호떡
-//  · 드래그-드롭: 쟁반 속 일반 호떡 또는 철판 위 다 구워진(라운드 3/3 · 건질 수 있는) 호떡 위에 떨어뜨리면 즉시 적용
+//  · 드래그-드롭: 쟁반 속 일반 호떡 또는 철판 위 다 구워진(마지막 면 · 건질 수 있는) 호떡 위에 떨어뜨리면 즉시 적용
 export function cinnaPickTrayIndex() {
   const tray = S.tray || [];
   const plain = (t) => t && !t.cinna && !t.honeyPlus;
@@ -1708,7 +1708,7 @@ export function cinnaPickTrayIndex() {
   for (let i = 0; i < tray.length; i++) if (tray[i] && !tray[i].cinna) return i;
   return -1;
 }
-// 철판 위 '다 구워진(done)' 호떡 — 마지막 면(라운드 3/3)을 굽고 있어 바로 건질 수 있는 호떡
+// 철판 위 '다 구워진(done)' 호떡 — 마지막 면(마지막 면)을 굽고 있어 바로 건질 수 있는 호떡
 export function cinnaItemReady(it) {
   return !!it && (it.stage === 'front' || it.stage === 'back') && it.round >= FLIP_TOTAL;
 }

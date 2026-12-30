@@ -335,11 +335,11 @@ class Runner:
         """기존 기능 테스트가 무작위 돌풍·길고양이 자막에 흔들리지 않게 예약 시각을 멀리 묶어 둔다(6차 소동은 test_rev6에서 직접 검증)."""
         page.evaluate("() => { __ht.S.gustNextAt = performance.now() + 3600000; __ht.S.pestNextAt = performance.now() + 3600000; }")
 
-    def finish_cook(self, page, iid, rounds=(80, 80, 80, 82), hold_ms=None):
-        """4차 다회 뒤집기: 라운드0 뒤집기→누르개 홀드→라운드1→라운드2→라운드3 황금에서 건지기."""
+    def finish_cook(self, page, iid, rounds=(80, 80, 82), hold_ms=None):
+        """4차 다회 뒤집기: 라운드0 뒤집기→누르개 홀드→라운드1 뒤집기→라운드2 황금에서 건지기."""
         if hold_ms is None:
             hold_ms = self.press_ms(page, 0.70)   # v8: 황금 구간(55~85%) → 70% 지점에서 떼기
-        for r in range(3):
+        for r in range(2):
             page.evaluate("(a) => __ht.debug.setCook(a.id, a.v)", {"id": iid, "v": rounds[r]})
             page.wait_for_timeout(55)
             self.tap_item(page, iid)
@@ -351,21 +351,17 @@ class Runner:
                 ok, _ = self.wait_stage(page, iid, "back", 1.5)
                 if not ok:
                     return False
-            elif r == 1:
+            else:
                 ok, _ = self.wait_stage(page, iid, "front", 1.5)
                 if not ok:
                     return False
-            else:
-                ok, _ = self.wait_stage(page, iid, "back", 1.5)
-                if not ok:
-                    return False
-        page.evaluate("(a) => __ht.debug.setCook(a.id, a.v)", {"id": iid, "v": rounds[3]})
+        page.evaluate("(a) => __ht.debug.setCook(a.id, a.v)", {"id": iid, "v": rounds[-1]})
         page.wait_for_timeout(55)
         self.tap_item(page, iid)
         page.wait_for_timeout(80)
         return self.item_gone(page, iid)
 
-    def cook_one(self, page, ing, nx=None, ny=None, rounds=(80, 80, 80, 82), hold_ms=None):
+    def cook_one(self, page, ing, nx=None, ny=None, rounds=(80, 80, 82), hold_ms=None):
         iid = self.place(page, ing, nx, ny)
         if iid < 0:
             return -1
@@ -374,8 +370,8 @@ class Runner:
             return -1
         return iid
 
-    def cook_from_tub(self, page, ing, rounds=(80, 80, 80, 82), hold_ms=None):
-        """재료통 클릭 → 자동 빈 자리 투입 → 3번 뒤집기(첫 뒤집기 뒤 누르개 홀드) → 건지기. 사용된 item id 반환."""
+    def cook_from_tub(self, page, ing, rounds=(80, 80, 82), hold_ms=None):
+        """재료통 클릭 → 자동 빈 자리 투입 → 2번 뒤집기(첫 뒤집기 뒤 누르개 홀드) → 건지기. 사용된 item id 반환."""
         n0 = page.evaluate("() => __ht.S.craftLog.filter(c => c.type === 'place').length")
         self.tap_tub(page, ing)
         ok, _ = self.wait_until(lambda: page.evaluate("() => __ht.S.craftLog.filter(c => c.type === 'place').length") > n0, timeout=3.0, interval=0.04)
@@ -1050,7 +1046,7 @@ class Runner:
         fl = P.evaluate("(id) => ({ log: __ht.flipLog.slice(-1), t3: __ht.debug.item3D(id), it: (() => { const x = __ht.S.items.find(y => y.id === id); return x ? { stage: x.stage, round: x.round } : null; })() })", item3)
         ent = (fl["log"] or [{}])[-1]
         self.check("2e-3. [v7 3D 뒤집기] 호떡을 탭하면 3D 메쉬가 포물선으로 살짝 떴다가(높이 피크 >0.12m) X축으로 180° 실제 회전(약 0.28초, 프레임별 회전 기록)하며 착지한다 — 착지 뒤 회전각 0·윗면 색이 새 면 색으로 반전, flipLog에 {deg:180, dur:280, peakArc, peakRot, frames, landed} 기록",
-                   ent.get("deg") == 180 and ent.get("dur") == 280 and ent.get("peakRot", 0) > 2.6 and ent.get("peakArc", 0) > 0.12 and ent.get("frames", 0) >= 4 and ent.get("landed") is True
+                   ent.get("deg") == 180 and ent.get("dur") == 380 and ent.get("peakRot", 0) > 2.6 and ent.get("peakArc", 0) > 0.12 and ent.get("frames", 0) >= 4 and ent.get("landed") is True
                    and fl["t3"] and abs(fl["t3"]["rotX"]) < 0.08 and fl["it"] and fl["it"]["stage"] == "press" and fl["it"]["round"] == 0,
                    {"log": ent, "t3": fl["t3"], "it": fl["it"]})
         P.evaluate("(id) => { const it = __ht.S.items.find(x => x.id === id); if (it) { it.stage = 'front'; it.round = 0; it.cook = 0; it.readyChimed = false; } }", item3); P.wait_for_timeout(40)
@@ -1088,7 +1084,7 @@ class Runner:
                    and bool(mpix.get("green")) and mpix["green"][1] > mpix["green"][0] + 10 and mpix["green"][1] - mpix["green"][2] > 20,
                    {"bar": mbar, "info": minfo, "hud": mid_under.get("hud"), "pc": pc, "pix": mpix})
 
-        # ---- 2g. v7 압력 게이지 ②: 이어서 누르면 황금 구간(55~85%) — 그 구간에서 떼면 '👌 딱 좋게 눌림!' 완벽 압착 → 두 번 더 뒤집어 건져서 쟁반에 ----
+        # ---- 2g. v7 압력 게이지 ②: 이어서 누르면 황금 구간(55~85%) — 그 구간에서 떼면 '👌 딱 좋게 눌림!' 완벽 압착 → 한 번 더 뒤집어 건져서 쟁반에 ----
         n1 = len(self.sfx_names(P))
         xy = self.item_xy(P, item1)
         P.mouse.move(xy["x"], xy["y"]); P.mouse.down()
@@ -1106,8 +1102,8 @@ class Runner:
           requestAnimationFrame(tick); })""", item1)
         P.mouse.up(); P.wait_for_timeout(110)
         s = P.evaluate("(id) => { const it = __ht.S.items.find(x => x.id === id); return { stage: it.stage, round: it.round, pressDone: it.pressDone, perfPress: it.perfPress, log: __ht.S.pressLog.slice(-1)[0], names: __ht.sfxLog.slice(%d).map(e => e.name), done: __ht.sfxLog.slice(%d).filter(e => e.name === 'press_done').slice(-1)[0], toast: (__ht.toastLog[__ht.toastLog.length-1]||{}).text }; }" % (n1, n1), item1)
-        # 마저 두 번 더 뒤집어 건져서 쟁반에
-        for v, want in [(82, "front"), (82, "back")]:
+        # 마저 한 번 더 뒤집어 건져서 쟁반에
+        for v, want in [(82, "front")]:
             P.evaluate("(id) => __ht.debug.setCook(id, 82)", item1); P.wait_for_timeout(55)
             self.tap_item(P, item1); P.wait_for_timeout(80)
             okw, _ = self.wait_stage(P, item1, want, 1.2)
@@ -1115,7 +1111,7 @@ class Runner:
         P.evaluate("(id) => __ht.debug.setCook(id, 82)", item1); P.wait_for_timeout(55)
         self.tap_item(P, item1); P.wait_for_timeout(110)
         tr = P.evaluate("() => ({ tray: __ht.S.tray.map(c => ({ing: c.ing, perfect: c.perfect, press: c.press, thick: c.thick})), n: __ht.S.items.length })")
-        self.check("2g. [v7 황금 구간 릴리즈] 이어서 누르면 게이지가 황금 구간(55~85%%)에 들어서고('👌 딱 좋음! 떼세요 NN%%' 표시) 그때 떼면(≈70%%) '👌 딱 좋게 눌림!' 완벽 압착(pressLog perfect·heldMs %d~%d) → 뒷면 굽기 시작 → 두 번 더 뒤집어 건져서 보온 쟁반에 perfect:true로 저장" % (pc["perfect"], pc["perfectMax"]),
+        self.check("2g. [v7 황금 구간 릴리즈] 이어서 누르면 게이지가 황금 구간(55~85%%)에 들어서고('👌 딱 좋음! 떼세요 NN%%' 표시) 그때 떼면(≈70%%) '👌 딱 좋게 눌림!' 완벽 압착(pressLog perfect·heldMs %d~%d) → 뒷면 굽기 시작 → 한 번 더 뒤집어 건져서 보온 쟁반에 perfect:true로 저장" % (pc["perfect"], pc["perfectMax"]),
                    gauge_good["gauge"] and gauge_good["gauge"].get("inGood") is True and 0.55 <= gauge_good["q"] <= 0.85 and "딱 좋음" in (gauge_good["badge"] or "")
                    and s["stage"] == "back" and s["round"] == 1 and s["pressDone"] == "perfect" and s["perfPress"] is True
                    and s["log"]["item"] == item1 and s["log"]["quality"] == "perfect" and pc["perfect"] <= s["log"]["heldMs"] <= pc["perfectMax"]
@@ -1154,7 +1150,7 @@ class Runner:
                    and "press_hold" in s["names"] and s["done"].get("perfect") is True and s["hold"].get("ms", 0) >= pc["over"] - 10
                    and "완벽 압착" in (s["toast"] or "") and "딱 좋게 눌림" in (s["toast"] or ""),
                    {"mid": midp, "pre": pre2, "gauge": gauge_rel, "after": s})
-        for v, want in [(82, "front"), (82, "back")]:
+        for v, want in [(82, "front")]:
             P.evaluate("(id) => __ht.debug.setCook(id, 82)", item2); P.wait_for_timeout(55)
             self.tap_item(P, item2); P.wait_for_timeout(80)
             okw, _ = self.wait_stage(P, item2, want, 1.2)
@@ -1416,8 +1412,8 @@ class Runner:
         P.click("#cust0"); P.wait_for_timeout(140)
         tv_crisp = P.evaluate("() => (__ht.toastLog[__ht.toastLog.length-1]||{}).text")
         crisp_ok = tray_crisp.get("crisp") is True and tray_crisp.get("dry") is False and "바삭" in (tv_crisp or "") and "덜 바삭" not in (tv_crisp or "")
-        self.check("2x6. 기름 부족: 굽기 속도 ×1.22(v8 가운데 기본 0.037 → ≈0.0452 %/ms)·완성 '덜 바삭'(dry, 품질×0.85) / 기름을 부은 직후 완성은 '🛢️바삭'(crisp, ×1.1)",
-                   0.041 < rate_dry < 0.050 and dry_ok and crisp_ok,
+        self.check("2x6. 기름 부족: 굽기 속도 ×1.22(가운데 기본 0.0333 → ≈0.0407 %/ms)·완성 '덜 바삭'(dry, 품질×0.85) / 기름을 부은 직후 완성은 '🛢️바삭'(crisp, ×1.1)",
+                   0.037 < rate_dry < 0.045 and dry_ok and crisp_ok,
                    {"rate_dry": round(rate_dry, 4), "dry_ok": dry_ok, "crisp_ok": crisp_ok, "tv_dry": tv_dry, "tv_crisp": tv_crisp})
 
         # ---- 2x7. 기름 부족 경고 ----
@@ -1507,8 +1503,8 @@ class Runner:
         rate_center = self.rate_of(P, idt, 420)["rate"]
         P.evaluate("(id) => __ht.debug.setCook(id, 70)", idt); P.wait_for_timeout(50)
         rate_gold = self.rate_of(P, idt, 320)["rate"]
-        self.check("2x8a. [v8 빠른 굽기 템포] 가운데 강불 라운드0 실측 ≈ %.4f %%/ms(100/2700ms, 라운드 2.56~2.77초 · 4차 15.8초 합 → 10.66초 합으로 32.5%% 단축) · 황금 구간(66~90%%)은 0.36배 감속으로 게이지가 천천히 차 여유" % (100 / 2700.0),
-                   0.034 < rate_center < 0.0405 and 0.011 < rate_gold < 0.0155 and abs(rate_gold / rate_center - 0.36) < 0.06,
+        self.check("2x8a. [v8 빠른 굽기 템포] 가운데 강불 라운드0 실측 ≈ %.4f %%/ms(100/3000ms, 라운드 3.0~3.4초 · 3라운드 합 9.6초) · 황금 구간(66~90%%)은 0.36배 감속으로 게이지가 천천히 차 여유" % (100 / 3000.0),
+                   0.030 < rate_center < 0.0365 and 0.0105 < rate_gold < 0.0140 and abs(rate_gold / rate_center - 0.36) < 0.06,
                    {"rate_center": round(rate_center, 4), "rate_gold": round(rate_gold, 4), "ratio": round(rate_gold / rate_center, 3)})
         P.evaluate("() => { __ht.S.flipLog = []; __ht.S.oilBonusUntil = 0; }")
         P.evaluate("() => __ht.debug.clearItems()"); P.wait_for_timeout(50)
@@ -1523,36 +1519,34 @@ class Runner:
         idi = self.place(P, "honey", 0.5, 0.5); P.wait_for_timeout(60)
         st0 = P.evaluate("(id) => { const it = __ht.S.items.find(x => x.id === id); return {stage: it.stage, round: it.round}; }", idi)
         p_raw = P.evaluate(SURF, idi)
+        t_r0 = P.evaluate("(id) => __ht.debug.item3D(id)", idi)
         P.evaluate("(id) => __ht.debug.setCook(id, 80)", idi); P.wait_for_timeout(80)
-        p_r0 = P.evaluate(SURF, idi)
         self.tap_item(P, idi); P.wait_for_timeout(70)
         st1 = P.evaluate("(id) => { const it = __ht.S.items.find(x => x.id === id); return {stage: it.stage, round: it.round, toast: (__ht.toastLog[__ht.toastLog.length-1]||{}).text}; }", idi)
         self.holds(P, idi, pm)
         P.evaluate("(id) => __ht.debug.setCook(id, 80)", idi); P.wait_for_timeout(90)
         p_r1 = P.evaluate(SURF, idi)
-        self.tap_item(P, idi); P.wait_for_timeout(80)
+        t_r1 = P.evaluate("(id) => __ht.debug.item3D(id)", idi)
+        self.tap_item(P, idi); P.wait_for_timeout(700)
         st2 = P.evaluate("(id) => { const it = __ht.S.items.find(x => x.id === id); return {stage: it.stage, round: it.round}; }", idi)
-        P.evaluate("(id) => __ht.debug.setCook(id, 80)", idi); P.wait_for_timeout(90)
-        P.evaluate("(id) => __ht.debug.setCook(id, 86)", idi); P.wait_for_timeout(220)   # 더 깊은 황금 갈색(노릇함 검출)
-        p_r2 = P.evaluate(SURF, idi)
-        P.evaluate("(id) => __ht.debug.setCook(id, 80)", idi); P.wait_for_timeout(40)
-        self.tap_item(P, idi); P.wait_for_timeout(80)
-        st3 = P.evaluate("(id) => { const it = __ht.S.items.find(x => x.id === id); return {stage: it.stage, round: it.round}; }", idi)
         P.evaluate("(id) => __ht.debug.setCook(id, 80)", idi); P.wait_for_timeout(110)
-        st3["badge"] = P.evaluate("(id) => (__ht.render.G.drawnBadges.find(b => b.id === id) || {}).text", idi)
+        st2["badge"] = P.evaluate("(id) => (__ht.render.G.drawnBadges.find(b => b.id === id) || {}).text", idi)
+        p_r2 = P.evaluate(SURF, idi)
+        t_r2 = P.evaluate("(id) => __ht.debug.item3D(id)", idi)
         self.shot(P, "02_rev3_flip_last_round.png")
         P.evaluate("(id) => __ht.debug.setCook(id, 80)", idi); P.wait_for_timeout(55)
         self.tap_item(P, idi); P.wait_for_timeout(110)
         fin = P.evaluate("(id) => ({tray: __ht.S.tray.slice(-1)[0], flips: __ht.S.flipLog.filter(f => f.item === id), names: __ht.sfxLog.slice(%d).map(e => e.name), gone: !__ht.S.items.some(x => x.id === id)})" % n1, idi)
-        g_raw, g_r0, g_r2 = p_raw[0] - p_raw[2], p_r0[0] - p_r0[2], p_r2[0] - p_r2[2]
+        g_raw, g_r1, g_r2 = p_raw[0] - p_raw[2], p_r1[0] - p_r1[2], p_r2[0] - p_r2[2]
         flip_names = fin["names"].count("flip")
-        self.check("2x8b. 다회 뒤집기 루프: 앞(라운드0) 탭→'press' → 누르개 꾹 → 뒤(1) → 탭 뒤집기 2/3 → 앞(2) → 탭 3/3 → 뒤(3) '건져내기' → 보온 쟁반(flips:3, perfect) + 표면이 생반죽→연노릇→황금 갈색(goldness 증가) + flip 소리 3회",
-                   st0 == {"stage": "front", "round": 0} and st1["stage"] == "press" and st1["round"] == 0 and "뒤집기 1/3" in (st1["toast"] or "")
-                   and st2 == {"stage": "front", "round": 2} and st3["stage"] == "back" and st3["round"] == 3 and st3["badge"] == "건져내기!"
-                   and fin["gone"] and fin["tray"]["flips"] == 3 and fin["tray"]["perfect"] is True
-                   and [f["round"] for f in fin["flips"]] == [0, 1, 2] and [f["side"] for f in fin["flips"]] == ["front", "back", "front"] and all(f["perfect"] for f in fin["flips"])
-                   and flip_names >= 3 and g_r0 > g_raw and g_r2 > g_r0 + 20,
-                   {"st": [st0, st1["stage"], st2, st3], "flip_names": flip_names, "goldness": [g_raw, g_r0, g_r2], "tray": fin["tray"]})
+        browner = lambda h: int(h[1:3], 16) - int(h[5:7], 16)   # 표면색의 붉은기-푸른기 = 노릇함
+        self.check("2x8b. 2번 뒤집기: 앞(0) 탭→'press' → 누르개 꾹 → 뒤(1) → 탭 뒤집기 2/2 → 앞(2) '건져내기' → 보온 쟁반(flips:2, perfect) + 뒤집으면 노릇한 면이 올라오고 가장자리·거품 표현",
+                   st0 == {"stage": "front", "round": 0} and st1["stage"] == "press" and st1["round"] == 0 and "뒤집기 1/2" in (st1["toast"] or "")
+                   and st2["stage"] == "front" and st2["round"] == 2 and st2["badge"] == "건져내기!"
+                   and fin["gone"] and fin["tray"]["flips"] == 2 and fin["tray"]["perfect"] is True
+                   and [f["round"] for f in fin["flips"]] == [0, 1] and [f["side"] for f in fin["flips"]] == ["front", "back"] and all(f["perfect"] for f in fin["flips"])
+                   and flip_names >= 2 and browner(t_r1["color"]) > browner(t_r0["color"]) + 50 and t_r1["rim"] and t_r1["bubbles"] > 0 and t_r2["crust"] > 0.5,
+                   {"st": [st0, st1["stage"], st2], "flip_names": flip_names, "goldness": [g_raw, g_r1, g_r2], "look": [t_r1, t_r2], "tray": fin["tray"]})
 
         # ---- 2x9. 열 구역: 가운데 강불 1.0× vs 가장자리 약불 0.40× vs 가장자리 다 익은 호떡 보온 0.12× ----
         P.evaluate("() => { __ht.debug.clearItems(); __ht.S.tray = []; }"); P.wait_for_timeout(60)
@@ -1566,7 +1560,7 @@ class Runner:
         zi = P.evaluate("(a) => ({ c: __ht.S.items.find(x => x.id === a.c), e: __ht.S.items.find(x => x.id === a.e) }).e", {"c": idc, "e": ide})
         zA = P.evaluate("(id) => { const it = __ht.S.items.find(x => x.id === id); return { zone: it.zone, heat: it.heat }; }", idc)
         # 가장자리에 밀어둔 '다 익은(건져내기!)' 호떡 → 보온 0.12×
-        P.evaluate("(id) => { const it = __ht.S.items.find(x => x.id === id); it.round = 3; it.stage = 'back'; it.cook = 91; it.readyChimed = true; }", ide)
+        P.evaluate("(id) => { const it = __ht.S.items.find(x => x.id === id); it.round = 2; it.stage = 'front'; it.cook = 91; it.readyChimed = true; }", ide)
         P.wait_for_timeout(50)
         rBw = self.rate_of(P, ide, 420)["rate"]
         P.evaluate("(id) => __ht.debug.setCook(id, 20)", idc); P.wait_for_timeout(40)   # v8: 빠른 템포 — 기준(idc)가 황금 구간으로 넘어가 감속되지 않게 되돌린 뒤 측정
@@ -1584,7 +1578,7 @@ class Runner:
         P.evaluate("(id) => __ht.debug.setCook(id, 80)", ids); P.wait_for_timeout(60)
         self.tap_item(P, ids); P.wait_for_timeout(70)
         self.holds(P, ids, pm)
-        for v, want in [(82, "front"), (82, "back")]:
+        for v, want in [(82, "front")]:
             P.evaluate("(id) => __ht.debug.setCook(id, 82)", ids); P.wait_for_timeout(55)
             self.tap_item(P, ids); P.wait_for_timeout(80)
             self.wait_stage(P, ids, want, 1.2)
@@ -1739,11 +1733,11 @@ class Runner:
                    pressFull: __ht.CFG.PRESS_FULL_MS, pressGood: __ht.CFG.PRESS_ZONE_GOOD, pressOver: __ht.CFG.PRESS_ZONE_OVER };
         }""")
         b_ = bal["out"]
-        self.check("2y. [v7 밸런스 + v8 빠른 템포 + v25 대기시간 1.4배 여유] 손님 대기시간 여유 상향 — v25: normal 84s · busy 54s · gourmet 78s · group 95s · bomb 68s · vip 84s(기존 60/38/55/68/48/60의 약 1.4배) · 4면 굽기(누르개 황금 릴리즈 포함) 이론 완성 ≈%.2f초(라운드 %s·합 %.2f초 → %.2f초, 4차 대비 ×%.3f ≈ %.0f%% 단축, 목표 10~12초대) < busy 54초 · 누르기 %dms(1200→1000ms)에 황금 55~85%% 유지" % (bal["cook4"] / 1000.0, bal["R"], bal["sumOld"] / 1000.0, bal["sumR"] / 1000.0, bal["speedup"], (1 - 1 / bal["speedup"]) * 100, bal["pressFull"]),
+        self.check("2y. [v7 밸런스 + v8 빠른 템포 + v25 대기시간 1.4배 여유] 손님 대기시간 여유 상향 — v25: normal 84s · busy 54s · gourmet 78s · group 95s · bomb 68s · vip 84s(기존 60/38/55/68/48/60의 약 1.4배) · 3면 굽기(뒤집기 2번 · 누르개 황금 릴리즈 포함) 이론 완성 ≈%.2f초(라운드 %s·합 %.2f초 → %.2f초, 4차 대비 ×%.3f ≈ %.0f%% 단축, 목표 9~11초대) < busy 54초 · 누르기 %dms(1200→1000ms)에 황금 55~85%% 유지" % (bal["cook4"] / 1000.0, bal["R"], bal["sumOld"] / 1000.0, bal["sumR"] / 1000.0, bal["speedup"], (1 - 1 / bal["speedup"]) * 100, bal["pressFull"]),
                    b_["normal"]["p"] == 84000 and b_["busy"]["p"] == 54000 and b_["gourmet"]["p"] == 78000 and b_["group"]["p"] == 95000 and b_["bomb"]["p"] == 68000
                    and all(b_[k]["p"] == b_[k]["until"] for k in b_) and b_["busy"]["p"] >= 54000 and b_["normal"]["p"] >= 84000
                    and b_["bomb"]["need"] == 3 and b_["group"]["need"] == 2 and bal["cook4"] < 54000
-                   and 10000 <= bal["cook4"] <= 13000 and 1.40 <= bal["speedup"] <= 1.56 and max(bal["R"]) <= 3000 and min(bal["R"]) >= 2400
+                   and 9000 <= bal["cook4"] <= 11500 and len(bal["R"]) == 3 and max(bal["R"]) <= 3500 and min(bal["R"]) >= 2800
                    and 950 <= bal["pressFull"] <= 1000 and abs(bal["pressGood"] - 0.55) < 0.001 and abs(bal["pressOver"] - 0.85) < 0.001, bal)
         self.shot(P, "02_rev5_balance.png")
 
@@ -1816,7 +1810,7 @@ class Runner:
                    and "press_burst" in s["sfx"] and s["burstParts"] > 0 and s["burstToast"],
                    {"mid": mid_over, "s": s})
         # 터진 호떡을 끝까지 구워 건지기
-        for v, want in [(80, "front"), (80, "back")]:
+        for v, want in [(80, "front")]:
             P.evaluate("(id) => __ht.debug.setCook(id, %d)" % v, iover); P.wait_for_timeout(55)
             self.tap_item(P, iover); P.wait_for_timeout(80)
             self.wait_stage(P, iover, want, 1.2)
@@ -1833,7 +1827,7 @@ class Runner:
         P.evaluate("(id) => __ht.debug.setCook(id, 80)", ilight); P.wait_for_timeout(55)
         self.tap_item(P, ilight); self.wait_stage(P, ilight, "press", 1.2)
         self.press_release_frac(P, ilight, 0.88); P.wait_for_timeout(90)
-        for v, want in [(80, "front"), (80, "back")]:
+        for v, want in [(80, "front")]:
             P.evaluate("(id) => __ht.debug.setCook(id, %d)" % v, ilight); P.wait_for_timeout(55)
             self.tap_item(P, ilight); P.wait_for_timeout(80)
             self.wait_stage(P, ilight, want, 1.2)
@@ -1930,7 +1924,6 @@ class Runner:
         P.evaluate("(id) => __ht.debug.setCook(id, 80)", icr); P.wait_for_timeout(55)
         self.tap_item(P, icr); self.wait_stage(P, icr, "press", 1.2); self.holds(P, icr, pm); self.wait_stage(P, icr, "back", 1.2)
         P.evaluate("(id) => __ht.debug.setCook(id, 80)", icr); P.wait_for_timeout(55); self.tap_item(P, icr); self.wait_stage(P, icr, "front", 1.2)
-        P.evaluate("(id) => __ht.debug.setCook(id, 80)", icr); P.wait_for_timeout(55); self.tap_item(P, icr); self.wait_stage(P, icr, "back", 1.2)
         P.evaluate("(id) => __ht.debug.setCook(id, 80)", icr); P.wait_for_timeout(130)
         cap_js = """(a) => new Promise((res) => {
           __ht.debug.setCook(a.id, a.cook);
@@ -1995,8 +1988,8 @@ class Runner:
                 break
         tr = P.evaluate("() => ({n: __ht.S.tray.length, tc: document.getElementById('trayCount').textContent, full: document.getElementById('trayHead').classList.contains('full'), filled: document.querySelectorAll('.trayslot.filled').length})")
         id9 = self.place(P, "honey", 0.5, 0.5)
-        for r in range(3):
-            P.evaluate("(a) => __ht.debug.setCook(a.id, a.v)", {"id": id9, "v": 80 if r < 2 else 82}); P.wait_for_timeout(55)
+        for r in range(2):
+            P.evaluate("(a) => __ht.debug.setCook(a.id, a.v)", {"id": id9, "v": 80}); P.wait_for_timeout(55)
             self.tap_item(P, id9); P.wait_for_timeout(70)
             if r == 0:
                 self.wait_stage(P, id9, "press", 1.5); self.holds(P, id9, pm); self.wait_stage(P, id9, "back", 1.5)
@@ -2006,7 +1999,7 @@ class Runner:
         self.tap_item(P, id9); P.wait_for_timeout(120)
         s = P.evaluate("(id) => { const it = __ht.S.items.find(x => x.id === id); return {tray: __ht.S.tray.length, stage: it && it.stage, toast: (__ht.toastLog[__ht.toastLog.length-1]||{}).text, names: __ht.sfxLog.slice(%d).map(e => e.name), filled: document.querySelectorAll('.trayslot.filled').length}; }" % n1, id9)
         self.check("2r. 보온 쟁반 최대 8개: 가득 찬 상태에서 9번째 건지기 차단(안내·err) + 슬롯 8칸 모두 표시",
-                   tr["n"] == 8 and tr["tc"] == "8/8" and tr["full"] and s["tray"] == 8 and s["stage"] == "back" and "가득" in (s["toast"] or "") and s["filled"] == 8 and "err" in s["names"], [tr, s])
+                   tr["n"] == 8 and tr["tc"] == "8/8" and tr["full"] and s["tray"] == 8 and s["stage"] == "front" and "가득" in (s["toast"] or "") and s["filled"] == 8 and "err" in s["names"], [tr, s])
         self.shot(P, "02_solo_tray_full.png")
         P.evaluate("(id) => __ht.debug.setCook(id, 66)", id9)   # v8: 스크린샷 동안 타지 않게 황금 구간으로 되돌림
         P.evaluate("() => __ht.debug.setCustomer(0, 'normal', 'honey', 1)"); P.wait_for_timeout(90)
@@ -4241,7 +4234,7 @@ class Runner:
                    stp["step"] == 2 and ("누르개" in stp["text"] or "딱 좋음" in stp["text"]) and ("지금" in fr["text"] or fr["sub"] == "flip-ready") and (hv or {}).get("done") == "perfect" and bool(ok3) and st3["step"] == 3 and "건지" in (st3["title"] + st3["text"]), {"fr": fr, "press": stp, "hold": hv, "st3": st3})
         self.shot(P, "17_rev17_tut_step3.png")
         # 3단계: 뒤집기 2회 + 마지막 면 바삭 → 건지기 → step 4 (쟁반 1)
-        for v in (80, 80, 82):
+        for v in (80, 82):
             P.evaluate("(a) => __ht.debug.setCook(a.id, a.v)", {"id": iid, "v": v}); P.wait_for_timeout(90)
             self.tap_item(P, iid); P.wait_for_timeout(320)
         ok4, _ = self.wait_until(lambda: P.evaluate("() => __ht.tutorial.state().step === 4"), timeout=2.5, interval=0.05)
@@ -4501,7 +4494,7 @@ class Runner:
         P.evaluate("(id) => __ht.debug.setCook(id, 80)", iid); P.wait_for_timeout(60)
         self.tap_item(P, iid); self.wait_stage(P, iid, "press", 1.5)
         self.holds(P, iid, self.press_ms(P, 0.70)); self.wait_stage(P, iid, "back", 1.5); P.wait_for_timeout(80)
-        for v in (80, 80):
+        for v in (80,):
             P.evaluate("(a) => __ht.debug.setCook(a.id, a.v)", {"id": iid, "v": v}); P.wait_for_timeout(60)
             self.tap_item(P, iid); P.wait_for_timeout(140)
         P.evaluate("(id) => __ht.debug.setCook(id, 84)", iid); P.wait_for_timeout(80)
@@ -4513,7 +4506,7 @@ class Runner:
         kinds = [x["kind"] for x in hv["log"] if x.get("kind") in ("flip", "perfect", "serve")]
         self.check("18d. [모바일 햅틱] navigator.vibrate 지원 환경(모의)에서 — 뒤집기(12ms) · 압착 딱 좋음/퍼펙트(18ms) · 서빙(15ms) 순간마다 10~20ms 짧은 진동이 울린다(vibrate 호출 %s · kinds %s · supported %s · 모두 10~20ms %s)" % (hv["vib"], kinds, hv["st"]["supported"], all(10 <= m <= 20 for m in hv["vib"])),
                    hs0["supported"] is True and hs0["ms"] == {"flip": 12, "perfect": 18, "serve": 15}
-                   and hv["vib"] == [12, 18, 12, 12, 15] and kinds == ["flip", "perfect", "flip", "flip", "serve"]
+                   and hv["vib"] == [12, 18, 12, 15] and kinds == ["flip", "perfect", "flip", "serve"]
                    and all(x.get("ok") is True and x.get("supported") is True and 10 <= x.get("ms", 0) <= 20 for x in hv["log"])
                    and hv["press"] == "perfect" and hv["served"] == 1 and hv["tray"] == 0, hv)
         P.evaluate("() => { __ht.debug.clearItems(); __ht.S.tray = []; }")
@@ -4546,7 +4539,7 @@ class Runner:
         P.evaluate("(id) => __ht.debug.setCook(id, 80)", gi); P.wait_for_timeout(60)
         self.tap_item(P, gi); self.wait_stage(P, gi, "press", 1.5)
         self.holds(P, gi, self.press_ms(P, 0.70)); self.wait_stage(P, gi, "back", 1.5); P.wait_for_timeout(70)
-        for v in (80, 80):
+        for v in (80,):
             P.evaluate("(a) => __ht.debug.setCook(a.id, a.v)", {"id": gi, "v": v}); P.wait_for_timeout(60)
             self.tap_item(P, gi); P.wait_for_timeout(140)
         # 마지막 면은 같은 태스크에서 쿠킹 84%로 고정해 바로 건지기(헤드리스 클릭 지연으로 완벽 상한 88%를 넘지 않게 결정적)
@@ -7305,7 +7298,7 @@ class Runner:
         A.wait_for_timeout(500)
         vis0 = A.evaluate("""() => { const o = {}; for (const k in window.__r29) { const t = __ht.debug.item3D(window.__r29[k]); o[k] = { color: t.color, tops: t.tops, topMeshes: t.topMeshes, kinds: t.topsKinds, seep: t.seep, seepColor: t.seepColor }; } return o; }""")
         # 굽기(마지막 라운드) 상태 → 표면 색 변화 + 아이스크림 스쿱 등장 + 배어 나오는 속
-        A.evaluate("""() => { for (const k in window.__r29) { const it = __ht.S.items.find(x => x.id === window.__r29[k]); it.round = 3; it.cook = 72; it.frontBase = 1; it.backBase = 1; } }""")
+        A.evaluate("""() => { for (const k in window.__r29) { const it = __ht.S.items.find(x => x.id === window.__r29[k]); it.round = 2; it.cook = 72; it.frontBase = 1; it.backBase = 1; } }""")
         A.wait_for_timeout(500)
         vis1 = A.evaluate("""() => { const o = {}; for (const k in window.__r29) { const t = __ht.debug.item3D(window.__r29[k]); o[k] = { color: t.color, tops: t.tops, topMeshes: t.topMeshes, seep: t.seep, seepColor: t.seepColor }; } return o; }""")
         self.shot(A, "29_rev29_six_hotteok_1280x800.png")
@@ -7939,10 +7932,10 @@ class Runner:
         P.evaluate(r"""(id) => { const d = __ht.debug, S = __ht.S;
           d.setCook(id, 80); d.tapItem(id);
           d.pressDown(id); const it = S.items.find(x => x.id === id); if (it) it.pressT0 = S.now - 700; d.pressUp(id);
-          d.setCook(id, 80); d.tapItem(id); d.setCook(id, 80); d.tapItem(id); d.setCook(id, 84);
+          d.setCook(id, 80); d.tapItem(id); d.setCook(id, 84);
         }""", iid); P.wait_for_timeout(80)
         for _ in range(4):
-            P.evaluate("(id) => { const d = __ht.debug, it = __ht.S.items.find(x => x.id === id); if (!it) return; if (it.round < 3) { d.setCook(id, 60); d.tapItem(id); } d.setCook(id, 28); }", iid)
+            P.evaluate("(id) => { const d = __ht.debug, it = __ht.S.items.find(x => x.id === id); if (!it) return; if (it.round < 2) { d.setCook(id, 60); d.tapItem(id); } d.setCook(id, 28); }", iid)
             P.wait_for_timeout(30)
         # 아직 다 안 구워진(round 0) 호떡에 드래그하면 거절 — 먼저 검증
         iid2 = P.evaluate("() => __ht.debug.place('honey', 0.24, 0.24)")
@@ -8323,10 +8316,10 @@ class Runner:
         P.evaluate(r"""(id) => { const d = __ht.debug, S = __ht.S;
           d.setCook(id, 80); d.tapItem(id);
           d.pressDown(id); const it = S.items.find(x => x.id === id); if (it) it.pressT0 = S.now - 700; d.pressUp(id);
-          d.setCook(id, 80); d.tapItem(id); d.setCook(id, 80); d.tapItem(id); d.setCook(id, 84);
+          d.setCook(id, 80); d.tapItem(id); d.setCook(id, 84);
         }""", iid); P.wait_for_timeout(80)
         for _ in range(4):
-            P.evaluate("(id) => { const d = __ht.debug, it = __ht.S.items.find(x => x.id === id); if (!it) return; if (it.round < 3) { d.setCook(id, 60); d.tapItem(id); } d.setCook(id, 28); }", iid)
+            P.evaluate("(id) => { const d = __ht.debug, it = __ht.S.items.find(x => x.id === id); if (!it) return; if (it.round < 2) { d.setCook(id, 60); d.tapItem(id); } d.setCook(id, 28); }", iid)
             P.wait_for_timeout(30)
         P.evaluate("(id) => { clearInterval(window.__keepC); window.__keepC = setInterval(() => __ht.debug.setCook(id, 30), 15); }", iid)
         iid2 = P.evaluate("() => __ht.debug.place('cheese', 0.24, 0.24)")

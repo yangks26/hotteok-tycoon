@@ -1,5 +1,5 @@
 // 달콤 바삭 호떡 타이쿤 — AI 사장님 (난이도: 보통/어려움) — 4차 자유 철판 버전
-// 가운데 화구에서 반죽 굽기 → 황금 구간 뒤집기(1/3) → 누르개 대기 → 두 번 더 뒤집기 → 다 익으면 가장자리로 밀어 보온 대기 → 서빙 → 새 반죽 올리기 → 견제 공격.
+// 가운데 화구에서 반죽 굽기 → 황금 구간 뒤집기(1/3) → 누르개 대기 → 한 번 더 뒤집기 → 다 익으면 가장자리로 밀어 보온 대기 → 서빙 → 새 반죽 올리기 → 견제 공격.
 // tick() 은 이벤트 배열을 돌려준다: {type:'attack', kind} | {type:'win'} | {type:'served', amount} | {type:'burn'}
 import {
   ING, ING_ORDER, TARGET, FLIP_TOTAL, ROUND_SIDE, ROUND_COOK_MS, cookRateMul,
@@ -125,7 +125,7 @@ export function createBot(cfg) {
       if (!spot) return false;
       const h = {
         id: ++this.nextItemId, stage: 'front', ing: rushOn ? this.rushIng : randBotIng(),
-        x: spot.x, y: spot.y, cook: 0, round: 0, perfRounds: [false, false, false], plan: 0, perfF: false,
+        x: spot.x, y: spot.y, cook: 0, round: 0, perfRounds: new Array(FLIP_TOTAL).fill(false), plan: 0, perfF: false,
         frozenUntil: 0, pressUntil: 0, holdUntil: 0, mistake: false,
       };
       const p = makePlan(0, cfg.id === 'hard' ? 0.025 : 0.10);
