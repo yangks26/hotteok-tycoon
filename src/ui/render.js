@@ -3162,52 +3162,53 @@ function drawOverlay(now, dt) {
     const inWarn = it.cook >= WARN_START && it.cook < BURN_AT;
     const crispBonus = now < (S.oilBonusUntil || 0);
     const crispyReady = last(it) && (it.cook >= CRISPY_COOK_MIN || crispBonus);
-    // v8: 익힘 링도 반지름을 살짝 키우고 선을 굵게 — 손가락 바깥에서도 현재 익힘/황금 링이 한눈에 보인다
-    const R = Math.max(r * 1.32, 18);
+    // 익힘 링: 평소엔 얇고 흐리게, 완벽 구간(PERFECT_A~B)만 밝은 띠로 표시, 타기 직전에만 굵은 빨강 + 검은 연기
+    const R = Math.max(r * 1.2, 17);
     const a0 = -Math.PI / 2;
-    // 황금 구간 하이라이트 링
-    if (inGold) {
-      const pulse = 0.55 + 0.35 * Math.sin(now / 110);
-      ctx.save();
-      ctx.strokeStyle = inWarn ? 'rgba(255,110,80,' + pulse + ')' : (crispyReady ? 'rgba(255,166,40,' + pulse + ')' : (last(it) ? 'rgba(159,231,255,' + pulse + ')' : 'rgba(255,214,96,' + pulse + ')'));
-      ctx.shadowColor = inWarn ? '#ff6b4a' : (crispyReady ? '#ff8a1e' : (last(it) ? '#7fd8ff' : '#ffcf5c')); ctx.shadowBlur = inWarn ? 20 : (crispyReady ? 22 : 16);
-      ctx.lineWidth = inWarn ? 5.4 : (crispyReady ? 5.4 : 4.4);
-      ctx.beginPath(); ctx.ellipse(x, y, R + 5, R * 0.82 + 5, 0, 0, Math.PI * 2); ctx.stroke();
-      ctx.restore();
-      if (inPerfect && !inWarn) {
-        ctx.save(); ctx.fillStyle = crispyReady ? 'rgba(255,232,160,' + (0.7 + 0.3 * Math.sin(now / 90)) + ')' : 'rgba(255,245,190,' + (0.7 + 0.3 * Math.sin(now / 90)) + ')';
-        for (let k = 0; k < 4; k++) { const a = now / 500 + k * Math.PI / 2; star(ctx, x + Math.cos(a) * (R + 10), y + Math.sin(a) * (R * 0.82 + 10), 2.6 + Math.sin(now / 130 + k) * 1.1); }
-        ctx.restore();
-      }
-    }
-    if (inWarn && !fever) {
-      ctx.save(); ctx.fillStyle = 'rgba(255,90,70,' + (0.65 + 0.35 * Math.sin(now / 70)) + ')';
-      ctx.font = '900 ' + Math.round(r * 0.62) + 'px sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-      ctx.fillText('!', x + R * 0.78, y - R * 0.7);
-      ctx.restore();
-    }
-    // 익힘 게이지 링 (타원형 — 사선 철판 위 3D 평면 투영에 맞춤)
-    const rx = R + 5, ry = R * 0.82 + 5;
+    const at = (v) => a0 + Math.PI * 2 * (v / 100);
+    const rx = R + 4, ry = R * 0.82 + 4;
     G.itemRings.set(it.id, { x, y, rx, ry, kind: 'cook' });
-    ctx.save(); ctx.lineCap = 'round';
-    ctx.lineWidth = 5.2; ctx.strokeStyle = 'rgba(8, 6, 3, 0.64)'; ctx.beginPath(); ctx.ellipse(x, y, rx, ry, 0, 0, Math.PI * 2); ctx.stroke();
+    ctx.save(); ctx.lineCap = 'butt';
     const arc = (from, to, col, lw, blur, scol) => {
       ctx.lineWidth = lw; ctx.strokeStyle = col;
       if (blur) { ctx.shadowColor = scol; ctx.shadowBlur = blur; } else ctx.shadowBlur = 0;
-      // 타원 위 진행 아크 (각도 파라메트릭)
       ctx.beginPath();
       const steps = Math.max(6, Math.ceil((to - from) / 0.14));
       for (let i = 0; i <= steps; i++) { const a = from + (to - from) * i / steps; const px2 = x + Math.cos(a) * rx, py2 = y + Math.sin(a) * ry; if (i === 0) ctx.moveTo(px2, py2); else ctx.lineTo(px2, py2); }
       ctx.stroke(); ctx.shadowBlur = 0;
     };
-    arc(a0, a0 + Math.PI * 2 * (GOLD_START / 100), 'rgba(255,255,255,0.30)', 3.0);
-    arc(a0 + Math.PI * 2 * (GOLD_START / 100), a0 + Math.PI * 2 * (WARN_START / 100), crispyReady ? 'rgba(255,160,40,0.92)' : (last(it) ? 'rgba(140,220,255,0.72)' : 'rgba(255,205,80,0.80)'), 3.2);
-    arc(a0 + Math.PI * 2 * (WARN_START / 100), a0 + Math.PI * 2, 'rgba(255,95,70,0.85)', 3.2);
-    if (it.cook > 0.5) arc(a0, a0 + Math.PI * 2 * clamp(it.cook, 0, 100) / 100, inWarn ? '#ff6b4a' : (inGold ? (crispyReady ? '#ffb02e' : (last(it) ? '#9fe7ff' : '#ffd75e')) : '#f4e3bd'), 5.6,
-      crispyReady ? 12 : (inGold ? 8 : 0), inWarn ? '#ff5a3a' : (crispyReady ? '#ff8a1e' : (last(it) ? '#7fd8ff' : '#ffcf5c')));
-    const pEnd = a0 + Math.PI * 2 * clamp(it.cook, 0, 100) / 100;
-    ctx.fillStyle = inWarn ? '#fff0ea' : (crispyReady ? '#fff2c8' : '#fff6d8');
-    ctx.beginPath(); ctx.arc(x + Math.cos(pEnd) * rx, y + Math.sin(pEnd) * ry, 4.2, 0, Math.PI * 2); ctx.fill();
+    const perfCol = crispyReady ? '#ffb02e' : (last(it) ? '#9fe7ff' : '#7dff9e');
+    const warnPulse = 0.5 + 0.5 * Math.sin(now / 80);
+    if (inWarn) {
+      arc(a0, a0 + Math.PI * 2, 'rgba(255,70,50,' + (0.35 + 0.35 * warnPulse) + ')', 6, 18, '#ff3a20');
+      arc(a0, at(clamp(it.cook, 0, 100)), '#ff4a32', 6, 10, '#ff3a20');
+    } else {
+      arc(a0, a0 + Math.PI * 2, 'rgba(8, 6, 3, 0.34)', 2.6);
+      if (inPerfect) arc(a0, a0 + Math.PI * 2, perfCol, 3.4 + 0.8 * Math.sin(now / 90), 18, perfCol);   // 지금!
+      // 완벽 구간 띠 — 언제 눌러야 하는지 처음부터 보인다
+      arc(at(PERFECT_A), at(PERFECT_B), 'rgba(8, 6, 3, 0.7)', 8);
+      arc(at(PERFECT_A), at(PERFECT_B), perfCol, 5.2, inPerfect ? 16 : 0, perfCol);
+      if (it.cook > 0.5) arc(a0, at(Math.min(it.cook, PERFECT_A)), 'rgba(255,240,206,0.80)', 2.4);
+    }
+    const pEnd = at(clamp(it.cook, 0, 100));
+    const dotR = inPerfect ? 4.6 + 0.9 * Math.sin(now / 90) : 3.6;
+    ctx.fillStyle = inWarn ? '#fff0ea' : '#ffffff'; ctx.strokeStyle = 'rgba(8,6,3,0.7)'; ctx.lineWidth = 1.4;
+    ctx.beginPath(); ctx.arc(x + Math.cos(pEnd) * rx, y + Math.sin(pEnd) * ry, dotR, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+    if (inWarn && !fever) {
+      // 검은 연기 — 타기 직전 (흰 김 위에서도 보이게 진하고 크게)
+      for (let k = 0; k < 9; k++) {
+        const ph = ((now / 850) + k / 9) % 1;
+        const sx = x + Math.sin(k * 2.4 + now / 420) * r * 0.55 + (ph * r * 0.5);
+        const sy = y - r * 0.15 - ph * r * 2.0, sr = r * (0.3 + 0.42 * ph);
+        const al = 0.92 * (1 - ph * 0.8);
+        const g2 = ctx.createRadialGradient(sx, sy, 0, sx, sy, sr);
+        g2.addColorStop(0, 'rgba(24,18,16,' + al + ')'); g2.addColorStop(0.55, 'rgba(34,26,22,' + (al * 0.7) + ')'); g2.addColorStop(1, 'rgba(34,26,22,0)');
+        ctx.fillStyle = g2; ctx.beginPath(); ctx.arc(sx, sy, sr, 0, Math.PI * 2); ctx.fill();
+      }
+      ctx.fillStyle = 'rgba(255,90,70,' + (0.65 + 0.35 * Math.sin(now / 70)) + ')';
+      ctx.font = '900 ' + Math.round(r * 0.62) + 'px sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      ctx.fillText('!', x + R * 0.9, y - R * 0.75);
+    }
     if (fever) { const capA = a0 + Math.PI * 2 * FEVER_CAP / 100; ctx.strokeStyle = '#ff9b3d'; ctx.lineWidth = 2.5; ctx.beginPath(); ctx.ellipse(x, y, rx + 5, ry + 5, 0, capA - 0.1, capA + 0.1); ctx.stroke(); }
     if (it.flashT && now - it.flashT < 620) {
       const k = (now - it.flashT) / 620; ctx.save(); ctx.globalAlpha = 1 - k; ctx.strokeStyle = last(it) ? '#9fe7ff' : '#ffe066'; ctx.lineWidth = 3;
