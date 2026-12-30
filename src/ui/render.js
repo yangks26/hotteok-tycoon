@@ -2957,6 +2957,7 @@ function drawOverlay(now, dt) {
     const ing = ING[bs.ing] || ING.honey;
     const bp = project(LAYOUT.bench.board.x, LAYOUT.bench.board.y + 0.12, LAYOUT.bench.board.z);
     const txt = bs.step === 1 ? ('1/3 🫓 반죽 펴기 · 톡 → ' + ing.emoji + ' ' + ing.name + ' 속 넣기')
+      : bs.step === 2 && S.bench.shape && S.bench.shape.fromBtn ? (S.bench.shape.honey ? '🍯 꿀 듬뿍! · 도마 톡 → 철판' : ing.emoji + ' ' + ing.name + ' 담음 · 도마 톡 → 철판')
       : bs.step === 2 ? (S.bench.shape && S.bench.shape.honey ? '2/3 🍯 꿀 듬뿍! · 톡 → 오므리기' : bs.extra ? '2/3 ✨ 속 듬뿍! · 톡 → 오므리기' : '2/3 ' + ing.emoji + ' 속 넣음 · 톡 → 오므리기')
       : (S.bench.shape && S.bench.shape.honey ? '3/3 🍯 꿀 듬뿍 완료 · 철판으로 끌기' : '3/3 🙌 오므리기 완료 · 철판으로 끌기');
     ctx.font = '800 11px Jua, "Noto Sans KR", sans-serif';

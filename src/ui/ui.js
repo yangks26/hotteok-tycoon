@@ -552,7 +552,8 @@ export function initUI() {
         const dblb = dtb <= PLATE_DBL_MS && distb <= PLATE_DBL_PX;
         if (dblb) lastBoardTap = { t: 0, x: 0, y: 0 }; else lastBoardTap = { t: nowT, x: p.x, y: p.y };
         engine.tapBoard({ dbl: dblb });
-      } else engine.tapTub(d.id);
+      } else if (ING[d.id]) engine.pickFilling(d.id);
+      else engine.tapTub(d.id);
       return;
     }
     const bk = R.hitBench(p.x, p.y);
@@ -574,7 +575,7 @@ export function initUI() {
     if (onPlate) {
       const n = R.pxToNorm(p.x, p.y);
       engine.selectIng(d.id); engine.requestCraft(d.id, { x: n.x, y: n.y });
-    } else if (bk === 'board') { engine.tapTub(d.id); }
+    } else if (bk === 'board') { if (ING[d.id]) engine.pickFilling(d.id); else engine.tapTub(d.id); }
   };
   el.stove.addEventListener('pointerup', (e) => finishPointer(e, false));
   el.stove.addEventListener('pointercancel', (e) => finishPointer(e, true));
@@ -694,7 +695,7 @@ export function initUI() {
       if (!tubDrag || tubDrag.pid !== e.pointerId) return;
       const d = tubDrag; tubDrag = null; R.G.drag = null;
       if (e.type === 'pointercancel') return;
-      if (!d.moved) { engine.tapTub(d.id); return; }
+      if (!d.moved) { if (ING[d.id]) engine.pickFilling(d.id); else engine.tapTub(d.id); return; }
       const p = R.clientToCanvas(e.clientX, e.clientY);
       const onPlate = R.hitPlate(p.x, p.y);
       S.tubDragLog = S.tubDragLog || [];
@@ -837,7 +838,7 @@ export function initUI() {
       engine.selectIng(ingId);
       return;
     }
-    if (k === ' ' || k === 'spacebar') { e.preventDefault(); if (!e.repeat) engine.tapTub(S.fill); }   // 선택 재료로 가운데 빈 자리에 빚기
+    if (k === ' ' || k === 'spacebar') { e.preventDefault(); if (!e.repeat) if (engine.boardHoneyReady()) engine.placeShapedBoard(null, null); else engine.pickFilling(S.fill); }   // 도마에 담기 → 한 번 더 누르면 철판
     else if ('zxc'.includes(k)) { if (!e.repeat) engine.tapCustomer('zxc'.indexOf(k)); e.preventDefault(); }
     else if (k === 'g') { if (!e.repeat) engine.greetAllCustomers(); e.preventDefault(); }   // v27: G = 손님 모두에게 인사
     else if (k === 'o') { if (!e.repeat) engine.pourOil(); e.preventDefault(); }
@@ -1429,6 +1430,7 @@ export function updateHud(now, force) {
       if (id === 'honey') {
         // 도마에 속 넣은 반죽이 있으면 꿀 버튼이 '꿀 더'로 바뀐다
         const more = engine.boardHoneyReady() && !S.bench.shape.honey;
+        b.classList.toggle('want', more && S.customers.some((c) => c && c.extra === 'extraHoney'));   // 꿀+ 손님이 있을 때만 반짝
         if (b.classList.contains('more') !== more) {
           b.classList.toggle('more', more);
           b.querySelector('b').textContent = more ? '꿀 더!' : (ING.honey.short || '꿀');

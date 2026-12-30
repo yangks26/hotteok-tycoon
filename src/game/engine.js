@@ -87,7 +87,7 @@ export function itemById(id) {
   return null;
 }
 // v25: 도마 위 직접 빚기 상태 — step 0(생반죽 동그란 공) → 1(반죽 펴짐) → 2(속 넣음) → 3(오므리기 완료)
-function newBoardShape() { return { step: 0, ing: null, extra: false, honey: false, t0: 0, changeT: 0, extraAt: 0, lastFoldTapAt: 0 }; }
+function newBoardShape() { return { step: 0, ing: null, extra: false, honey: false, fromBtn: false, t0: 0, changeT: 0, extraAt: 0, lastFoldTapAt: 0 }; }
 function removeItem(it) {
   const k = S.items.indexOf(it);
   if (k >= 0) S.items.splice(k, 1);
@@ -307,7 +307,7 @@ export function resetGame(mode, opts) {
   S.items = []; S.itemSeq = 0; S.reserved = []; S.dragLog = [];
   S.tray = []; S.traySeq = 0;
   S.fill = 'honey';
-  S.bench = { dough: true, refillAt: 0, task: null, queue: [], nextTaskId: 0, shape: newBoardShape() };
+  S.bench = { dough: true, refillAt: 0, task: null, queue: [], want: null, nextTaskId: 0, shape: newBoardShape() };
   S.craftLog = []; S.pressLog = []; S.serveFxLog = []; S.heldKeys = {};
   // v29: 후반 업그레이드 상태 초기화
   S.standNextAt = 0; S.standLog = []; S.doubleLog = []; S.autoOilLog = []; S.managerLog = [];
@@ -1004,6 +1004,42 @@ function honeyFill() {
   return true;
 }
 
+// ===== 재료 버튼 = 도마에 담기 (바로 철판으로 가지 않아 🍯 꿀 듬뿍을 넣을 틈이 있다) =====
+//  · 버튼 → 도마에 담김 → (원하면 🍯 꿀 버튼) → 도마 톡 → 철판. 버튼을 철판으로 끌어다 놓으면 기존처럼 바로 올라간다.
+export function pickFilling(id) {
+  if (S.phase !== 'play' || !ING[id]) return false;
+  const b = S.bench;
+  if (b.task) {   // 손이 앞 반죽을 올리는 중 → 다음 반죽에 예약
+    if (id === 'honey' && b.want) b.want.honey = true;
+    else { selectIng(id); b.want = { ing: id, honey: false }; }
+    return true;
+  }
+  if (boardHoneyReady()) {
+    const sh = b.shape;
+    if (id === 'honey' && !sh.honey) return honeyFill();
+    if (id === sh.ing || id === 'honey') { say('도마를 톡 하면 철판에 올라가요!', 'info'); return false; }
+    if (sh.step >= 3) { say('먼저 도마를 톡 해서 지금 반죽을 올려 주세요', 'info'); return false; }
+    selectIng(id); loadBoard(id, sh.honey);   // 속 바꾸기
+    return true;
+  }
+  if (!b.dough) { b.dough = true; b.refillAt = 0; b.shape = newBoardShape(); }
+  selectIng(id); loadBoard(id, false);
+  return true;
+}
+function loadBoard(ing, honey) {
+  const now = S.now;
+  const sh = S.bench.shape || (S.bench.shape = newBoardShape());
+  Object.assign(sh, { step: 2, ing, extra: false, honey: !!honey, fromBtn: true, t0: now, changeT: now, extraAt: 0, lastFoldTapAt: 0 });
+  S.stats.boardShape = (S.stats.boardShape || 0) + 1;
+  SFX.sfxScoop(ing); SFX.sfxDrop();
+  S.boardLog.push({ type: 'fill', ing, via: 'button', t: Math.round(now) });
+  if (S.boardLog.length > 100) S.boardLog.shift();
+  const p = ui.benchXY ? ui.benchXY('board') : null;
+  if (p) FX.spawnText(p.x, p.y - 22, `${ING[ing].emoji} 도마에 담았어요`, '#ffe8b8', 13);
+  const honeyHint = !sh.honey && S.customers.some((c) => c && c.extra === 'extraHoney');
+  if (honeyHint) say('🍯 꿀+ 손님! 꿀 버튼을 한 번 더 → 도마를 톡', 'gold');
+}
+
 // ===== v25: 도마 위 '속 넣고 오므리기' 직접 빚기 (펴기 → 속 넣기 → 오므리기 3단계) =====
 //  · 도마를 한 번 톡: ① 반죽 펴기 → 다시 톡: ② 선택한 맛 소 넣기 → 다시 톡: ③ 동그랗게 오므리기 → 다시 톡: 철판 가운데에 바로 올리기
 //  · 2단계(속 넣음)에서 도마를 빠르게 톡톡(더블탭)하거나 '✨ 속 듬뿍' 버튼 → 속을 한 스푼 더 (단가 +400원 · 과압 구간 78%)
@@ -1012,11 +1048,14 @@ export function tapBoard(opts) {
   if (S.phase !== 'play') return false;
   const now = S.now;
   if (!S.bench.dough) return tapTub('dough');
+  if (S.bench.task && opts && opts.dbl) return false;   // 도마를 두 번 빠르게 친 것 — 조용히 무시
   if (S.bench.task) { SFX.sfxErr(); say('손이 반죽을 빚고 있어요 — 잠시만요!', 'info'); return false; }
   if (!S.bench.shape) S.bench.shape = newBoardShape();
   const sh = S.bench.shape;
   const dbl = !!(opts && opts.dbl);
   const p = ui.benchXY ? ui.benchXY('board') : null;
+  // 버튼으로 담은 반죽은 한 번 톡이면 바로 철판으로
+  if (sh.step === 2 && sh.fromBtn) return placeShapedBoard(null, null);
   // 2단계(속 넣음)에서 빠른 톡톡 → ✨ 속 듬뿍 한 스푼 더
   if (dbl && sh.step === 2 && !sh.extra) return extraFill();
   // 2단계에서 빠르게 톡톡 칠 때 첫 톡이 오므리기(step 3)로 넘어갔다면 → 한 스푼 더(속 듬뿍)로 바꿔 준다
@@ -1112,6 +1151,7 @@ export function placeShapedBoard(nx, ny) {
 // 빈 철판(임의 위치) 탭 → 선택한 재료로 그 자리에 손이 직접 빚어 올리기
 export function tapPlate(nx, ny) {
   if (S.phase !== 'play') return false;
+  if (boardHoneyReady()) return placeShapedBoard(nx, ny);   // 도마에 담아 둔 반죽이 있으면 그것을 올린다
   return requestCraft(S.fill, { x: nx, y: ny });
 }
 
@@ -1139,6 +1179,12 @@ function updateBench(now) {
   }
   const t = b.task;
   if (!t) {
+    if (b.want && !b.queue.length && S.phase === 'play' && !(b.shape && b.shape.step >= 2 && b.dough)) {
+      const w = b.want; b.want = null;
+      if (!b.dough) { b.dough = true; b.refillAt = 0; b.shape = newBoardShape(); }
+      loadBoard(w.ing, w.honey);
+      return;
+    }
     if (b.queue.length) { const q = b.queue.shift(); beginTask(q); }
     return;
   }

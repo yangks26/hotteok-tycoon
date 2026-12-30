@@ -213,6 +213,10 @@ class Runner:
     def tap_tub(self, page, key):
         xy = page.evaluate("(k) => window.__ht.debug.benchXY(k)", key)
         page.mouse.click(xy["x"], xy["y"])
+        # 재료 버튼은 도마에 담기 → 도마를 톡 해야 철판으로 올라간다
+        if key not in ("dough", "oil") and page.evaluate("() => { const b = __ht.S.bench; return !b.task && !!(b.shape && b.shape.fromBtn && b.shape.step >= 2); }"):
+            b = page.evaluate("() => window.__ht.debug.benchXY('board')")
+            page.mouse.click(b["x"], b["y"])
 
     def plate_pt(self, page, nx, ny):
         return page.evaluate("(a) => __ht.debug.platePoint(a[0], a[1])", [nx, ny])
@@ -980,11 +984,11 @@ class Runner:
         ge = P.evaluate("() => __ht.render.plateGeom()")
         dxp = (s["x"] - 0.5) * ge["ar"]
         dyp = s["y"] - 0.5
-        self.check("2b. 재료통 탭 → 손이 스푼으로 빚기 시작(철판에 점선 예약 링) → 빈 가운데 화구(0.5,0.5)에 'front' 반죽 투입 + craftLog(start·scoop·drop·fold·lift·place) + 사운드 + 가운데 강불 존(heat 1.0)",
+        self.check("2b. 재료통 탭 → 손이 스푼으로 빚기 시작(철판에 점선 예약 링) → 빈 가운데 화구(0.5,0.5)에 'front' 반죽 투입 + craftLog(start·lift·place — 속은 도마에 담을 때 넣음) + 사운드 + 가운데 강불 존(heat 1.0)",
                    mid["task"] and mid["ing"] == "honey" and mid["items"] == 1 and mid["stage"] == "reserved"
                    and bool(ok) and s["stage"] == "front" and s["ing"] == "honey" and s["stats"] == 1
                    and (dxp * dxp + dyp * dyp) < 0.02 ** 2 and s["zone"] == "center" and s["heat"] == 1
-                   and all(x in s["craft"] for x in ["start", "scoop", "drop", "fold", "lift", "place"])
+                   and all(x in s["craft"] for x in ["start", "lift", "place"])
                    and all(x in s["sfx"] for x in ["scoop", "drop", "fold", "place"]),
                    {"mid": mid, "after": s})
         P.wait_for_timeout(760)
@@ -1162,7 +1166,8 @@ class Runner:
         P.keyboard.press("2"); P.wait_for_timeout(40)
         P.evaluate("() => __ht.debug.clearItems()"); P.wait_for_timeout(60)
         n0 = P.evaluate("() => __ht.S.craftLog.filter(c => c.type === 'place').length")
-        P.keyboard.press(" "); P.wait_for_timeout(60)
+        P.keyboard.press(" "); P.wait_for_timeout(60)   # 1번째 = 도마에 담기
+        P.keyboard.press(" "); P.wait_for_timeout(60)   # 2번째 = 철판에 올리기
         ok, _ = self.wait_until(lambda: P.evaluate("() => __ht.S.craftLog.filter(c => c.type === 'place').length") > n0, timeout=3.0, interval=0.04)
         s = P.evaluate("() => ({ items: __ht.S.items.map(it => ({ing: it.ing, stage: it.stage, x:+it.x.toFixed(3), y:+it.y.toFixed(3)})), tray: __ht.S.tray.map(c => c.ing + (c.perfect ? '*' : '')) })")
         self.check("2i. PC 키보드 Space = 선택 재료(씨앗)로 가운데 빈 자리에 빚기 + 보온 쟁반에 꿀*·씨앗* 누적(v7 황금 구간 압착+3번 뒤집기+마지막 면 완벽)",
@@ -1591,6 +1596,7 @@ class Runner:
         P.evaluate("(id) => { const it = __ht.S.items.find(x => x.id === id); if (it && it.stage !== 'burnt') __ht.debug.setCook(id, 66.2); }", ids)
         # 빈 가운데에 새 반죽(실제 재료통 탭 흐름)
         n0 = P.evaluate("() => __ht.S.craftLog.filter(c => c.type === 'place').length")
+        P.evaluate("() => __ht.S.customers.forEach(c => { if (c) c.extra = null; })")   # 무작위 꿀+ 손님의 안내가 보온 알림을 덮지 않게
         self.tap_tub(P, "cheese")
         okn, _ = self.wait_until(lambda: P.evaluate("() => __ht.S.craftLog.filter(c => c.type === 'place').length") > n0, timeout=3.0, interval=0.04)
         new_id = P.evaluate("() => __ht.S.craftLog.filter(c => c.type === 'place').slice(-1)[0].item")
@@ -2910,7 +2916,8 @@ class Runner:
         # 고구마 호떡 버튼 탭 → 빚기 → 원가 950원
         P.evaluate("() => { __ht.debug.clearItems(); __ht.S.ledger = { gross: 0, tips: 0, ingCost: 0, oilCost: 0, waste: 0 }; }")
         sb = P.locator(".tubbtn[data-tub='sweet']").bounding_box()
-        P.mouse.click(sb["x"] + sb["width"] / 2, sb["y"] + sb["height"] / 2); P.wait_for_timeout(700)
+        P.mouse.click(sb["x"] + sb["width"] / 2, sb["y"] + sb["height"] / 2); P.wait_for_timeout(120)
+        bb = P.evaluate("() => __ht.debug.benchXY('board')"); P.mouse.click(bb["x"], bb["y"]); P.wait_for_timeout(700)
         sw = P.evaluate("() => ({ items: __ht.debug.items(), led: __ht.S.ledger, fill: __ht.S.fill })")
         self.check("10h-3. [v10 신메뉴 손맛] 🍠 고구마 버튼 탭 → 손이 빚어 철판에 고구마 호떡(sweet) 투입 · 선택 재료 sweet · 재료 원가 950원 장부 반영",
                    len(sw["items"]) == 1 and sw["items"][0]["ing"] == "sweet" and sw["items"][0]["stage"] == "front" and sw["fill"] == "sweet" and sw["led"]["ingCost"] == 950, sw)
@@ -2963,8 +2970,7 @@ class Runner:
                    and st["steam"].get("emitted", 0) > 0 and st["steam"].get("active", 0) > 0 and st["three"].get("steam3d", {}).get("active", 0) > 0, [sh0, st])
         # 도마 생반죽 줄었다 다시 차오르는 모션
         P.evaluate("() => __ht.debug.clearItems()"); P.wait_for_timeout(80)
-        xyb = P.evaluate("() => __ht.debug.benchXY('honey')")
-        P.mouse.click(xyb["x"], xyb["y"])
+        self.tap_tub(P, "honey")
         dough = P.evaluate("""() => new Promise((res) => { const out = []; const t0 = performance.now();
           const tick = () => { const d = __ht.render.G.doughAnim; out.push([Math.round(performance.now() - t0), d.phase, d.scale]); if (performance.now() - t0 < 1900) requestAnimationFrame(tick); else res(out); }; requestAnimationFrame(tick); })""")
         phases = [d[1] for d in dough]; scales = [d[2] for d in dough]
