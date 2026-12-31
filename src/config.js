@@ -1,5 +1,5 @@
 // 달콤 바삭 호떡 타이쿤 — 공통 설정/상수
-export const BUILD = '20261231-1805';
+export const BUILD = '20270101-0206';
 export const APP_NAME = '호떡 타이쿤';
 export const TARGET = 30000;           // 목표 매출 (선착순 승리)
 
@@ -87,9 +87,9 @@ export const PRESS_ZONE_OVER = 0.85;   // 과압 경고 구간 시작(85%) — �
 //  · 기존 빠른 경로(도마 생반죽 바로 드래그 · 빈 철판 더블탭 · 재료 버튼 드래그)는 그대로 유지
 export const BOARD_STEP_MS = 240;        // 빚기 단계 전환 연출(밀대 펴기 · 숟가락 넣기 · 오므리기) 길이(ms)
 // ===== v34: 도마 속재료 직접 떠서 넣기(그릇 → 스푼 → 반죽) · 손님 초기 등장 템포 =====
-export const FILL_SCOOP_MS = 760;        // 속재료 그릇에서 스푼으로 떠서 도마 위 반죽에 붓는 1인칭 모션 길이(ms)
+export const FILL_SCOOP_MS = 1100;        // 속재료 그릇에서 스푼으로 떠서 도마 위 반죽에 붓는 1인칭 모션 길이(ms)
 export const FILL_POUR_K = 0.66;         // 스쿱 모션 중 속재료가 반죽에 떨어지는 구간(0~1) — 이때 '쏙' 소리 + 속 덩이 표시
-export const FILL_BOWL = { x: -0.15, y: 0.92, z: 0.55, r: 0.085 };   // 조리대 위 속재료 그릇(도마 앞오른쪽) 월드 좌표
+export const FILL_BOWL = { x: -0.105, y: 0.92, z: 0.45, r: 0.072 };   // 조리대 위 속재료 통(도마 바로 오른쪽) 월드 좌표
 // 손님 초기 등장 템포(영업 시작 직후) — 3명이 동시에 오지 않고 차례로 들어온다 (ms)
 export const CUST_INITIAL_SPAWN = {
   solo:  { first: 1200, gap2: [9000, 12000],  gap3: [10000, 14000] },   // 자유 연습 — 여유롭게 한 명씩

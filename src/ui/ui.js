@@ -576,7 +576,7 @@ export function initUI() {
     if (d.id === 'bowl') {
       // v34: 속재료 그릇을 도마 위 반죽으로 끌어다 놓기 → 스푼으로 떠 넣기
       if (bk === 'board') engine.tapBowl('bowl-drag');
-      else toast('🥣 속재료 그릇은 도마 위 반죽에 톡 놓아 주세요', 'info');
+      else toast('🥣 속재료 통은 도마 위 반죽에 톡 놓아 주세요', 'info');
       return;
     }
     if (d.id === 'board') {

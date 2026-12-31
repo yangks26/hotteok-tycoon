@@ -26,8 +26,8 @@ export const LAYOUT = {
   win: { x0: -1.32, x1: 1.32, y0: 1.06, y1: 2.36, z: -1.04 },
   bench: {
     board: { x: -0.34, y: 0.92, z: 0.43, w: 0.27, d: 0.26 },
-    oil:   { x: -0.12, y: 0.92, z: 0.44 },
-    trash: { x: 0.16,  y: 0.92, z: 0.44 },
+    oil:   { x: 0.255, y: 0.92, z: 0.29 },   // 속재료 통 자리를 비우려고 쓰레기통 오른쪽으로 옮김
+    trash: { x: 0.090, y: 0.92, z: 0.44 },
     ext:   { x: 0.72,  y: 1.36, z: -1.00 },
     // v31: 🧂 상시 시나몬 병 도구 — 식용유 병 옆(쓰레기통 오른쪽)에 늘 놓인 조리대 도구
     cinna: { x: CINNA_BOTTLE.x, y: CINNA_BOTTLE.y, z: CINNA_BOTTLE.z, r: CINNA_BOTTLE.r, h: CINNA_BOTTLE.h },
@@ -85,15 +85,6 @@ export function applyViewLayout(t, W, wk) {
   const cx = _lerp(_lerp(VIEW_BASE.custX, VIEW_WIDE.custX, t), VIEW_LAND.custX, wkk);
   LAYOUT.custX[0] = -cx; LAYOUT.custX[1] = 0; LAYOUT.custX[2] = cx;
   LAYOUT.staff.x = _lerp(_lerp(VIEW_BASE.staffX, VIEW_WIDE.staffX, t), VIEW_LAND.staffX, wkk);
-  // v34: 속재료 그릇 — 와이드(데스크톱)에선 조리대 앞쪽(z 0.55)이 화면 아래로 잘려 도마 왼쪽 옆자리로 옮긴다
-  {
-    const BW = LAYOUT.bench.bowl, bx = _lerp(FILL_BOWL.x, -0.62, t), bz = _lerp(FILL_BOWL.z, 0.47, t);
-    if (BW.x !== bx || BW.z !== bz) {
-      BW.x = bx; BW.z = bz;
-      if (W && W.bowlProp) { W.bowlProp.position.x = bx; W.bowlProp.position.z = bz; }
-      if (W && W.bowlShadow) W.bowlShadow.position.set(bx + 0.01, 0.922, bz + 0.01);
-    }
-  }
   if (W) {
     const g = W.griddleParts;
     if (g) {
@@ -2389,8 +2380,11 @@ export function buildWorld(scene, renderer, soft) {
     // 속 숟가락(스테인리스)
     const spoon = new THREE.Group();
     const spSteel = makeSteelMaterial(0xd8dee6, { rough: 0.22, metal: 0.94, env: 1.2 });
-    const spHandle = mesh(new THREE.CylinderGeometry(0.0055, 0.0065, 0.17, 7), spSteel, 0, 0.095, 0); spoon.add(spHandle);
-    const spBowl = mesh(new THREE.SphereGeometry(0.030, 12, 8), spSteel, 0, 0, 0); spBowl.scale.set(1, 0.36, 1.25); spoon.add(spBowl);
+    // v35: 진짜 숟가락 모양 — 납작한 머리 + 머리 가장자리에서 비스듬히 뻗는 자루(왼쪽 위)
+    const spBowl = mesh(new THREE.SphereGeometry(0.034, 16, 10), spSteel, 0, 0, 0); spBowl.scale.set(1.3, 0.34, 1.0); spoon.add(spBowl);
+    const hDir = new THREE.Vector3(-0.94, 0.34, 0).normalize();
+    const spHandle = mesh(new THREE.CylinderGeometry(0.010, 0.0065, 0.165, 8), spSteel, 0, 0, 0);
+    spHandle.position.copy(hDir).multiplyScalar(0.036 + 0.0825); spHandle.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), hDir); spoon.add(spHandle);
     spoon.position.set(B.board.x, B.board.y + 0.032 + 0.11, B.board.z);
     spoon.visible = false; bench.add(spoon); W.boardSpoon = spoon;
     // v34: 스푼에 떠진 속재료 한 숟갈(스쿱 모션 동안만 보인다)
@@ -2401,26 +2395,78 @@ export function buildWorld(scene, renderer, soft) {
     const boardKnot = mesh(new THREE.SphereGeometry(0.024, 10, 8), std(0xfbf4e2, { rough: 0.9, map: dTex.map }), B.board.x, B.board.y + 0.032 + 0.088, B.board.z);
     boardKnot.scale.set(1.25, 0.55, 1.25); boardKnot.visible = false; bench.add(boardKnot); W.boardKnot = boardKnot;
 
-    // ===== v34: 속재료 그릇 — 도마 앞 조리대에 놓인 스테인리스 볼. 선택한 속재료(S.fill)가 보이고 숟가락이 꽂혀 있다 =====
+    // ===== v35: 속재료 통 — 재료마다 다른 통(꿀 병·씨앗 그릇·치즈 통·고구마 단지·초코 병·아이스크림 통) =====
+    // 고른 재료의 통만 조리대에 보이고, 넣을 때는 render 가 통을 들어 올려 숟가락으로 퍼 담는다. 이름은 통 겉면 라벨에 인쇄.
     {
-      const bowlG = new THREE.Group(); bowlG.position.set(FILL_BOWL.x, FILL_BOWL.y, FILL_BOWL.z);
-      const bowlSteel = makeSteelMaterial(0xcbd4de, { rough: 0.26, metal: 0.92, env: 0.95, big: true, side: THREE.DoubleSide });
-      // 볼 몸통(위가 넓은 원통 · 밑면 있음) + 바닥 받침 + 테두리 링
-      bowlG.add(mesh(new THREE.CylinderGeometry(FILL_BOWL.r, FILL_BOWL.r * 0.62, 0.058, 20, 1, true), bowlSteel, 0, 0.030, 0));
-      bowlG.add(mesh(new THREE.CircleGeometry(FILL_BOWL.r * 0.62, 20), std(0x9aa4ae, { rough: 0.4, metal: 0.8 }), 0, 0.002, 0)).rotation.x = -Math.PI / 2;
-      const bRim = mesh(new THREE.TorusGeometry(FILL_BOWL.r + 0.002, 0.007, 6, 22), makeSteelMaterial(0xe2e8ee, { rough: 0.2, metal: 0.95, env: 1.25, big: true }), 0, 0.059, 0);
-      bRim.rotation.x = Math.PI / 2; bowlG.add(bRim);
-      // 속재료 돔(색·발광은 render 가 S.fill 에 맞춰 바꾼다)
-      const bowlFillMat = new THREE.MeshStandardMaterial({ color: 0xd98a1c, roughness: 0.32, metalness: 0.02, emissive: 0x4a2a00, emissiveIntensity: 0.5 });
-      const bowlFill = mesh(new THREE.SphereGeometry(FILL_BOWL.r * 0.80, 16, 10), bowlFillMat, 0, 0.050, 0); bowlFill.scale.set(1, 0.42, 1); bowlG.add(bowlFill);
-      // 속재료 알갱이 3개
-      const bitMat = new THREE.MeshStandardMaterial({ color: 0xffe08a, roughness: 0.5, emissive: 0x5a4000, emissiveIntensity: 0.45 });
-      const bits = [];
-      for (const [bx, bz, br] of [[-0.022, 0.012, 0.013], [0.024, -0.010, 0.011], [0.004, 0.028, 0.010]]) {
-        const bit = mesh(new THREE.SphereGeometry(br, 8, 6), bitMat, bx, 0.071, bz); bit.scale.y = 0.7; bowlG.add(bit); bits.push(bit);
-      }
-      bench.add(bowlG); W.bowlProp = bowlG; W.bowlFillMat = bowlFillMat; W.bowlFillBits = bits; W.bowlFillBitsMat = bitMat;
-      const bowlSh = makeBlobShadow(blob, 0.22, 0.21, 0.4); bowlSh.position.set(FILL_BOWL.x + 0.01, FILL_BOWL.y + 0.002, FILL_BOWL.z + 0.01); bench.add(bowlSh); W.bowlShadow = bowlSh;
+      const R = FILL_BOWL.r;
+      const jarG = new THREE.Group(); jarG.position.set(FILL_BOWL.x, FILL_BOWL.y, FILL_BOWL.z);
+      // 내용물 재질은 하나 — 색은 render 가 재료에 맞춰 바꾼다
+      const fillMat = new THREE.MeshStandardMaterial({ color: 0xd98a1c, roughness: 0.28, metalness: 0.02, emissive: 0x4a2a00, emissiveIntensity: 0.45 });
+      const labelTex = (txt) => canvasTex(256, 96, (x, w2, h2) => {
+        x.fillStyle = '#fff6e2'; x.fillRect(0, 0, w2, h2);
+        x.fillStyle = '#b9642a'; x.fillRect(0, 0, w2, 9); x.fillRect(0, h2 - 9, w2, 9);
+        x.fillStyle = '#3a1f08'; x.textAlign = 'center'; x.textBaseline = 'middle';
+        x.font = '900 ' + (txt.length > 2 ? 54 : 66) + 'px Jua, "Noto Sans KR", sans-serif';
+        x.fillText(txt, w2 / 2, h2 / 2 + 3);
+      });
+      const addLabel = (g, txt, rTop, rBot, y, h) => {
+        const m = new THREE.MeshBasicMaterial({ map: labelTex(txt), color: 0xe8e0d0 });
+        const lb = mesh(new THREE.CylinderGeometry(rTop, rBot, h, 24, 1, true, -1.05, 2.1), m, 0, y, 0); g.add(lb);
+      };
+      const ring = (r, tube, mat, y) => { const t = mesh(new THREE.TorusGeometry(r, tube, 7, 26), mat, 0, y, 0); t.rotation.x = Math.PI / 2; return t; };
+      let seedN = 7; const rnd = () => { seedN = (seedN * 1664525 + 1013904223) >>> 0; return seedN / 4294967296; };
+      // 유리병(꿀·초코)
+      const glassJar = (name) => {
+        const g = new THREE.Group(); const r = R * 0.80, h = 0.112;
+        const glass = new THREE.MeshStandardMaterial({ color: 0xdff2ff, roughness: 0.08, metalness: 0.1, transparent: true, opacity: 0.24, depthWrite: false, side: THREE.DoubleSide });
+        const inner = mesh(new THREE.CylinderGeometry(r * 0.90, r * 0.86, h * 0.76, 24), fillMat, 0, h * 0.40, 0); g.add(inner);
+        const top = mesh(new THREE.SphereGeometry(r * 0.88, 18, 8), fillMat, 0, h * 0.775, 0); top.scale.y = 0.13; g.add(top);
+        const shell = mesh(new THREE.CylinderGeometry(r, r * 0.95, h, 26, 1, true), glass, 0, h / 2, 0); shell.renderOrder = 2; g.add(shell);
+        g.add(ring(r, 0.0075, std(0xf2f7fb, { rough: 0.15, metal: 0.4 }), h));
+        g.add(ring(r * 0.95, 0.005, std(0xcfdde8, { rough: 0.2, metal: 0.4 }), 0.006));
+        addLabel(g, name, r * 1.03, r * 1.0, h * 0.40, 0.060);
+        return { g, top: h };
+      };
+      // 그릇·단지·통 (씨앗·치즈·고구마·아이스크림)
+      const pot = (name, bodyColor, rimColor, h, bits) => {
+        const g = new THREE.Group(); const rT = R, rB = R * 0.72;
+        g.add(mesh(new THREE.CylinderGeometry(rT, rB, h, 26, 1, true), std(bodyColor, { rough: 0.62, side: THREE.DoubleSide }), 0, h / 2, 0));
+        const bot = mesh(new THREE.CircleGeometry(rB, 24), std(bodyColor, { rough: 0.7 }), 0, 0.003, 0); bot.rotation.x = -Math.PI / 2; g.add(bot);
+        g.add(ring(rT, 0.0085, std(rimColor, { rough: 0.4 }), h));
+        const heap = mesh(new THREE.SphereGeometry(rT * 0.90, 20, 10), fillMat, 0, h * 0.78, 0); heap.scale.y = 0.34; g.add(heap);
+        if (bits) bits(g, h * 0.78, rT * 0.78, rT * 0.90 * 0.34);
+        addLabel(g, name, rB + (rT - rB) * 0.90 + 0.003, rB + (rT - rB) * 0.06 + 0.003, h * 0.48, h * 0.84);
+        return { g, top: h + 0.012 };
+      };
+      // 통 위에 흩뿌린 알갱이
+      const scatter = (n, geo, mats, sx, sy, sz, lift) => (g, y0, rr, hh) => {
+        for (let i = 0; i < n; i++) {
+          const a = rnd() * Math.PI * 2, d = Math.sqrt(rnd()) * rr;
+          const m = mesh(geo, mats[i % mats.length], Math.cos(a) * d, y0 + hh * Math.sqrt(Math.max(0, 1 - (d / rr) * (d / rr) * 0.8)) + lift, Math.sin(a) * d);
+          m.scale.set(sx, sy, sz); m.rotation.set(rnd() * 0.7 - 0.35, rnd() * Math.PI, rnd() * 0.7 - 0.35); g.add(m);
+        }
+      };
+      const sph = new THREE.SphereGeometry(1, 7, 5), box = new THREE.BoxGeometry(1, 1, 1);
+      const kinds = {
+        honey: glassJar('꿀'),
+        seed: pot('씨앗', 0xa9713a, 0xd09a5c, 0.084, scatter(34, sph, [std(0x4b3418, { rough: 0.6 }), std(0xe9d29a, { rough: 0.6 }), std(0x9a6a2e, { rough: 0.6 })], 0.0075, 0.0045, 0.012, 0.002)),
+        cheese: pot('치즈', 0xf3f0e8, 0xf2b63c, 0.084, scatter(38, box, [std(0xffd84a, { rough: 0.45 }), std(0xffeb8a, { rough: 0.45 })], 0.026, 0.006, 0.0065, 0.004)),
+        sweet: pot('고구마', 0x7a3f2a, 0xa35b3a, 0.086, scatter(10, box, [std(0xf08a3c, { rough: 0.6 }), std(0xffa94d, { rough: 0.6 })], 0.018, 0.012, 0.018, 0.002)),
+        choco: glassJar('초코'),
+        icecream: pot('아이스', 0x8fc7e8, 0xe9f6ff, 0.090, scatter(3, sph, [std(0xfff7ea, { rough: 0.5 })], 0.030, 0.024, 0.030, 0.006)),
+      };
+      const tops = {};
+      for (const k in kinds) { kinds[k].g.visible = k === 'honey'; tops[k] = kinds[k].top; jarG.add(kinds[k].g); }
+      bench.add(jarG); W.bowlProp = jarG; W.bowlFillMat = fillMat; W.fillJars = kinds; W.fillJarTops = tops;
+      const bowlSh = makeBlobShadow(blob, 0.19, 0.18, 0.42); bowlSh.position.set(FILL_BOWL.x + 0.01, FILL_BOWL.y + 0.002, FILL_BOWL.z + 0.01); bench.add(bowlSh); W.bowlShadow = bowlSh;
+
+      // 숟가락에서 떨어지는 것: 꿀·초코는 늘어지는 줄기, 씨앗·치즈는 알갱이, 고구마·아이스크림은 한 덩이
+      const pourMat = new THREE.MeshStandardMaterial({ color: 0xf6b23c, roughness: 0.22, emissive: 0x6a4000, emissiveIntensity: 0.55 });
+      const stream = mesh(new THREE.CylinderGeometry(0.009, 0.015, 1, 8), pourMat, 0, 0, 0); stream.visible = false; bench.add(stream);
+      const drip = mesh(new THREE.SphereGeometry(0.018, 10, 8), pourMat, 0, 0, 0); drip.visible = false; bench.add(drip);
+      const bitsM = [];
+      for (let i = 0; i < 16; i++) { const m = mesh(box, pourMat, 0, 0, 0); m.visible = false; bench.add(m); bitsM.push(m); }
+      W.fillPour = { mat: pourMat, stream, drip, bits: bitsM };
     }
 
     // 식용유 병

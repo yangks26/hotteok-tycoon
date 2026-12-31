@@ -1089,7 +1089,7 @@ function loadBoard(ing, honey, via) {
   S.boardLog.push({ type: 'fill', ing, via: via || 'button', t: Math.round(now) });
   if (S.boardLog.length > 120) S.boardLog.shift();
   const p = ui.benchXY ? ui.benchXY('board') : null;
-  if (p) FX.spawnText(p.x, p.y - 22, `${ING[ing].emoji} 그릇에서 한 숟갈!`, '#ffe8b8', 13);
+  if (p) FX.spawnText(p.x, p.y - 22, `${ING[ing].emoji} 한 숟갈!`, '#ffe8b8', 13);
   const honeyHint = !sh.honey && S.customers.some((c) => c && c.extra === 'extraHoney');
   if (honeyHint) say('🍯 꿀+ 손님! 꿀 버튼을 한 번 더 → 도마를 톡', 'gold');
 }
@@ -1100,9 +1100,9 @@ export function tapBowl(via) {
   const b = S.bench;
   const ing = S.fill || 'honey';
   if (b.task) { SFX.sfxErr(); say('손이 바빠요 — 잠시만요!', 'info'); return false; }
-  if (!b.dough) { SFX.sfxErr(); say(`도마에 반죽이 없어요 — 🥟 생반죽을 먼저 올려 주세요 (지금 그릇: ${ING[ing].emoji} ${ING[ing].name})`, 'info'); return false; }
+  if (!b.dough) { SFX.sfxErr(); say(`도마에 반죽이 없어요 — 🥟 생반죽을 먼저 올려 주세요 (지금 통: ${ING[ing].emoji} ${ING[ing].name})`, 'info'); return false; }
   const sh = b.shape || (b.shape = newBoardShape());
-  if (sh.step === 0) { SFX.sfxErr(); say('먼저 도마를 톡 쳐서 반죽을 넓게 펴 주세요 — 그다음 🥣 그릇을 톡 하면 스푼으로 떠 넣어요!', 'info'); return false; }
+  if (sh.step === 0) { SFX.sfxErr(); say('먼저 도마를 톡 쳐서 반죽을 넓게 펴 주세요 — 그다음 🥣 속재료 통을 톡 하면 숟가락으로 떠 넣어요!', 'info'); return false; }
   if (sh.step >= 2) {
     if (ing === sh.ing) { say('이미 ' + ING[ing].emoji + ' ' + ING[ing].name + ' 속재료가 들어 있어요 — 도마를 톡 하면 ' + (sh.fromBtn ? '철판에 올라가요!' : (sh.step === 2 ? '오므리기!' : '올리기!')), 'info'); return false; }
     if (ing === 'honey' && !sh.honey && sh.step === 2) return honeyFill(via);
@@ -1171,7 +1171,7 @@ export function tapBoard(opts) {
     SFX.sfxScoop(sh.ing);   // v34: '쏙' 소리·속 덩이는 스쿱 모션이 반죽에 닿는 순간(FILL_POUR_K)에
     S.boardLog.push({ type: 'fill', ing: sh.ing, via: 'board', t: Math.round(now) });
     if (S.boardLog.length > 100) S.boardLog.shift();
-    if (p) FX.spawnText(p.x, p.y - 22, `${ING[sh.ing].emoji} ${ING[sh.ing].name} 그릇에서 한 숟갈!`, '#ffe8b8', 13);
+    if (p) FX.spawnText(p.x, p.y - 22, `${ING[sh.ing].emoji} ${ING[sh.ing].name} 한 숟갈!`, '#ffe8b8', 13);
     const honeyHint = S.customers.some((c) => c && c.extra === 'extraHoney');
     say(`${ING[sh.ing].emoji} ${ING[sh.ing].name} 소를 듬뿍 넣었어요! 도마를 한 번 더 톡 → 동그랗게 오므리기 · ✨ 속 듬뿍는 도마 톡톡(또는 ✨ 버튼)으로 한 스푼 더!`
       + (honeyHint ? ' 🍯 꿀+ 손님이 있어요 — 왼쪽 🍯 꿀 버튼을 톡 하면 꿀 듬뿍!' : ''), honeyHint ? 'gold' : 'info');
