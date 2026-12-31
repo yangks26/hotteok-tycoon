@@ -6,7 +6,7 @@ import * as SFX from '../audio/sfx.js';
 import * as engine from '../game/engine.js';
 import * as RoomNet from '../net/room.js';
 import * as Lobby from '../net/lobby.js';
-import { renderLobbyButton } from './extrasUi.js';
+import { renderLobbyButton, refreshShop } from './extrasUi.js';
 
 const enc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const hueOf = (s) => { let h = 0; s = String(s || ''); for (let i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) % 360; return h; };
@@ -30,6 +30,24 @@ function renderChatLog(ul, list) {
 }
 
 // ================= 로비 =================
+// v33: 하단 3탭 (홈 · 멀티 · 내 가게)
+const LOBBY_TABS = ['home', 'multi', 'shop'];
+export function currentLobbyTab() {
+  const t = document.body.dataset.lobbytab;
+  return LOBBY_TABS.includes(t) ? t : 'home';
+}
+export function setLobbyTab(tab) {
+  tab = LOBBY_TABS.includes(tab) ? tab : 'home';
+  document.body.dataset.lobbytab = tab;
+  document.querySelectorAll('#pLobby .ltabpage').forEach((p) => { p.hidden = p.dataset.lpage !== tab; });
+  document.querySelectorAll('.lntab').forEach((b) => {
+    const on = b.dataset.lpage === tab;
+    b.classList.toggle('on', on);
+    b.setAttribute('aria-selected', on ? 'true' : 'false');
+  });
+  if (tab === 'shop') { try { refreshShop(); } catch (e) {} }
+  if (tab === 'multi') { try { Lobby.lobbyPollNow(); } catch (e) {} }
+}
 const simStarted = (s) => (s.day || 1) > 1 || !!s.bank || !!s.rep || !!s.staff || !!s.franchise || Object.values(s.upg || {}).some(Boolean);
 export function resetSimFromLobby() {
   const sim = S.sim || {};
@@ -40,19 +58,33 @@ export function resetSimFromLobby() {
   D.toast('1일차부터 다시 시작해요', 'ok');
 }
 export function renderLobby() {
-  el.lobbyStat.textContent = Lobby.L.up ? `지금 ${Lobby.L.online}명 접속 중 · 멀티 대기실 열림` : (Lobby.L.fails > 1 ? '대기실에 연결하지 못했어요… 다시 시도 중' : '대기실에 연결하는 중…');
+  const up = !!Lobby.L.up;
+  el.lobbyStat.textContent = up ? `지금 ${Lobby.L.online}명 접속 중` : (Lobby.L.fails > 1 ? '대기실에 연결하지 못했어요… 다시 시도 중' : '대기실에 연결하는 중…');
+  if (el.lobbyStat) el.lobbyStat.classList.toggle('off', !up);
   const b = S.best || {};
   const sim = S.sim || {};
-  const simTxt = `🚚 장사 시뮬 <b>${sim.day || 1}일차</b> · 누적 순수익 <b>${fmtWon(sim.bank || 0)}원</b> · 평판 <b>★${starsOf(sim.rep || 0).toFixed(1)}</b>`;
-  el.bestInfo.innerHTML = simTxt + ((b.bestTime || b.bestRevenue)
-    ? ` · 🏅 자유 연습 최단 <b>${b.bestTime ? (b.bestTime / 1000).toFixed(1) + '초' : '-'}</b> · 최고 매출 <b>${fmtWon(b.bestRevenue || 0)}원</b>`
-    : ' · 🏅 자유 연습 기록 없음');
+  const dayTxt = `${sim.day || 1}일차 · ★${starsOf(sim.rep || 0).toFixed(1)}`;
+  const bankTxt = `${fmtWon(sim.bank || 0)}원`;
+  const timeTxt = b.bestTime ? `${(b.bestTime / 1000).toFixed(1)}초` : '-';
+  const revTxt = b.bestRevenue ? `${fmtWon(b.bestRevenue)}원` : '-';
+  // v33: 내 가게 탭 — 기록 카드 2×2
+  if (el.bestInfo) {
+    el.bestInfo.innerHTML =
+      `<div class="rec"><small>장사 시뮬</small><b>${dayTxt}</b></div>` +
+      `<div class="rec"><small>누적 순수익</small><b>${bankTxt}</b></div>` +
+      `<div class="rec"><small>자유 연습 최단</small><b>${timeTxt}</b></div>` +
+      `<div class="rec"><small>자유 연습 최고 매출</small><b>${revTxt}</b></div>`;
+  }
+  if (el.soloBest) el.soloBest.textContent = (b.bestTime || b.bestRevenue) ? `최단 ${timeTxt}` : '최단 기록 없음';
   const rs = document.getElementById('btnSimReset');
   if (rs) rs.hidden = !simStarted(sim);   // 진행한 기록이 있을 때만 보여 준다
   if (el.simChip) el.simChip.textContent = `${sim.day || 1}일차`;
   renderLobbyButton();
   renderChatLog(el.lchatLog, Lobby.L.chat);
   const rooms = Lobby.L.rooms || [];
+  // v33: 멀티 탭 빨간 점 — 열린 방이 있을 때만
+  const dot = document.getElementById('multiDot');
+  if (dot) dot.hidden = rooms.length === 0;
   const key = JSON.stringify(rooms);
   if (key === Lobby.L._roomsKey) return;
   Lobby.L._roomsKey = key;

@@ -12,8 +12,7 @@ const BRAND = '🥞 호떡 타이쿤';
 
 export function initExtrasUi(deps) {
   D = deps;
-  $('btnShop').addEventListener('click', () => { D.sfx(); openShop(); });
-  $('btnShopClose').addEventListener('click', () => { D.sfx(); $('pShop').hidden = true; D.renderLobby(); });
+  // v33: '내 가게'는 로비 하단 탭(#lpageShop)으로 옮겨졌다 — 같은 폼·목록 요소를 탭 안에서 바로 조작한다.
   // 화면 전체를 다시 그리지 않는다 — 이름을 쓰고 바로 다른 버튼을 눌러도 첫 탭이 사라지지 않게
   $('shopName').addEventListener('input', (e) => { X.setShopName(e.target.value); renderBrand(); D.applyShop(); });
   $('shopArtFile').addEventListener('change', onArtFile);
@@ -25,20 +24,7 @@ export function initExtrasUi(deps) {
   $('btnCardShare').addEventListener('click', () => shareCard());
   $('btnCardSave').addEventListener('click', () => saveCard());
   renderBrand();
-  // 낮은 가로 화면은 세로 공간이 없어 '내 가게' 버튼을 이름 줄로 옮긴다
-  const low = window.matchMedia('(orientation: landscape) and (max-height: 440px)');
-  const place = () => {
-    const to = document.querySelector(low.matches ? '#pLobby .nickrow' : '#pLobby .shoprow');
-    if (to) to.insertBefore(btn, low.matches ? null : to.firstChild);
-    syncShopRow();
-  };
-  const btn = $('btnShop');
-  low.addEventListener('change', place);
-  place();
-}
-function syncShopRow() {
-  const row = document.querySelector('#pLobby .shoprow');
-  if (row) row.hidden = !Array.from(row.children).some((c) => !c.hidden);
+  refreshShop(false);
 }
 
 function onSpot(e) {
@@ -65,20 +51,19 @@ export function renderBrand() {
   if (!name && !art) brand.textContent = BRAND;
 }
 export function renderLobbyButton() {
-  const b = $('btnShop');
-  if (!b) return;
   const s = X.spot(), list = X.dailyList(), done = list.filter((m) => m.done).length;
-  b.innerHTML = `🏮 내 가게 <small>${s.emoji} ${enc(s.name)} · 📅 오늘의 미션 ${done}/${list.length}</small>`;
-  syncShopRow();
+  const badge = $('shopBadge'); if (badge) badge.textContent = `${done}/${list.length}`;
+  const mc = $('missionCount'); if (mc) mc.textContent = `${done}/${list.length}`;
+  const mb = $('missionBar'); if (mb) mb.style.width = (list.length ? Math.round(done / list.length * 100) : 0) + '%';
+  const now = $('shopNow'); if (now) now.textContent = `${s.emoji} ${s.name} · 📅 미션 ${done}/${list.length}`;
 }
 
 export function openShop() {
-  $('pShop').hidden = false;
-  $('shopName').value = X.shopName();
   refreshShop();
 }
-function refreshShop() {
+export function refreshShop(apply = true) {
   const art = X.shopArt();
+  const nameEl = $('shopName'); if (nameEl && document.activeElement !== nameEl) nameEl.value = X.shopName();
   $('shopArtView').innerHTML = art ? `<img src="${enc(art)}" alt="내 가게 그림">` : '<span>그림 없음</span>';
   $('btnArtClear').hidden = !art;
   renderSpots($('shopSpots'));
@@ -94,7 +79,7 @@ function refreshShop() {
   $('friendList').innerHTML = rows.join('');
   renderBrand();
   renderLobbyButton();
-  D.applyShop();
+  if (apply) D.applyShop();
 }
 
 async function onArtFile(e) {

@@ -72,10 +72,13 @@ export function initUI() {
     'simShop', 'simBank', 'simShopList', 'alleyN', 'ovcv', 'fxcvs', 'tubRow', 'eventBanner', 'franchiseBanner',
     'installBar', 'btnInstall', 'installHint', 'pInstall', 'installCard', 'installTitle', 'installLead', 'installSteps', 'installNote', 'btnInstallClose', 'btnInstallOk',
     'pwaShareLine', 'shareBar', 'btnShare', 'shareHint', 'btnOri', 'oriPop', 'oriAuto', 'oriPortrait', 'oriLandscape',
-    'oilQuick', 'topRow', 'extraFill', 'cookBar', 'btnGreet', 'greetCount'];
+    'oilQuick', 'topRow', 'extraFill', 'cookBar', 'btnGreet', 'greetCount',
+    // v33: 로비 하단 3탭(홈·멀티·내 가게) + AI 난이도 선택 모달
+    'btnAi', 'pAiPick', 'btnAiCancel', 'soloBest', 'lobbyNav', 'multiDot', 'shopBadge', 'shopNow', 'missionCount', 'missionBar',
+    'lpageHome', 'lpageMulti', 'lpageShop'];
   for (const id of ids) el[id] = $(id);
   // v12: PWA 앱 설치 버튼 · 홈 화면에 추가 안내 (beforeinstallprompt · iOS 2단계 모달 · standalone 표시)
-  PwaUi.initPwaUi({ btnInstall: el.btnInstall, installHint: el.installHint, pInstall: el.pInstall, installCard: el.installCard,
+  PwaUi.initPwaUi({ btnInstall: el.btnInstall, installHint: el.installHint, installBar: el.installBar, pInstall: el.pInstall, installCard: el.installCard,
     installTitle: el.installTitle, installLead: el.installLead, installSteps: el.installSteps, installNote: el.installNote,
     btnInstallClose: el.btnInstallClose, btnInstallOk: el.btnInstallOk }, { sfxUi: SFX.sfxUi });
   // v15: 친구에게 공유하기 버튼 (Web Share API → 클립보드 폴백)
@@ -606,7 +609,7 @@ export function initUI() {
   }
 
   // ---------- 상단/로비 버튼 ----------
-  el.verChip.textContent = 'v32 · ' + BUILD;
+  el.verChip.textContent = 'v33 · ' + BUILD;
   el.nick.value = S.name;
   el.nick.addEventListener('input', () => {
     S.name = cleanName(el.nick.value);
@@ -634,9 +637,16 @@ export function initUI() {
   el.btnHelpClose.addEventListener('click', () => { SFX.sfxUi(); el.pHelp.hidden = true; });
 
   el.btnSolo.addEventListener('click', () => { SFX.ensureAudio(); SFX.sfxUi(); startSolo(); });
-  el.btnAiEasy.addEventListener('click', () => { SFX.ensureAudio(); SFX.sfxUi(); startAi('easy'); });
-  el.btnAiHard.addEventListener('click', () => { SFX.ensureAudio(); SFX.sfxUi(); startAi('hard'); });
+  // v33: AI 대결 → 난이도 선택 모달(보통·어려움) → 선택한 난이도로 바로 시작
+  const closeAiPick = () => { if (el.pAiPick) el.pAiPick.hidden = true; };
+  if (el.btnAi) el.btnAi.addEventListener('click', () => { SFX.ensureAudio(); SFX.sfxUi(); if (el.pAiPick) el.pAiPick.hidden = false; });
+  if (el.btnAiCancel) el.btnAiCancel.addEventListener('click', () => { SFX.sfxUi(); closeAiPick(); });
+  if (el.pAiPick) el.pAiPick.addEventListener('click', (e) => { if (e.target === el.pAiPick) closeAiPick(); });
+  el.btnAiEasy.addEventListener('click', () => { SFX.ensureAudio(); SFX.sfxUi(); closeAiPick(); startAi('easy'); });
+  el.btnAiHard.addEventListener('click', () => { SFX.ensureAudio(); SFX.sfxUi(); closeAiPick(); startAi('hard'); });
   if (el.btnSim) el.btnSim.addEventListener('click', () => { SFX.ensureAudio(); SFX.sfxUi(); startSim(); });
+  // v33: 하단 3탭 (홈 · 멀티 · 내 가게) 전환
+  document.querySelectorAll('.lntab').forEach((b) => b.addEventListener('click', () => { SFX.ensureAudio(); SFX.sfxUi(); LobbyUi.setLobbyTab(b.dataset.lpage); }));
 
   // ---------- 6차: 빨간 미니 소화기 (v10: 탭=즉시 소화기 모드/안내 · 불 있으면 자동 조준 홀드로 0.75초 진화) ----------
   if (el.extBtn) {
@@ -815,6 +825,7 @@ export function initUI() {
     if (e.key === 'Escape') {
       if (S.tut && S.tut.active && !S.tut.completed) { Tut.skipTutorial(); return; }
       if (el.pInstall && !el.pInstall.hidden) { PwaUi.closeGuide(); return; }
+      if (el.pAiPick && !el.pAiPick.hidden) { el.pAiPick.hidden = true; return; }
       if (!el.pHelp.hidden) el.pHelp.hidden = true;
       if (!el.pCreate.hidden) el.pCreate.hidden = true;
       openPause();

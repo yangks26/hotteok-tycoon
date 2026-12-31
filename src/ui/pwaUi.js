@@ -125,6 +125,9 @@ export function refresh() {
   b.textContent = label;
   b.dataset.state = stateName;
   if (E.installHint) E.installHint.textContent = hint;
+  // v33: 이미 앱으로 실행 중(standalone)이거나 설치된 상태면 큰 설치 배너를 숨긴다 — 미설치 브라우저에서만 작은 설치 안내 유지
+  const bar = E.installBar || (b.closest ? b.closest('.installbar') : null);
+  if (bar) bar.hidden = !!(v.standalone || installed);
 }
 
 function openGuide(kind) {

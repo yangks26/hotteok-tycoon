@@ -205,6 +205,17 @@ class Runner:
         page.fill("#nick", name)
         page.dispatch_event("#nick", "input")
 
+    # ---------- v33: 로비 하단 3탭 (홈 · 멀티 · 내 가게) ----------
+    def lobby_tab(self, page, tab):
+        page.click(".lntab[data-lpage='%s']" % tab)
+        page.wait_for_timeout(160)
+
+    def click_ai(self, page, level):
+        """AI 대결 → 난이도 선택 모달(#pAiPick) → 보통/어려움 사장님."""
+        page.click("#btnAi")
+        page.wait_for_selector("#pAiPick:not([hidden])", timeout=4000)
+        page.click("#btnAiEasy" if level == "easy" else "#btnAiHard")
+
     def ev(self, page, expr, arg=None):
         if arg is None:
             return page.evaluate(expr)
@@ -545,6 +556,8 @@ class Runner:
                     self.test_rev31(browser)
                 if self.want("rev32"):
                     self.test_rev32(browser)
+                if self.want("v33"):
+                    self.test_v33(browser)
             finally:
                 browser.close()
 
@@ -565,22 +578,32 @@ class Runner:
 
     # ---------- 1) 로비 ----------
     def test_lobby(self, browser):
-        print("\n== 1) 로비 ==", flush=True)
+        print("\n== 1) 로비 (v33 하단 3탭: 홈 · 멀티 · 내 가게) ==", flush=True)
         ctxA, A = self.open_page(browser, "A", UID_A, DESKTOP)
         ctxB, B = self.open_page(browser, "B", UID_B, MOBILE)
         self.set_name(A, "사장A"); self.set_name(B, "사장B")
+        # v33: 첫 화면은 '홈' 탭(딱 플레이만) — 멀티·내 가게 숨김, 하단 탭 바 3개 표시
+        t0 = B.evaluate("""() => { const q = (s) => document.querySelector(s);
+          return { tab: document.body.dataset.lobbytab, home: !!document.getElementById('lpageHome').offsetParent, multi: !!document.getElementById('lpageMulti').offsetParent, shop: !!document.getElementById('lpageShop').offsetParent,
+            navVis: !!document.getElementById('lobbyNav').offsetParent, tabs: Array.from(document.querySelectorAll('.lntab')).map(b => b.textContent.replace(/\\s+/g, ' ').trim()),
+            sw: document.documentElement.scrollWidth, sh: document.documentElement.scrollHeight, vw: innerWidth, vh: innerHeight }; }""")
+        self.check("1-0. [v33 로비 3탭] 첫 화면은 '홈' 탭(멀티·내 가게 숨김) · 하단 고정 탭 바(홈 · 멀티 · 내 가게) 표시 · 페이지 스크롤 0",
+                   t0["tab"] == "home" and t0["home"] and not t0["multi"] and not t0["shop"] and t0["navVis"]
+                   and len(t0["tabs"]) == 3 and "홈" in t0["tabs"][0] and "멀티" in t0["tabs"][1] and "내 가게" in t0["tabs"][2]
+                   and t0["sw"] <= t0["vw"] and t0["sh"] <= t0["vh"], t0)
+        self.lobby_tab(A, "multi"); self.lobby_tab(B, "multi")
         ok, _ = self.wait_until(lambda: (re.search(r"지금 (\d+)명", A.inner_text("#lobbyStat")) and int(re.search(r"지금 (\d+)명", A.inner_text("#lobbyStat")).group(1)) >= 2) or (re.search(r"지금 (\d+)명", B.inner_text("#lobbyStat")) and int(re.search(r"지금 (\d+)명", B.inner_text("#lobbyStat")).group(1)) >= 2), timeout=10)
-        self.check("1a. 모바일·데스크톱 로비 접속 → 접속자 2명 이상 표시", ok, A.inner_text("#lobbyStat") + " / " + B.inner_text("#lobbyStat"))
+        self.check("1a. 모바일·데스크톱 로비 멀티 탭 → 접속자 2명 이상 표시", ok, A.inner_text("#lobbyStat") + " / " + B.inner_text("#lobbyStat"))
         repA = A.evaluate("() => ({sw: document.documentElement.scrollWidth, sh: document.documentElement.scrollHeight, vw: innerWidth, vh: innerHeight, cols: getComputedStyle(document.getElementById('rooms')).gridTemplateColumns.split(' ').length, tabs: getComputedStyle(document.querySelector('.ltabs')).display, chatVis: !!document.getElementById('lchatLog').offsetParent, roomsVis: !!document.getElementById('rooms').offsetParent})")
-        self.check("1b. 데스크톱 로비: 스크롤 0 · 방 목록 2열 그리드 · 탭 숨김 · 방 목록/채팅 동시 표시",
+        self.check("1b. 데스크톱 로비 멀티 탭: 스크롤 0 · 방 목록 2열 그리드 · 탭 숨김 · 방 목록/채팅 동시 표시",
                    repA["sw"] <= repA["vw"] and repA["sh"] <= repA["vh"] and repA["cols"] == 2 and repA["tabs"] == "none" and repA["chatVis"] and repA["roomsVis"], repA)
         repB = B.evaluate("() => ({sw: document.documentElement.scrollWidth, sh: document.documentElement.scrollHeight, vw: innerWidth, vh: innerHeight, tabs: getComputedStyle(document.querySelector('.ltabs')).display, roomsVis: !!document.getElementById('rooms').offsetParent, chatVis: !!document.getElementById('lchatLog').offsetParent})")
-        self.check("1c. 모바일 로비(390×844): 스크롤 0 · 탭 표시 · 기본은 방 목록 탭(채팅 숨김)",
+        self.check("1c. 모바일 로비(390×844) 멀티 탭: 스크롤 0 · 탭 표시 · 기본은 방 목록 탭(채팅 숨김)",
                    repB["sw"] <= repB["vw"] and repB["sh"] <= repB["vh"] and repB["tabs"] == "flex" and repB["roomsVis"] and not repB["chatVis"], repB)
         B.click(".ltab[data-ltab='chat']"); B.wait_for_timeout(150)
         t_chat = B.evaluate("() => ({chat: !!document.getElementById('lchatLog').offsetParent, rooms: !!document.getElementById('rooms').offsetParent, sw: document.documentElement.scrollWidth, sh: document.documentElement.scrollHeight, vw: innerWidth, vh: innerHeight})")
         B.click(".ltab[data-ltab='rooms']"); B.wait_for_timeout(120)
-        self.check("1d. 모바일 로비 채팅 탭 전환(방 목록 숨김·채팅 표시·스크롤 0)", t_chat["chat"] and not t_chat["rooms"] and t_chat["sw"] <= t_chat["vw"] and t_chat["sh"] <= t_chat["vh"], t_chat)
+        self.check("1d. 모바일 로비 멀티 탭 → 대기실 채팅 탭 전환(방 목록 숨김·채팅 표시·스크롤 0)", t_chat["chat"] and not t_chat["rooms"] and t_chat["sw"] <= t_chat["vw"] and t_chat["sh"] <= t_chat["vh"], t_chat)
         B.click(".ltab[data-ltab='chat']"); B.wait_for_timeout(120)
         B.fill("#lchatIn", "안녕하세요! 호떡 대결하러 왔어요")
         B.click("#btnLchat")
@@ -614,18 +637,18 @@ class Runner:
           const R = (e) => { const r = e.getBoundingClientRect(); return [r.left, r.top, r.right, r.bottom]; };
           const overlap = (a, b) => !(a[2] <= b[0] + 0.5 || b[2] <= a[0] + 0.5 || a[3] <= b[1] + 0.5 || b[3] <= a[1] + 0.5);
           const btnEl = document.getElementById('btnInstall');
-          const btn = R(btnEl), bar = R(document.getElementById('installBar')), multi = R(document.querySelector('.multirow')), tabs = R(document.querySelector('.ltabs')), grid = R(document.querySelector('.lobbygrid'));
+          const btn = R(btnEl), bar = R(document.getElementById('installBar')), modes = R(document.querySelector('.modes')), nav = R(document.getElementById('lobbyNav'));
           const cs = getComputedStyle(btnEl); const st = __ht.pwa;
-          return { btn, bar, multi, tabs, grid, overlapMulti: overlap(bar, multi), overlapTabs: overlap(bar, tabs), overlapBtn: overlap(btn, multi) || overlap(btn, tabs),
+          return { btn, bar, modes, nav, overlapModes: overlap(bar, modes), overlapNav: overlap(bar, nav), overlapBtn: overlap(btn, modes) || overlap(btn, nav),
                    sw: document.documentElement.scrollWidth, sh: document.documentElement.scrollHeight, vw: innerWidth, vh: innerHeight,
                    text: btnEl.textContent, state: st.buttonState, hint: st.hint, isAndroid: st.isAndroid, visible: !!btnEl.offsetParent,
-                   bg: cs.backgroundImage, h: btn[3] - btn[1], w: btn[2] - btn[0], gridH: grid[3] - grid[1],
+                   bg: cs.backgroundImage, h: btn[3] - btn[1], w: btn[2] - btn[0], gapNav: nav[1] - bar[3],
                    cuts: btn[1] < 0 || btn[3] > innerHeight || btn[0] < 0 || btn[2] > innerWidth };
         }""")
-        self.check("12a. [v12 PWA] 모바일 390×844 로비에 '📲 앱으로 설치' 버튼 표시 — 뷰포트 안(터치 높이 ≥40px) · 방 만들기/탭 줄과 겹침 0 · 방 목록 영역 확보 · 페이지 스크롤 0",
+        self.check("12a. [v12/v33 PWA] 모바일 390×844 홈 탭에 작은 '📲 앱으로 설치' 버튼 표시(미설치 브라우저) — 뷰포트 안 · 플레이 버튼/하단 탭 바와 겹침 0 · 페이지 스크롤 0",
                    rep["visible"] and rep["text"].strip() == "📲 앱으로 설치" and rep["isAndroid"] and rep["state"] == "guide"
-                   and rep["h"] >= 40 and rep["w"] >= 90 and (not rep["overlapMulti"]) and (not rep["overlapTabs"]) and (not rep["overlapBtn"])
-                   and (not rep["cuts"]) and rep["sw"] <= rep["vw"] and rep["sh"] <= rep["vh"] and rep["gridH"] >= 200
+                   and rep["h"] >= 24 and rep["w"] >= 80 and (not rep["overlapModes"]) and (not rep["overlapNav"]) and (not rep["overlapBtn"])
+                   and (not rep["cuts"]) and rep["sw"] <= rep["vw"] and rep["sh"] <= rep["vh"] and rep["gapNav"] >= 0
                    and "홈 화면" in rep["hint"] and "gradient" in rep["bg"], rep)
         self.shot(P, "07_pwa_lobby_mobile390x844.png")
 
@@ -740,12 +763,12 @@ class Runner:
         rep = P.evaluate("""() => {
           const R = (e) => { const r = e.getBoundingClientRect(); return [r.left, r.top, r.right, r.bottom]; };
           const overlap = (a, b) => !(a[2] <= b[0] + 0.5 || b[2] <= a[0] + 0.5 || a[3] <= b[1] + 0.5 || b[3] <= a[1] + 0.5);
-          const btn = R(document.getElementById('btnInstall')), bar = R(document.getElementById('installBar')), multi = R(document.querySelector('.multirow')), grid = R(document.querySelector('.lobbygrid'));
-          return { btn, bar, multi, grid, ov: overlap(bar, multi) || overlap(bar, grid), sw: document.documentElement.scrollWidth, sh: document.documentElement.scrollHeight, vw: innerWidth, vh: innerHeight, text: document.getElementById('btnInstall').textContent, visible: !!document.getElementById('btnInstall').offsetParent, gridH: grid[3] - grid[1], state: __ht.pwa.buttonState };
+          const btn = R(document.getElementById('btnInstall')), bar = R(document.getElementById('installBar')), modes = R(document.querySelector('.modes')), nav = R(document.getElementById('lobbyNav'));
+          return { btn, bar, modes, nav, ov: overlap(bar, modes) || overlap(bar, nav), sw: document.documentElement.scrollWidth, sh: document.documentElement.scrollHeight, vw: innerWidth, vh: innerHeight, text: document.getElementById('btnInstall').textContent, visible: !!document.getElementById('btnInstall').offsetParent, gapNav: nav[1] - bar[3], state: __ht.pwa.buttonState };
         }""")
-        self.check("12i. 데스크톱 1280×800 로비: '📲 앱으로 설치' 버튼·안내 줄 표시(방 만들기 줄과 방 목록 사이) · 겹침 0 · 방 목록/채팅 영역 확보 · 스크롤 0",
-                   rep["visible"] and rep["text"].strip() == "📲 앱으로 설치" and rep["state"] == "guide" and (not rep["ov"]) and rep["gridH"] >= 280
-                   and rep["btn"][1] >= rep["multi"][3] - 0.5 and rep["btn"][3] <= rep["grid"][1] + 0.5
+        self.check("12i. 데스크톱 1280×800 홈 탭: '📲 앱으로 설치' 버튼·안내 줄 표시(플레이 버튼 아래 · 하단 탭 바 위) · 겹침 0 · 스크롤 0",
+                   rep["visible"] and rep["text"].strip() == "📲 앱으로 설치" and rep["state"] == "guide" and (not rep["ov"]) and rep["gapNav"] >= 0
+                   and rep["btn"][1] >= rep["modes"][3] - 0.5 and rep["bar"][3] <= rep["nav"][1] + 0.5
                    and rep["sw"] <= rep["vw"] and rep["sh"] <= rep["vh"], rep)
         self.shot(P, "07_pwa_lobby_desktop1280x800.png")
         P.click("#btnInstall"); P.wait_for_timeout(200)
@@ -759,11 +782,12 @@ class Runner:
         standalone_script = "(() => { const _mm = window.matchMedia.bind(window); window.matchMedia = (q) => String(q).indexOf('display-mode: standalone') >= 0 ? { matches: true, media: q, onchange: null, addListener(){}, removeListener(){}, addEventListener(){}, removeEventListener(){}, dispatchEvent(){ return false; } } : _mm(q); })();"
         ctx, P = self.open_page(browser, "PWA-STANDALONE", UID_A, MOBILE, user_agent=UA_ANDROID, has_touch=True, init_script=standalone_script)
         P.wait_for_timeout(250)
-        sa = P.evaluate("() => { const s = __ht.pwa; return { standalone: s.standalone, state: s.buttonState, text: s.buttonText, hint: s.hint, disabledAria: document.getElementById('btnInstall').getAttribute('aria-disabled'), sw: document.documentElement.scrollWidth, sh: document.documentElement.scrollHeight, vw: innerWidth, vh: innerHeight }; }")
+        sa = P.evaluate("() => { const s = __ht.pwa; return { standalone: s.standalone, state: s.buttonState, text: s.buttonText, hint: s.hint, barHidden: document.getElementById('installBar').hidden, barVis: !!document.getElementById('installBar').offsetParent, disabledAria: document.getElementById('btnInstall').getAttribute('aria-disabled'), sw: document.documentElement.scrollWidth, sh: document.documentElement.scrollHeight, vw: innerWidth, vh: innerHeight }; }")
         P.locator("#btnInstall").dispatch_event("click"); P.wait_for_timeout(160)
         sb = P.evaluate("() => ({ open: __ht.pwa.modalOpen, last: (__ht.pwa.log.slice(-1)[0] || {}).type })")
-        self.check("12j. [standalone 설치 앱] 이미 앱으로 실행 중이면 버튼이 '✅ 이미 앱으로 실행 중' 표시(aria-disabled) · 눌러도 안내 모달 안 열림(click-noop) · 스크롤 0",
+        self.check("12j. [standalone 설치 앱] 이미 앱으로 실행 중이면 버튼이 '✅ 이미 앱으로 실행 중' 표시(aria-disabled) · v33: 큰 설치 배너(#installBar)는 숨김 · 눌러도 안내 모달 안 열림(click-noop) · 스크롤 0",
                    sa["standalone"] and sa["state"] == "standalone" and "이미 앱으로 실행 중" in sa["text"] and sa["disabledAria"] == "true" and "실행 중" in sa["hint"]
+                   and sa["barHidden"] and (not sa["barVis"])
                    and sa["sw"] <= sa["vw"] and sa["sh"] <= sa["vh"] and (not sb["open"]) and sb["last"] == "click-noop", {"sa": sa, "sb": sb})
         self.shot(P, "07_pwa_standalone_mobile390x844.png")
         ctx.close()
@@ -805,22 +829,23 @@ class Runner:
         ctx, P = self.open_page(browser, "SHARE-M", UID_A, MOBILE, user_agent=UA_ANDROID, has_touch=True)
         self.set_name(P, "사장")
         P.wait_for_timeout(250)
+        self.lobby_tab(P, "multi")
         rep = P.evaluate("""() => {
           const R = (e) => { const r = e.getBoundingClientRect(); return [r.left, r.top, r.right, r.bottom]; };
           const overlap = (a, b) => !(a[2] <= b[0] + 0.5 || b[2] <= a[0] + 0.5 || a[3] <= b[1] + 0.5 || b[3] <= a[1] + 0.5);
           const btnEl = document.getElementById('btnShare');
-          const btn = R(btnEl), bar = R(document.getElementById('shareBar')), inst = R(document.getElementById('installBar')), multi = R(document.querySelector('.multirow')), tabs = R(document.querySelector('.ltabs')), grid = R(document.querySelector('.lobbygrid'));
+          const btn = R(btnEl), bar = R(document.getElementById('shareBar')), nav = R(document.getElementById('lobbyNav')), multi = R(document.querySelector('.multirow')), tabs = R(document.querySelector('.ltabs')), grid = R(document.querySelector('.lobbygrid'));
           const s = __ht.share;
-          return { btn, bar, inst, multi, tabs, grid, ovInst: overlap(bar, inst), ovMulti: overlap(bar, multi), ovTabs: overlap(bar, tabs), ovGrid: overlap(bar, grid),
+          return { btn, bar, nav, multi, tabs, grid, ovNav: overlap(bar, nav), ovMulti: overlap(bar, multi), ovTabs: overlap(bar, tabs), ovGrid: overlap(bar, grid),
                    sw: document.documentElement.scrollWidth, sh: document.documentElement.scrollHeight, vw: innerWidth, vh: innerHeight,
                    text: btnEl.textContent.trim(), hint: s.hint, visible: !!btnEl.offsetParent, h: btn[3] - btn[1], w: btn[2] - btn[0], gridH: grid[3] - grid[1],
                    cuts: btn[1] < 0 || btn[3] > innerHeight || btn[0] < 0 || btn[2] > innerWidth, bg: getComputedStyle(btnEl).backgroundImage };
         }""")
-        self.check("12l. [v15 공유] 모바일 390×844 로비: '🔗 친구에게 공유하기' 버튼·안내 표시 — 설치 바 아래·탭 위(겹침 0) · 터치 높이 ≥40px · 방 목록 영역 확보 · 스크롤 0",
+        self.check("12l. [v15/v33 공유] 모바일 390×844 멀티 탭: '🔗 친구에게 공유하기' 버튼·안내 표시 — 방 목록/채팅 아래·하단 탭 바 위(겹침 0) · 터치 높이 ≥40px · 방 목록 영역 확보 · 스크롤 0",
                    rep["visible"] and rep["text"] == "🔗 친구에게 공유하기" and "카톡" in rep["hint"]
                    and rep["h"] >= 40 and rep["w"] >= 110 and "gradient" in rep["bg"] and (not rep["cuts"])
-                   and (not rep["ovInst"]) and (not rep["ovMulti"]) and (not rep["ovTabs"]) and (not rep["ovGrid"])
-                   and rep["bar"][1] >= rep["inst"][3] - 0.5 and rep["bar"][3] <= rep["tabs"][1] + 0.5
+                   and (not rep["ovNav"]) and (not rep["ovMulti"]) and (not rep["ovTabs"]) and (not rep["ovGrid"])
+                   and rep["bar"][1] >= rep["grid"][3] - 0.5 and rep["bar"][3] <= rep["nav"][1] + 0.5
                    and rep["sw"] <= rep["vw"] and rep["sh"] <= rep["vh"] and rep["gridH"] >= 200, rep)
         self.shot(P, "15_share_lobby_mobile390x844.png")
 
@@ -872,6 +897,7 @@ class Runner:
         # ---- 12q. 모의 없는 실제 브라우저(Android Chrome UA)에서 클릭 → 클립보드(또는 exec) 폴백으로 복사 완료 ----
         ctx, P = self.open_page(browser, "SHARE-REAL", UID_B, MOBILE, user_agent=UA_ANDROID, has_touch=True)
         P.wait_for_timeout(250)
+        self.lobby_tab(P, "multi")
         real_has = P.evaluate("() => __ht.share.hasShare")
         P.click("#btnShare"); P.wait_for_timeout(320)
         s5 = P.evaluate("() => ({ hasShare: __ht.share.hasShare, hint: document.getElementById('shareHint').textContent, log: __ht.share.log.map(x => x.type), last: __ht.share.last })")
@@ -885,28 +911,30 @@ class Runner:
           const R = (e) => { const r = e.getBoundingClientRect(); return [r.left, r.top, r.right, r.bottom]; };
           const overlap = (a, b) => !(a[2] <= b[0] + 0.5 || b[2] <= a[0] + 0.5 || a[3] <= b[1] + 0.5 || b[3] <= a[1] + 0.5);
           const btnEl = document.getElementById('btnShare');
-          const btn = R(btnEl), bar = R(document.getElementById('shareBar')), inst = R(document.getElementById('installBar')), multi = R(document.querySelector('.multirow')), grid = R(document.querySelector('.lobbygrid'));
-          return { btn, bar, inst, multi, grid, txt: btnEl.textContent.trim(), vis: !!btnEl.offsetParent,
-                   ov: overlap(bar, inst) || overlap(bar, multi) || overlap(bar, grid) || overlap(btn, multi) || overlap(btn, grid),
-                   sameRow: Math.abs(bar[1] - inst[1]) <= 1.5 && bar[0] >= inst[2] - 0.5,
+          const btn = R(btnEl), bar = R(document.getElementById('shareBar')), nav = R(document.getElementById('lobbyNav')), multi = R(document.querySelector('.multirow')), grid = R(document.querySelector('.lobbygrid'));
+          return { btn, bar, nav, multi, grid, txt: btnEl.textContent.trim(), vis: !!btnEl.offsetParent,
+                   ov: overlap(bar, nav) || overlap(bar, multi) || overlap(bar, grid) || overlap(btn, multi) || overlap(btn, grid),
+                   below: bar[1] >= grid[3] - 0.5 && bar[3] <= nav[1] + 0.5,
                    sw: document.documentElement.scrollWidth, sh: document.documentElement.scrollHeight, vw: innerWidth, vh: innerHeight,
                    h: btn[3] - btn[1], w: btn[2] - btn[0], gridH: grid[3] - grid[1], cuts: btn[1] < 0 || btn[3] > innerHeight || btn[0] < 0 || btn[2] > innerWidth };
         }"""
         ctx, P = self.open_page(browser, "SHARE-LAND", UID_A, {"width": 844, "height": 390}, has_touch=True)
         P.wait_for_timeout(250)
+        self.lobby_tab(P, "multi")
         gl = P.evaluate(geo)
         self.shot(P, "15_share_lobby_landscape844x390.png")
-        self.check("12r. [v15 공유·가로 844×390] 설치 바와 공유 바가 한 줄 2열(세로 높이 증가 없음) · 버튼 뷰포트 안 · 겹침 0 · 방 목록/채팅 영역 유지 · 스크롤 0",
-                   gl["vis"] and gl["txt"] == "🔗 친구에게 공유하기" and gl["sameRow"] and (not gl["ov"]) and (not gl["cuts"])
-                   and gl["h"] >= 30 and gl["w"] >= 100 and gl["gridH"] >= 20 and gl["bar"][3] <= gl["grid"][1] + 0.5
+        self.check("12r. [v15/v33 공유·가로 844×390] 멀티 탭: 공유 바가 방 목록/채팅 아래·하단 탭 바 위 · 버튼 뷰포트 안 · 겹침 0 · 방 목록/채팅 영역 유지 · 스크롤 0",
+                   gl["vis"] and gl["txt"] == "🔗 친구에게 공유하기" and gl["below"] and (not gl["ov"]) and (not gl["cuts"])
+                   and gl["h"] >= 30 and gl["w"] >= 100 and gl["gridH"] >= 20
                    and gl["sw"] <= gl["vw"] and gl["sh"] <= gl["vh"], gl)
         ctx.close()
         ctx, P = self.open_page(browser, "SHARE-D", UID_B, DESKTOP)
         P.wait_for_timeout(250)
+        self.lobby_tab(P, "multi")
         gd = P.evaluate(geo)
-        self.check("12s. [v15 공유·데스크톱 1280×800] 설치 바·공유 바 한 줄 2열 · 버튼 표시 · 겹침 0 · 방 목록/채팅 영역 확보 · 스크롤 0",
-                   gd["vis"] and gd["txt"] == "🔗 친구에게 공유하기" and gd["sameRow"] and (not gd["ov"]) and (not gd["cuts"])
-                   and gd["h"] >= 30 and gd["w"] >= 110 and gd["gridH"] >= 280 and gd["bar"][3] <= gd["grid"][1] + 0.5
+        self.check("12s. [v15/v33 공유·데스크톱 1280×800] 멀티 탭: 공유 바가 방 목록/채팅 아래·하단 탭 바 위 · 버튼 표시 · 겹침 0 · 방 목록/채팅 영역 확보 · 스크롤 0",
+                   gd["vis"] and gd["txt"] == "🔗 친구에게 공유하기" and gd["below"] and (not gd["ov"]) and (not gd["cuts"])
+                   and gd["h"] >= 30 and gd["w"] >= 110 and gd["gridH"] >= 200
                    and gd["sw"] <= gd["vw"] and gd["sh"] <= gd["vh"], gd)
         # 데스크톱 클릭(모의 없는 상태) → 클립보드/exec 폴백 복사 안내
         P.click("#btnShare"); P.wait_for_timeout(320)
@@ -2334,7 +2362,7 @@ class Runner:
         print("\n== 3) AI 대결 & 방해 공격 ==", flush=True)
         ctx, P = self.open_page(browser, "A", UID_A, DESKTOP)
         self.set_name(P, "사장A")
-        P.click("#btnAiHard")
+        self.click_ai(P, "hard")
         P.wait_for_selector("#pGame:not([hidden])", timeout=5000)
         self.wait_play(P, 8)
         self.quiet_hazards(P)
@@ -2476,7 +2504,7 @@ class Runner:
         self.check("3k. AI가 먼저 목표 순수익 달성 → '😵 패배…' 결과(승자 표시)", s["over"] and "패배" in s["title"] and "AI" in s["sub"] and "lose" in s["cls"], s)
         P.click("#btnMenu"); P.wait_for_timeout(180)
 
-        P.click("#btnAiEasy"); P.wait_for_selector("#pGame:not([hidden])", timeout=5000)
+        self.click_ai(P, "easy"); P.wait_for_selector("#pGame:not([hidden])", timeout=5000)
         self.wait_play(P, 8)
         self.quiet_hazards(P)
         ok, dt = self.wait_until(lambda: P.evaluate("() => __ht.S.opp.money > 0"), timeout=48)
@@ -2491,11 +2519,40 @@ class Runner:
         for label, vp in [("mobile390x844", MOBILE), ("desktop1280x800", DESKTOP)]:
             ctx, P = self.open_page(browser, label, UID_A if label.startswith("mobile") else UID_B, vp)
             self.set_name(P, "사장" + label[:1])
-            rep = P.evaluate("""() => { const ids = ['nick','btnSim','btnSolo','btnAiEasy','btnAiHard','btnCreate','btnQuick','joinCode','btnJoin','rooms']; const out = {}; for (const id of ids) { const e = document.getElementById(id); const r = e.getBoundingClientRect(); out[id] = [Math.round(r.left), Math.round(r.top), Math.round(r.right), Math.round(r.bottom)]; } return { out, vw: innerWidth, vh: innerHeight, sw: document.documentElement.scrollWidth, sh: document.documentElement.scrollHeight, bsw: document.body.scrollWidth, bsh: document.body.scrollHeight }; }""")
-            ok, det = self.layout_ok(rep, ["nick", "btnSim", "btnSolo", "btnAiEasy", "btnAiHard", "btnCreate", "btnQuick", "joinCode", "btnJoin", "rooms"])
-            self.check("4a-%s. 로비 한 화면: 페이지 스크롤 0 · 주요 요소 뷰포트 안 · 겹침 없음" % label, ok, det)
+            # v33: 홈 탭 — 이름·플레이 버튼 3개·하단 탭 바가 한 화면에 겹침 없이
+            rep = P.evaluate("""() => { const ids = ['nick','btnSim','btnSolo','btnAi','lobbyNav']; const out = {}; for (const id of ids) { const e = document.getElementById(id); if (!e || !e.offsetParent) continue; const r = e.getBoundingClientRect(); out[id] = [Math.round(r.left), Math.round(r.top), Math.round(r.right), Math.round(r.bottom)]; } return { out, vw: innerWidth, vh: innerHeight, sw: document.documentElement.scrollWidth, sh: document.documentElement.scrollHeight, bsw: document.body.scrollWidth, bsh: document.body.scrollHeight }; }""")
+            ok, det = self.layout_ok(rep, ["nick", "btnSim", "btnSolo", "btnAi", "lobbyNav"])
+            self.check("4a-%s. 로비 홈 탭 한 화면: 페이지 스크롤 0 · 이름 입력·혼자 장사하기·자유 연습·AI 대결·하단 탭 바가 뷰포트 안 · 겹침 없음" % label, ok, det)
             self.shot(P, "04_lobby_%s.png" % label)
+            # AI 대결 → 난이도 선택 모달(보통/어려움 둘 다 뷰포트 안·겹침 없음)
+            P.click("#btnAi"); P.wait_for_selector("#pAiPick:not([hidden])", timeout=3000); P.wait_for_timeout(140)
+            air = P.evaluate("""() => { const ids = ['btnAiEasy','btnAiHard','btnAiCancel']; const out = {}; for (const id of ids) { const r = document.getElementById(id).getBoundingClientRect(); out[id] = [Math.round(r.left), Math.round(r.top), Math.round(r.right), Math.round(r.bottom)]; } const cr = document.querySelector('#pAiPick .card').getBoundingClientRect(); return { out, card: [cr.left, cr.top, cr.right, cr.bottom], vw: innerWidth, vh: innerHeight, sw: document.documentElement.scrollWidth, sh: document.documentElement.scrollHeight, bsw: document.body.scrollWidth, bsh: document.body.scrollHeight }; }""")
+            ok2, det2 = self.layout_ok(air, ["btnAiEasy", "btnAiHard", "btnAiCancel"])
+            self.check("4a-2-%s. AI 대결 선택 모달: 보통/어려움 사장님·닫기 버튼이 뷰포트 안 · 카드 뷰포트 안 · 겹침 없음 · 스크롤 0" % label,
+                       ok2 and air["card"][0] >= -0.5 and air["card"][1] >= -0.5 and air["card"][2] <= air["vw"] + 0.5 and air["card"][3] <= air["vh"] + 0.5, det2)
+            self.shot(P, "04_lobby_ai_pick_%s.png" % label)
+            P.click("#btnAiCancel"); P.wait_for_timeout(120)
+            # 멀티 탭 — 접속 배지·방 만들기/빠른 입장·코드 입력·방 목록
+            self.lobby_tab(P, "multi")
+            rep2 = P.evaluate("""() => { const ids = ['lobbyStat','btnCreate','btnQuick','joinCode','btnJoin','rooms','lobbyNav']; const out = {}; for (const id of ids) { const e = document.getElementById(id); if (!e || !e.offsetParent) continue; const r = e.getBoundingClientRect(); out[id] = [Math.round(r.left), Math.round(r.top), Math.round(r.right), Math.round(r.bottom)]; } return { out, vw: innerWidth, vh: innerHeight, sw: document.documentElement.scrollWidth, sh: document.documentElement.scrollHeight, bsw: document.body.scrollWidth, bsh: document.body.scrollHeight }; }""")
+            ok3, det3 = self.layout_ok(rep2, ["lobbyStat", "btnCreate", "btnQuick", "joinCode", "btnJoin", "rooms", "lobbyNav"])
+            self.check("4a-3-%s. 로비 멀티 탭 한 화면: 스크롤 0 · 접속 배지·방 만들기·빠른 입장·코드 입력·방 목록·하단 탭 바 뷰포트 안 · 겹침 없음" % label, ok3, det3)
+            self.shot(P, "04_lobby_multi_%s.png" % label)
+            # 내 가게 탭 — 기록·미션·자리·꾸미기가 탭 안에 연결(내부 스크롤 허용)
+            self.lobby_tab(P, "shop")
+            shp = P.evaluate("""() => { const $ = (id) => document.getElementById(id); const pane = document.querySelector('.shoppane');
+              const vis = (id) => { const e = $(id); return !!(e && pane.contains(e) && e.getClientRects().length); };
+              return { tab: document.body.dataset.lobbytab, rec: document.querySelectorAll('#bestInfo .rec').length, daily: document.querySelectorAll('#dailyList li').length, spots: document.querySelectorAll('#shopSpots .spot').length, friends: document.querySelectorAll('#friendList li').length,
+                has: ['bestInfo','dailyList','shopSpots','shopName','shopArtView','friendList'].every(vis), sw: document.documentElement.scrollWidth, sh: document.documentElement.scrollHeight, vw: innerWidth, vh: innerHeight,
+                navIn: (() => { const r = document.getElementById('lobbyNav').getBoundingClientRect(); return r.bottom <= innerHeight + 0.5 && r.top >= 0; })() }; }""")
+            self.check("4a-4-%s. 로비 내 가게 탭: 기록 카드 %d칸 · 오늘의 미션 %d개 · 장사 자리 %d개 · 단골 수첩 %d줄 · 꾸미기(가게 이름·그림) 모두 탭 안에 연결 · 페이지 스크롤 0 · 하단 탭 바 뷰포트 안" % (label, shp["rec"], shp["daily"], shp["spots"], shp["friends"]),
+                       shp["tab"] == "shop" and shp["rec"] == 4 and shp["daily"] >= 1 and shp["spots"] == 4 and shp["friends"] >= 1 and shp["has"] and shp["navIn"] and shp["sw"] <= shp["vw"] and shp["sh"] <= shp["vh"], shp)
+            self.shot(P, "04_lobby_shop_%s.png" % label)
+            # 홈 탭으로 돌아와 자유 연습 시작 → 게임 화면에서는 하단 탭 바 숨김
+            self.lobby_tab(P, "home")
             P.click("#btnSolo"); P.wait_for_selector("#pGame:not([hidden])", timeout=5000)
+            navG = P.evaluate("() => ({ navVis: !!document.getElementById('lobbyNav').offsetParent, screen: document.body.dataset.screen })")
+            self.check("4a-5-%s. 로비→게임 진입 시 하단 로비 탭 바 숨김" % label, (not navG["navVis"]) and navG["screen"] == "game", navG)
             self.wait_play(P, 8)
             self.quiet_hazards(P)
             P.wait_for_function("() => __ht.debug.three && __ht.debug.three().ready && __ht.debug.three().frames > 2", timeout=6000)
@@ -2591,6 +2648,8 @@ class Runner:
         ctxA, A = self.open_page(browser, "A", UID_A, DESKTOP)
         ctxB, B = self.open_page(browser, "B", UID_B, MOBILE)
         self.set_name(A, "사장A"); self.set_name(B, "사장B")
+        # v33: 멀티 기능은 하단 '멀티' 탭에 모여 있다
+        self.lobby_tab(A, "multi"); self.lobby_tab(B, "multi")
         ok, _ = self.wait_until(lambda: "명 접속 중" in A.inner_text("#lobbyStat"), timeout=10)
         self.check("5a. 두 사람 대기실 접속", ok, A.inner_text("#lobbyStat"))
 
@@ -2919,7 +2978,7 @@ class Runner:
         # ===== 10i. 맞은편 경쟁 트럭 실시간 연동 (AI 대결) =====
         ctx, P = self.open_page(browser, "R10-RIVAL", UID_A, DESKTOP)
         self.set_name(P, "사장")
-        P.click("#btnAiHard"); P.wait_for_selector("#pGame:not([hidden])", timeout=5000); self.wait_play(P, 8)
+        self.click_ai(P, "hard"); P.wait_for_selector("#pGame:not([hidden])", timeout=5000); self.wait_play(P, 8)
         self.quiet_hazards(P)
         P.wait_for_function("() => __ht.debug.three && __ht.debug.three().ready && __ht.debug.three().frames > 2", timeout=6000)
         P.evaluate("""() => { const o = __ht.S.opp; o.nextPlaceAt = performance.now() + 8000; o.money = 4000; o.ingCost = 0; o.oilCost = 0; o.waste = 0; o.combo = 6;
@@ -3585,9 +3644,9 @@ class Runner:
           const chip = document.getElementById('verChip').textContent;
           return { orientation: j.orientation, display: j.display, displayOverride: j.display_override, name: j.name, v: v.v, build: __ht.build,
             swCache: (sw.match(/const CACHE_VERSION = '([^']+)'/) || [])[1], chip, icons: (j.icons || []).length }; }""")
-        self.check("14a. [v14 앱 회전 허용] manifest.webmanifest orientation 'any'(portrait 잠금 해제 · display standalone + fullscreen override 유지) · 빌드 %s · version.json·sw.js CACHE_VERSION·버전 칩(v32)·__ht.build 동기화" % m["build"],
+        self.check("14a. [v14 앱 회전 허용] manifest.webmanifest orientation 'any'(portrait 잠금 해제 · display standalone + fullscreen override 유지) · 빌드 %s · version.json·sw.js CACHE_VERSION·버전 칩(v33)·__ht.build 동기화" % m["build"],
                    m["orientation"] == "any" and m["display"] == "standalone" and "fullscreen" in (m.get("displayOverride") or [])
-                   and m["v"] == m["build"] and m["swCache"] == "hotteok-tycoon-" + m["build"] and "v32" in m["chip"] and m["build"] in m["chip"] and m["icons"] >= 3, m)
+                   and m["v"] == m["build"] and m["swCache"] == "hotteok-tycoon-" + m["build"] and "v33" in m["chip"] and m["build"] in m["chip"] and m["icons"] >= 3, m)
         ctx.close()
 
         # ===== 14b. 모바일 가로 844×390 — 와이드 2영역 레이아웃 =====
@@ -3668,7 +3727,7 @@ class Runner:
         # ===== 14c-5. 844×390 AI 대결 — 맞은편 경쟁 트럭이 와이드 뷰 오른쪽에 보인다 =====
         ctx, P = self.open_page(browser, "R14-LAND-AI", UID_A, LAND)
         self.set_name(P, "사장")
-        P.click("#btnAiHard"); P.wait_for_selector("#pGame:not([hidden])", timeout=5000); self.wait_play(P, 8)
+        self.click_ai(P, "hard"); P.wait_for_selector("#pGame:not([hidden])", timeout=5000); self.wait_play(P, 8)
         self.quiet_hazards(P)
         P.wait_for_function("() => __ht.debug.three && __ht.debug.three().ready && __ht.debug.three().frames > 2", timeout=6000)
         P.wait_for_timeout(500)
@@ -4018,7 +4077,7 @@ class Runner:
         # ===== 14h-6. 844×320 AI 대결 — 상대 순수익 줄까지 포함해도 잘림·겹침 없이 스테이지 60% 이상 =====
         ctx, P = self.open_page(browser, "R16-LOW-AI", UID_A, LOW844, has_touch=True)
         self.set_name(P, "사장")
-        P.click("#btnAiHard"); P.wait_for_selector("#pGame:not([hidden])", timeout=5000); self.wait_play(P, 8)
+        self.click_ai(P, "hard"); P.wait_for_selector("#pGame:not([hidden])", timeout=5000); self.wait_play(P, 8)
         self.quiet_hazards(P)
         P.wait_for_function("() => __ht.debug.three && __ht.debug.three().ready && __ht.debug.three().frames > 2", timeout=6000)
         P.wait_for_timeout(400)
@@ -4033,26 +4092,36 @@ class Runner:
         self.shot(P, "16_rev16_low_ai_844x320.png")
         ctx.close()
 
-        # ===== 14h-7. 저높이 로비 — 844×320 방 목록 표시 / 667×300 내부 스크롤로 방 목록 접근 =====
-        lobby_js = """() => { const $ = (id) => document.getElementById(id); const R = (e) => e.getBoundingClientRect(); const g = R(document.querySelector('.lobbygrid')); const pl = R($('pLobby')); const shb = $('btnShare').getBoundingClientRect();
+        # ===== 14h-7/8. v33 저높이 로비(3탭) — 844×320 홈·멀티 / 667×300 홈·멀티 =====
+        lobby_js = """() => { const $ = (id) => document.getElementById(id); const R = (e) => e.getBoundingClientRect(); const g = R(document.querySelector('.lobbygrid')); const pl = R($('pLobby')); const shb = R($('btnShare'));
+          const sim = R($('btnSim')), solo = R($('btnSolo')), ai = R($('btnAi')), nav = R($('lobbyNav')), inst = R($('btnInstall'));
+          const inVp = (r) => r.left >= -0.5 && r.top >= -0.5 && r.right <= innerWidth + 0.5 && r.bottom <= innerHeight + 0.5;
           return { sw: document.documentElement.scrollWidth, sh: document.documentElement.scrollHeight, vw: innerWidth, vh: innerHeight, gridH: Math.round(g.height), gridTop: Math.round(g.top), gridBot: Math.round(g.bottom),
             shareH: Math.round(shb.height), shareVis: !!$('btnShare').offsetParent, tabs: getComputedStyle(document.querySelector('.ltabs')).display,
-            overflowY: getComputedStyle($('pLobby')).overflowY, plScroll: $('pLobby').scrollHeight, plClient: $('pLobby').clientHeight, heroVis: !!document.querySelector('.hero').offsetParent }; }"""
+            heroVis: !!document.querySelector('#lpageHome .hero').offsetParent, navIn: inVp(nav), simIn: inVp(sim), soloIn: inVp(solo), aiIn: inVp(ai), instIn: inVp(inst), instVis: !!$('btnInstall').offsetParent }; }"""
         ctx, P = self.open_page(browser, "R16-LOW-LOB844", UID_A, LOW844, user_agent=UA_IOS, has_touch=True)
         P.wait_for_timeout(300)
+        h8 = P.evaluate(lobby_js)
+        self.lobby_tab(P, "multi")
         l8 = P.evaluate(lobby_js)
         self.shot(P, "16_rev16_low_lobby_844x320.png")
-        self.check("14h-7. [v16 저높이 로비 844×320] 로비 스크롤 0 · 방 목록 영역 %dpx(≥80 · 화면 안 %d..%d) · 공유 버튼 표시(높이 %dpx ≥30) · 탭 숨김(2열) · 제목 줄 접기(hero 표시 %s)" % (l8["gridH"], l8["gridTop"], l8["gridBot"], l8["shareH"], l8["heroVis"]),
-                   l8["sw"] <= l8["vw"] and l8["sh"] <= l8["vh"] and l8["gridH"] >= 80 and l8["gridBot"] <= l8["vh"] + 0.5 and l8["gridH"] <= l8["vh"] - l8["gridTop"] + 0.5
-                   and l8["shareVis"] and l8["shareH"] >= 30 and l8["tabs"] == "none" and l8["heroVis"] is False, l8)
+        self.check("14h-7. [v33 저높이 로비 844×320] 홈 탭: 제목 줄 접기(hero %s) · 혼자 장사하기/자유 연습/AI 대결·설치 버튼 모두 뷰포트 안(%s/%s/%s/%s) · 멀티 탭: 스크롤 0 · 방 목록 영역 %dpx(≥80 · 화면 안 %d..%d) · 공유 버튼 표시(높이 %dpx ≥24) · 채팅 탭 숨김(2열) · 하단 탭 바 뷰포트 안(%s)" % (
+            h8["heroVis"], h8["simIn"], h8["soloIn"], h8["aiIn"], h8["instIn"], l8["gridH"], l8["gridTop"], l8["gridBot"], l8["shareH"], l8["navIn"]),
+            l8["sw"] <= l8["vw"] and l8["sh"] <= l8["vh"] and l8["gridH"] >= 80 and l8["gridBot"] <= l8["vh"] + 0.5 and l8["gridH"] <= l8["vh"] - l8["gridTop"] + 0.5
+            and l8["shareVis"] and l8["shareH"] >= 24 and l8["tabs"] == "none" and h8["heroVis"] is False
+            and h8["simIn"] and h8["soloIn"] and h8["aiIn"] and h8["instIn"] and h8["navIn"] and l8["navIn"], {"home": h8, "multi": l8})
         ctx.close()
         ctx, P = self.open_page(browser, "R16-LOW-LOB667", UID_A, LOW667, user_agent=UA_IOS, has_touch=True)
         P.wait_for_timeout(300)
+        h6 = P.evaluate(lobby_js)
+        self.lobby_tab(P, "multi")
         l6 = P.evaluate(lobby_js)
         self.shot(P, "16_rev16_low_lobby_667x300.png")
-        self.check("14h-8. [v16 저높이 로비 667×300] 문서 스크롤 0 · 방 목록/채팅 탭 표시(%s) · 로비가 내부 스크롤(#pLobby overflow-y:%s · %dpx > %dpx)로 방 목록 접근 가능 · 방 목록 영역 %dpx · 공유 버튼 표시(높이 %dpx ≥30)" % (l6["tabs"], l6["overflowY"], l6["plScroll"], l6["plClient"], l6["gridH"], l6["shareH"]),
-                   l6["sw"] <= l6["vw"] and l6["sh"] <= l6["vh"] and l6["tabs"] == "flex" and l6["overflowY"] == "auto" and l6["plScroll"] > l6["plClient"]
-                   and l6["gridH"] >= 80 and l6["shareVis"] and l6["shareH"] >= 30, l6)
+        self.check("14h-8. [v33 저높이 로비 667×300] 문서 스크롤 0 · 홈 탭 플레이 버튼 뷰포트 안(%s/%s/%s) · 멀티 탭: 방 목록/채팅 탭 표시(%s) · 방 목록 영역 %dpx(≥60) · 공유 버튼 표시(높이 %dpx ≥24) · 하단 탭 바 뷰포트 안(%s)" % (
+            h6["simIn"], h6["soloIn"], h6["aiIn"], l6["tabs"], l6["gridH"], l6["shareH"], l6["navIn"]),
+            l6["sw"] <= l6["vw"] and l6["sh"] <= l6["vh"] and l6["tabs"] == "flex"
+            and l6["gridH"] >= 60 and l6["shareVis"] and l6["shareH"] >= 24 and l6["navIn"]
+            and h6["simIn"] and h6["soloIn"] and h6["aiIn"], {"home": h6, "multi": l6})
         ctx.close()
 
         # ===== 14g. 콘솔 오류 0 =====
@@ -5154,7 +5223,7 @@ class Runner:
                 P.evaluate("() => { __ht.debug.simReset(); __ht.S.sim.day = %d; __ht.S.sim.upg.sweet = %s; }" % (day, "true" if sweet else "false"))
                 P.click("#btnSim")
             elif mode == "ai":
-                P.click("#btnAiHard")
+                self.click_ai(P, "hard")
             else:
                 P.click("#btnSolo")
             P.wait_for_selector("#pGame:not([hidden])", timeout=5000); self.wait_play(P, 8)
@@ -6706,6 +6775,7 @@ class Runner:
         ctxA, A = self.open_page(browser, "R28-A", UID_A, DESKTOP)
         ctxB, B = self.open_page(browser, "R28-B", UID_B, MOBILE)
         self.set_name(A, "사장A"); self.set_name(B, "사장B")
+        self.lobby_tab(A, "multi"); self.lobby_tab(B, "multi")
         self.wait_until(lambda: "명 접속 중" in A.inner_text("#lobbyStat"), timeout=12)
 
         # ---- 28a. 방 만들기 카드: 대결 방식 4종 + 게임 시간 4종 ----
@@ -6756,6 +6826,8 @@ class Runner:
 
         def create_room(title, rule, dur, maxn=2):
             A.wait_for_selector("#pLobby:not([hidden])", timeout=8000)
+            A.wait_for_timeout(250)
+            self.lobby_tab(A, "multi")
             A.click("#btnCreate"); A.wait_for_selector("#pCreate:not([hidden])", timeout=4000)
             A.fill("#rTitle", title)
             A.select_option("#rRule", rule)
@@ -6774,6 +6846,8 @@ class Runner:
             ok, dt = self.wait_until(lambda: B.evaluate("(t) => Array.from(document.querySelectorAll('#rooms .room')).some(x => (x.querySelector('.c-title').textContent || '') === t)", title), timeout=8)
             if not ok:
                 poll_b(); B.wait_for_timeout(700)
+            B.wait_for_timeout(200)
+            self.lobby_tab(B, "multi")
             B.click("#rooms .room[data-code='%s']" % code)
             B.wait_for_selector("#pRoom:not([hidden])", timeout=20000)
             okP, _ = self.wait_until(lambda: A.evaluate("() => __ht.room.ROOM.players.length === 2 && document.querySelectorAll('#plist li:not(.empty)').length === 2"), timeout=12)
@@ -7100,7 +7174,7 @@ class Runner:
         # ================= 28p. AI 대결에서도 쿨타임·피격 보호 배지 + 세로/가로/데스크톱 HUD 겹침 0 =================
         ctxP, P = self.open_page(browser, "R28-LAY", UID_A, MOBILE)
         self.set_name(P, "사장")
-        P.click("#btnAiHard"); P.wait_for_selector("#pGame:not([hidden])", timeout=5000); self.wait_play(P, 8); self.quiet_hazards(P)
+        self.click_ai(P, "hard"); P.wait_for_selector("#pGame:not([hidden])", timeout=5000); self.wait_play(P, 8); self.quiet_hazards(P)
         probe_lay = r"""() => {
           const rc = (el) => { if (!el || el.hidden || el.getClientRects().length === 0) return null; const r = el.getBoundingClientRect(); return { x0: r.left, y0: r.top, x1: r.right, y1: r.bottom }; };
           const ovl = (a, b) => !!(a && b) && !(a.x1 <= b.x0 + 0.5 || b.x1 <= a.x0 + 0.5 || a.y1 <= b.y0 + 0.5 || b.y1 <= a.y0 + 0.5);
@@ -8071,7 +8145,7 @@ class Runner:
         ok_over, _ = self.wait_until(lambda: P.evaluate("() => !document.getElementById('pOver').hidden"), timeout=3)
         P.click("#btnMenu"); P.wait_for_timeout(360)
         P.wait_for_selector("#pLobby:not([hidden])", timeout=8000); P.wait_for_timeout(240)
-        P.click("#btnAiEasy"); P.wait_for_selector("#pGame:not([hidden])", timeout=6000); self.wait_play(P, 10)
+        self.click_ai(P, "easy"); P.wait_for_selector("#pGame:not([hidden])", timeout=6000); self.wait_play(P, 10)
         self.quiet_hazards(P); wait_three(P); P.wait_for_timeout(260)
         a_ai = atk_probe(P)
         self.shot(P, "32_rev32_ai_atk_visible_390x760.png")
@@ -8155,12 +8229,12 @@ class Runner:
                    and q["topBtns"][0]["w"] >= 44 and q["topBtns"][0]["h"] >= 19 and "꿀+" in q["topBtns"][0]["txt"]
                    and q["topVis"] and q["greetVis"] and q["greetCnt"] == "3"
                    and q["canvasMatch"]
-                   and q["ver"] == "v32 · " + q["build"])
+                   and q["ver"] == "v33 · " + q["build"])
             self.check("32b-%s. [v32 5뷰포트 비겹침 · 견제 바 숨김 · 버튼 정리 · 버전 배지] 스테이지 %d×%d · 견제 바 숨김 noatk %s(%s/%s) · DOM 겹침 %s · 3D overlaps %s · 모두 뷰포트 안 %s · 조리 바 안(겹침 %s) · #topRow 버튼 %d개(🍯 꿀+ %d×%d · 시나몬 버튼 %s) · 👋 인사 카운트 '%s' · 캔버스 일치 %s · 스크롤 0(%d≤%d · %d≤%d) · verChip '%s' = __ht.build '%s'" % (
                 sz, q["stage"][0], q["stage"][1], q["noatk"], q["tgDisp"], q["abDisp"], q["pairs"], q["overlaps"], q["allIn"], q["cookPair"], q["btnCount"], q["topBtns"][0]["w"], q["topBtns"][0]["h"], q["cinnaBtn"], q["greetCnt"], q["canvasMatch"], q["sw"], q["vw"], q["sh"], q["vh"], q["ver"], q["build"]),
                 okL, q)
 
-        # ===== 32c. 키보드 1~6 메뉴 선택 · 잠긴 메뉴 토스트 · 상단 버전 배지 v32 =====
+        # ===== 32c. 키보드 1~6 메뉴 선택 · 잠긴 메뉴 토스트 · 상단 버전 배지 v33 =====
         ctx, P = self.open_page(browser, "R32-KEY", UID_A, {"width": 390, "height": 760}, has_touch=True)
         start_solo(P)
         kv = P.evaluate("() => ({ ver: document.getElementById('verChip').textContent, build: __ht.build })")
@@ -8176,7 +8250,7 @@ class Runner:
         k6 = P.evaluate("() => ({ fill: __ht.S.fill, toast: document.getElementById('toastBox').textContent })")
         self.check("32c. [v32 키보드 1~6 메뉴 선택 · 버전 배지] 상단 버전 배지 '%s' = 'v32 · ' + __ht.build('%s') · 자유 연습에서 1→%s · 2→%s · 3→%s 선택 · 잠긴 4(🍠 고구마)→%s 유지·안내 '%s' · 5(🍫 초코 바나나)→%s·'%s' · 6(🍨 아이스크림)→%s·'%s'" % (
             kv["ver"], kv["build"], ks[0]["fill"], ks[1]["fill"], ks[2]["fill"], k4["fill"], (k4["toast"] or "")[:26], k5["fill"], (k5["toast"] or "")[:26], k6["fill"], (k6["toast"] or "")[:26]),
-            kv["ver"] == "v32 · " + kv["build"] and kv["build"] == kv["build"]
+            kv["ver"] == "v33 · " + kv["build"] and kv["build"] == kv["build"]
             and [x["fill"] for x in ks] == ["honey", "seed", "cheese"] and all("잠겨" not in (x["toast"] or "") for x in ks)
             and k4["fill"] == "cheese" and "🍠 고구마 호떡은 아직 잠겨" in (k4["toast"] or "") and "해금" in (k4["toast"] or "")
             and k5["fill"] == "cheese" and "🍫 초코 바나나 호떡은 아직 잠겨" in (k5["toast"] or "")
@@ -8455,6 +8529,168 @@ class Runner:
         ctxloss = [c for c in newerrs if ("reading 'trim'" in c[2] and "render3d frame" in c[2]) or "WebGL context" in c[2] or "Context Lost" in c[2]]
         realerrs = [c for c in newerrs if c not in ctxloss]
         self.check("32z. [v32 콘솔 오류 0] 견제 바 숨김·모드 전환 resize·5뷰포트 비겹침·키보드 1~6·🍯 꿀+ 즉시 뿌리기/드래그/거절·빈 철판 토스트 2회 제한·쟁반→손님 드래그 서빙 전반에서 콘솔 error·pageerror 0건(헤드리스 GPU 일시 손실 예외 %d건 제외)" % len(ctxloss), len(realerrs) == 0, {"real": realerrs[:6], "ctxloss": ctxloss[:2]})
+
+
+    # ---------- 33) v33 로비 하단 3탭 개편 (홈 · 멀티 · 내 가게) ----------
+    def test_v33(self, browser):
+        print("\n== 33) v33 로비 3탭 개편 (홈 · 멀티 · 내 가게) ==", flush=True)
+        err0 = len(self.console)
+
+        def tab_geo(P):
+            return P.evaluate("""() => {
+              const R = (id) => { const e = document.getElementById(id); if (!e || !e.offsetParent) return null; const r = e.getBoundingClientRect(); return [Math.round(r.left), Math.round(r.top), Math.round(r.right), Math.round(r.bottom)]; };
+              const ov = (a, b) => !!(a && b) && !(a[2] <= b[0] + 0.5 || b[2] <= a[0] + 0.5 || a[3] <= b[1] + 0.5 || b[3] <= a[1] + 0.5);
+              const tab = document.body.dataset.lobbytab;
+              const lists = { home: ['nick','btnSim','btnSolo','btnAi','lobbyNav'], multi: ['lobbyStat','btnCreate','btnQuick','joinCode','btnJoin','rooms','shareBar','lobbyNav'], shop: ['lobbyNav'] };
+              const ids = lists[tab] || []; const out = {}; for (const id of ids) out[id] = R(id);
+              const pairs = []; const keys = Object.keys(out).filter(k => out[k]);
+              for (let i = 0; i < keys.length; i++) for (let j = i + 1; j < keys.length; j++) if (ov(out[keys[i]], out[keys[j]])) pairs.push(keys[i] + '/' + keys[j]);
+              const missing = ids.filter(k => !out[k]);
+              const inVp = keys.every(k => out[k][0] >= -0.5 && out[k][1] >= -0.5 && out[k][2] <= innerWidth + 0.5 && out[k][3] <= innerHeight + 0.5);
+              const navTabs = Array.from(document.querySelectorAll('.lntab')).map(b => ({ t: b.textContent.replace(/\\s+/g, ' ').trim(), on: b.classList.contains('on') }));
+              const pane = document.querySelector('.shoppane');
+              return { tab, out, pairs, missing, inVp, navTabs, sw: document.documentElement.scrollWidth, sh: document.documentElement.scrollHeight, vw: innerWidth, vh: innerHeight,
+                shop: pane ? { scroll: pane.scrollHeight, client: pane.clientHeight, rec: document.querySelectorAll('#bestInfo .rec').length, daily: document.querySelectorAll('#dailyList li').length, spots: document.querySelectorAll('#shopSpots .spot').length, friends: document.querySelectorAll('#friendList li').length } : null };
+            }""")
+
+        # ===== 33a. 3뷰포트 × 3탭 — 페이지 스크롤 0 · 겹침 0 · 하단 탭 바 3개 · 활성 탭 일치 =====
+        for label, vp in (("390x844", MOBILE), ("844x390", {"width": 844, "height": 390}), ("1280x800", DESKTOP)):
+            ctx, P = self.open_page(browser, "V33-" + label, UID_A, vp)
+            for tab in ("home", "multi", "shop"):
+                if tab != "home":
+                    self.lobby_tab(P, tab)
+                g = tab_geo(P)
+                ok = g["tab"] == tab and not g["missing"] and g["sw"] <= g["vw"] and g["sh"] <= g["vh"]
+                if tab != "shop":
+                    ok = ok and g["inVp"] and g["pairs"] == []
+                ok = ok and len(g["navTabs"]) == 3 and g["navTabs"][["home", "multi", "shop"].index(tab)]["on"]
+                if tab == "shop":
+                    ok = ok and g["shop"] and g["shop"]["rec"] == 4 and g["shop"]["daily"] >= 1 and g["shop"]["spots"] == 4 and g["shop"]["friends"] >= 1
+                self.check("33a-%s-%s. [v33 로비 3탭 레이아웃] '%s' 탭 활성 · 하단 탭 바 3개(%s) · 페이지 스크롤 0(%dx%d≤%dx%d) · 잘림/누락 %s · 겹침 %s%s" % (
+                    label, tab, tab, " · ".join(x["t"] for x in g["navTabs"]), g["sw"], g["sh"], g["vw"], g["vh"], g["missing"], g["pairs"],
+                    (" · 내 가게 기록 %d/미션 %d/자리 %d/단골 %d(내부 스크롤 %d>%d)" % (g["shop"]["rec"], g["shop"]["daily"], g["shop"]["spots"], g["shop"]["friends"], g["shop"]["scroll"], g["shop"]["client"])) if g["shop"] else ""),
+                    ok, g)
+                self.shot(P, "33_lobby_%s_%s.png" % (tab, label))
+            ctx.close()
+
+        # ===== 33b. 홈 탭: AI 대결 선택 모달(닫기·Esc·보통·어려움) · 혼자 장사하기 · 자유 연습 진입 =====
+        ctx, P = self.open_page(browser, "V33-ACT", UID_A, MOBILE, has_touch=True)
+        self.set_name(P, "사장")
+        P.click("#btnAi"); P.wait_for_timeout(160)
+        a0 = P.evaluate("() => ({ open: !document.getElementById('pAiPick').hidden, easy: document.getElementById('btnAiEasy').textContent, hard: document.getElementById('btnAiHard').textContent })")
+        P.keyboard.press("Escape"); P.wait_for_timeout(120)
+        a1 = P.evaluate("() => !document.getElementById('pAiPick').hidden")
+        P.click("#btnAi"); P.wait_for_timeout(120); P.click("#btnAiCancel"); P.wait_for_timeout(120)
+        a2 = P.evaluate("() => !document.getElementById('pAiPick').hidden")
+        self.check("33b-1. [v33 홈 · AI 대결 모달] 'AI 대결' 탭 → 보통/어려움 사장님 선택 모달(%s / %s) · Esc 닫힘(%s) · 닫기 버튼 닫힘(%s)" % (a0["easy"].replace("\n", " ")[:28], a0["hard"].replace("\n", " ")[:28], not a1, not a2),
+                   a0["open"] and "보통 사장님" in a0["easy"] and "어려움 사장님" in a0["hard"] and a1 is False and a2 is False, a0)
+        # 보통 선택 → 게임
+        self.click_ai(P, "easy"); P.wait_for_selector("#pGame:not([hidden])", timeout=6000); self.wait_play(P, 10)
+        g1 = P.evaluate("() => ({ mode: __ht.S.mode, diff: __ht.S.diff, modal: !document.getElementById('pAiPick').hidden, navVis: !!document.getElementById('lobbyNav').offsetParent, screen: document.body.dataset.screen })")
+        P.click("#btnQuit"); P.wait_for_timeout(160); P.click("#btnPauseQuit"); P.wait_for_timeout(260); P.click("#btnMenu"); P.wait_for_timeout(260)
+        g2 = P.evaluate("() => ({ screen: __ht.S.screen, navVis: !!document.getElementById('lobbyNav').offsetParent, tab: document.body.dataset.lobbytab })")
+        self.check("33b-2. [v33 홈 · AI 보통] '보통 사장님' 선택 → 바로 AI 보통 대결 시작(diff %s) · 모달 닫힘(%s) · 게임 중 하단 탭 바 숨김(%s) → '처음으로' 로비 복귀 시 탭 바 다시 표시(%s · 탭 %s)" % (g1["diff"], not g1["modal"], not g1["navVis"], g2["navVis"], g2["tab"]),
+                   g1["mode"] == "ai" and g1["diff"] == "easy" and (not g1["modal"]) and (not g1["navVis"]) and g2["screen"] == "lobby" and g2["navVis"] and g2["tab"] == "home", {"g1": g1, "g2": g2})
+        # 어려움 선택 → 게임
+        self.click_ai(P, "hard"); P.wait_for_selector("#pGame:not([hidden])", timeout=6000); self.wait_play(P, 10)
+        g3 = P.evaluate("() => ({ mode: __ht.S.mode, diff: __ht.S.diff, tag: document.getElementById('modeTag').textContent })")
+        P.click("#btnQuit"); P.wait_for_timeout(160); P.click("#btnPauseQuit"); P.wait_for_timeout(260); P.click("#btnMenu"); P.wait_for_timeout(260)
+        self.check("33b-3. [v33 홈 · AI 어려움] '어려움 사장님' 선택 → AI 어려움 대결 시작(diff %s · '%s')" % (g3["diff"], g3["tag"]),
+                   g3["mode"] == "ai" and g3["diff"] == "hard" and "어려움" in g3["tag"], g3)
+        # 혼자 장사하기 → 시뮬 진입 → 그만 굽기(정산서) → 로비
+        P.click("#btnSim"); P.wait_for_selector("#pGame:not([hidden])", timeout=6000); self.wait_play(P, 10); self.quiet_hazards(P)
+        s1 = P.evaluate("() => ({ mode: __ht.S.mode, day: (__ht.S.sim && __ht.S.sim.day) || 1, navVis: !!document.getElementById('lobbyNav').offsetParent })")
+        P.click("#btnQuit"); P.wait_for_timeout(160); P.click("#btnPauseQuit"); P.wait_for_timeout(320)
+        s2 = P.evaluate("() => ({ over: !document.getElementById('pOver').hidden, title: document.getElementById('overTitle').textContent })")
+        P.click("#btnMenu"); P.wait_for_timeout(260)
+        self.check("33b-4. [v33 홈 · 혼자 장사하기] '혼자 장사하기'(메인 초록 버튼) → 장사 시뮬 시작(mode %s · %d일차) · 게임 중 탭 바 숨김(%s) · 그만 굽기 → 일일 정산서('%s')" % (s1["mode"], s1["day"], not s1["navVis"], s2["title"]),
+                   s1["mode"] == "sim" and s1["day"] >= 1 and (not s1["navVis"]) and s2["over"] and "정산서" in s2["title"], {"s1": s1, "s2": s2})
+        # 자유 연습 → 진입 → 종료 → 로비 (홈 탭 유지)
+        P.click("#btnSolo"); P.wait_for_selector("#pGame:not([hidden])", timeout=6000); self.wait_play(P, 10); self.quiet_hazards(P)
+        f1 = P.evaluate("() => ({ mode: __ht.S.mode, tag: document.getElementById('modeTag').textContent })")
+        P.click("#btnQuit"); P.wait_for_timeout(160); P.click("#btnPauseQuit"); P.wait_for_timeout(400)
+        f2 = P.evaluate("() => ({ over: !document.getElementById('pOver').hidden, title: document.getElementById('overTitle').textContent })")
+        P.click("#btnMenu"); P.wait_for_timeout(260)
+        f3 = P.evaluate("() => ({ screen: __ht.S.screen, tab: document.body.dataset.lobbytab, navVis: !!document.getElementById('lobbyNav').offsetParent, homeVis: !!document.getElementById('lpageHome').offsetParent })")
+        self.check("33b-5. [v33 홈 · 자유 연습] '자유 연습' → 연습 시작(mode %s · '%s') → 종료('%s') → 로비 복귀 시 홈 탭 화면·하단 탭 바 정상(%s · %s · 홈 %s)" % (f1["mode"], f1["tag"], f2["title"], f3["navVis"], f3["tab"], f3["homeVis"]),
+                   f1["mode"] == "solo" and f2["over"] and f3["screen"] == "lobby" and f3["navVis"] and f3["tab"] == "home" and f3["homeVis"], {"f1": f1, "f2": f2, "f3": f3})
+
+        # ===== 33c. 내 가게 탭: 기록 카드 · 오늘의 미션 · 장사 자리 · 꾸미기(가게 이름) 동작 =====
+        self.lobby_tab(P, "shop")
+        sh0 = P.evaluate("""() => { const t = (id) => document.getElementById(id).textContent;
+          return { recs: Array.from(document.querySelectorAll('#bestInfo .rec small')).map(e => e.textContent), recVal: Array.from(document.querySelectorAll('#bestInfo .rec b')).map(e => e.textContent),
+            missionCount: t('missionCount'), bar: document.getElementById('missionBar').style.width, daily: document.querySelectorAll('#dailyList li').length,
+            spots: Array.from(document.querySelectorAll('#shopSpots .spot')).map(b => b.dataset.spot), spotOn: (document.querySelector('#shopSpots .spot.on') || {}).dataset, now: t('shopNow'),
+            friends: document.querySelectorAll('#friendList li').length, resetHidden: document.getElementById('btnSimReset').hidden, artView: !!document.getElementById('shopArtView'),
+            badge: t('shopBadge') }; }""")
+        self.check("33c-1. [v33 내 가게 탭] 기록 카드 2×2(장사 시뮬·누적 순수익·자유 연습 최단·최고 매출) · 오늘의 미션 %s · 진행 바 %s · 미션 %d개 · 장사 자리 %d곳(현재 %s) · 단골 수첩 %d줄 · 하단 탭 배지 '%s'" % (
+            sh0["missionCount"], sh0["bar"], sh0["daily"], len(sh0["spots"]), sh0["spotOn"], sh0["friends"], sh0["badge"]),
+            sh0["recs"] == ["장사 시뮬", "누적 순수익", "자유 연습 최단", "자유 연습 최고 매출"] and len(sh0["recVal"]) == 4 and sh0["daily"] == 3 and sh0["bar"] == "0%" and len(sh0["spots"]) == 4 and sh0["friends"] >= 5 and sh0["resetHidden"] and sh0["artView"] and sh0["badge"] == "0/3", sh0)
+        P.click("#shopSpots .spot[data-spot='park']"); P.wait_for_timeout(180)
+        s_park = P.evaluate("() => { const ls = JSON.parse(localStorage.getItem('ht-extras-v1') || '{}'); return { on: (document.querySelector('#shopSpots .spot.on') || {}).dataset.spot, ls: ls.spot, now: document.getElementById('shopNow').textContent }; }")
+        self.check("33c-2. [v33 내 가게 · 장사 자리] '공원' 자리 선택 → 활성 표시 이동·저장(ht-extras-v1 spot %s) · 상단 요약 '%s'" % (s_park["ls"], s_park["now"]),
+                   s_park["on"] == "park" and s_park["ls"] == "park" and "공원" in s_park["now"], s_park)
+        P.click("#shopSpots .spot[data-spot='alley']"); P.wait_for_timeout(140)
+        P.fill("#shopName", "달리아 호떡"); P.dispatch_event("#shopName", "input"); P.wait_for_timeout(180)
+        s_name = P.evaluate("() => { const ls = JSON.parse(localStorage.getItem('ht-extras-v1') || '{}'); return { ls: ls.shopName, brand: document.querySelector('header.top .brand').textContent, input: document.getElementById('shopName').value }; }")
+        self.check("33c-3. [v33 내 가게 · 꾸미기] 가게 이름 '달리아 호떡' 입력 → 저장(ht-extras-v1 shopName %s) · 상단 브랜드 '%s' 반영" % (s_name["ls"], s_name["brand"]),
+                   s_name["ls"] == "달리아 호떡" and "달리아 호떡" in s_name["brand"], s_name)
+        P.fill("#shopName", ""); P.dispatch_event("#shopName", "input"); P.wait_for_timeout(120)
+        P.click("#shopSpots .spot[data-spot='alley']"); P.wait_for_timeout(140)
+        ctx.close()
+
+        # ===== 33d. 멀티 탭: 방 만들기 · 멀티 탭 빨간 점 · 코드 입력 입장 · 친구 공유 =====
+        ctxA, A = self.open_page(browser, "V33-MA", UID_A, DESKTOP)
+        ctxB, B = self.open_page(browser, "V33-MB", UID_B, MOBILE, has_touch=True)
+        self.set_name(A, "사장A"); self.set_name(B, "사장B")
+        self.lobby_tab(A, "multi"); self.lobby_tab(B, "multi")
+        rt = "v33로비" + str(int(time.time()) % 1000).zfill(3)
+        A.click("#btnCreate"); A.wait_for_selector("#pCreate:not([hidden])", timeout=4000)
+        A.fill("#rTitle", rt); A.select_option("#rMax", "2"); A.click("#btnMake")
+        A.wait_for_selector("#pRoom:not([hidden])", timeout=15000)
+        code = A.inner_text("#roomCode").strip()
+        self.check("33d-1. [v33 멀티 · 방 만들기] 멀티 탭 '+ 방 만들기' → 방 만들기 카드 → 방 열기 → 대기실(코드 %s)" % code, len(code) == 5, code)
+        # B를 홈 탭으로 보내 두고도 멀티 탭에 빨간 점이 뜨는지
+        self.lobby_tab(B, "home")
+        okd, _ = self.wait_until(lambda: B.evaluate("() => (__ht.lobby.L.rooms || []).length > 0"), timeout=8)
+        dot = B.evaluate("() => ({ dotVis: !!document.getElementById('multiDot').offsetParent, dotHidden: document.getElementById('multiDot').hidden, tab: document.body.dataset.lobbytab })")
+        self.check("33d-2. [v33 멀티 · 빨간 점] 방이 열리면 홈 탭에 있어도 하단 '멀티' 탭에 빨간 점 표시(열린 방 %s · dotHidden %s · dotVis %s)" % (okd, dot["dotHidden"], dot["dotVis"]),
+                   bool(okd) and dot["dotVis"] and (not dot["dotHidden"]) and dot["tab"] == "home", dot)
+        self.shot(B, "33_lobby_multi_dot_home_390x844.png")
+        # 코드 입력 입장
+        self.lobby_tab(B, "multi")
+        B.fill("#joinCode", code); B.click("#btnJoin")
+        B.wait_for_selector("#pRoom:not([hidden])", timeout=20000)
+        ok2, _ = self.wait_until(lambda: A.evaluate("() => __ht.room.ROOM.players.length === 2"), timeout=12)
+        self.check("33d-3. [v33 멀티 · 코드 입력 입장] 멀티 탭 '방 코드 5자리'에 %s 입력 → '입장' → 대기실 입장 · A·B 2명" % code, bool(ok2), A.inner_text("#roomSub"))
+        # 방 나가기 → 로비 복귀
+        A.click("#btnLeaveRoom"); A.wait_for_timeout(300)
+        ok3, _ = self.wait_until(lambda: B.evaluate("() => __ht.S.screen === 'lobby' && !document.getElementById('pLobby').hidden"), timeout=10)
+        b_lobby = B.evaluate("() => ({ screen: __ht.S.screen, tab: document.body.dataset.lobbytab, navVis: !!document.getElementById('lobbyNav').offsetParent, multiVis: !!document.getElementById('lpageMulti').offsetParent })")
+        self.check("33d-4. [v33 멀티 · 로비 복귀] 방장이 나가면 B도 로비로 돌아오고 멀티 탭 화면·하단 탭 바 유지(%s · 탭 %s · 멀티 화면 %s)" % (b_lobby["navVis"], b_lobby["tab"], b_lobby["multiVis"]),
+                   bool(ok3) and b_lobby["screen"] == "lobby" and b_lobby["navVis"] and b_lobby["tab"] == "multi" and b_lobby["multiVis"], b_lobby)
+        # 친구에게 공유하기 (멀티 탭 하단)
+        B.evaluate("() => { window.__shareCalls = []; Object.defineProperty(navigator, 'share', { value: (d) => { window.__shareCalls.push(d); return Promise.resolve(); }, configurable: true }); }")
+        B.click("#btnShare"); B.wait_for_timeout(240)
+        shr = B.evaluate("() => ({ calls: window.__shareCalls, hint: document.getElementById('shareHint').textContent, log: __ht.share.log.map(x => x.type).slice(-4) })")
+        self.check("33d-5. [v33 멀티 · 친구 공유] 멀티 탭 '🔗 친구에게 공유하기' → navigator.share 1회 호출 · 안내 '%s'" % shr["hint"][:24],
+                   len(shr["calls"]) == 1 and shr["calls"][0].get("url") == "https://hotteok-tycoon-iota.vercel.app" and "share-ok" in shr["log"], shr)
+        ctxA.close(); ctxB.close()
+
+        # ===== 33e. 빌드/버전 — 상단에서 버전 칩 제거, 도움말 모달 하단에 v33 · build =====
+        ctx, P = self.open_page(browser, "V33-VER", UID_A, MOBILE)
+        v = P.evaluate("() => { const chip = document.getElementById('verChip'); const inTop = !!chip.closest('header.top'); const inHelp = !!chip.closest('#pHelp'); return { build: __ht.build, text: chip.textContent, inTop, inHelp }; }")
+        P.click("#btnHelp"); P.wait_for_timeout(180)
+        hv = P.evaluate("() => { const chip = document.getElementById('verChip'); const r = chip.getBoundingClientRect(); return { vis: !!chip.offsetParent, text: chip.textContent, inCard: !!chip.closest('#pHelp .card'), sw: document.documentElement.scrollWidth, sh: document.documentElement.scrollHeight, vw: innerWidth, vh: innerHeight }; }")
+        self.check("33e. [v33 버전 표기] 상단 바에서 버전 칩 제거(%s) · '?' 도움말 모달 하단에 'v33 · %s' 표시(%s · 모달 안 %s) · '❓' 버튼은 상단에 유지" % (not v["inTop"], v["build"], hv["text"], hv["inCard"]),
+                   v["inTop"] is False and v["inHelp"] and v["text"] == "v33 · " + v["build"] and hv["vis"] and hv["text"] == v["text"] and hv["inCard"] and hv["sw"] <= hv["vw"] and hv["sh"] <= hv["vh"], {"v": v, "hv": hv})
+        P.click("#btnHelpClose"); P.wait_for_timeout(120)
+
+        # ===== 33z. 콘솔 오류 0 =====
+        newerrs = [c for c in self.console[err0:] if c[1] in ("error", "pageerror")]
+        ctxloss = [c for c in newerrs if ("reading 'trim'" in c[2] and "render3d frame" in c[2]) or "WebGL context" in c[2] or "Context Lost" in c[2]]
+        realerrs = [c for c in newerrs if c not in ctxloss]
+        self.check("33z. [v33 콘솔 오류 0] 3뷰포트×3탭 레이아웃·AI 모달·혼자 장사하기·자유 연습·내 가게(미션/자리/꾸미기)·멀티(방/빨간 점/코드 입장/공유)·버전 표기 검증 전반에서 콘솔 error·pageerror 0건(헤드리스 GPU 일시 손실 예외 %d건 제외)" % len(ctxloss), len(realerrs) == 0, {"real": realerrs[:6], "ctxloss": ctxloss[:2]})
 
 
 if __name__ == "__main__":
