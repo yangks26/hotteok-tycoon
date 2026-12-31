@@ -421,6 +421,12 @@ export function initUI() {
         } else engine.tapTub('dough');
         return;
       }
+      // v34: 속재료 그릇 — 톡 하면 스푼으로 떠 넣기, 도마로 끌어다 놓아도 떠 넣는다
+      if (bk === 'bowl') {
+        dragSt = { id: 'bowl', x0: p.x, y0: p.y, moved: false, pid: e.pointerId };
+        try { el.stove.setPointerCapture(e.pointerId); } catch (err) {}
+        return;
+      }
       // v10: 3D 보온 쟁반 소품 탭 → 맞는 주문에 서빙 / 없으면 하단 🧺 쟁반 칸 반짝 안내
       if (bk === 'tray') { engine.tapTray(); return; }
       dragSt = { id: bk, x0: p.x, y0: p.y, moved: false, pid: e.pointerId };
@@ -443,7 +449,7 @@ export function initUI() {
       const bk = S.phase === 'play' ? R.hitBench(p.x, p.y) : null;
       const hv = R.G.hover || (R.G.hover = { bench: null, tray: false });
       if (hv.bench !== (bk || null)) { hv.bench = bk || null; hv.tray = bk === 'tray'; }
-      el.stove.style.cursor = (bk === 'tray' || bk === 'oil' || bk === 'board' || bk === 'trash') ? 'pointer' : '';
+      el.stove.style.cursor = (bk === 'tray' || bk === 'oil' || bk === 'board' || bk === 'trash' || bk === 'bowl') ? 'pointer' : '';
       return;
     }
     if (ptr) {
@@ -484,9 +490,10 @@ export function initUI() {
     if (dragSt.moved) {
       const n = R.pxToNorm(p.x, p.y);
       const fromBoard = dragSt.id === 'board';
+      const fromBowl = dragSt.id === 'bowl';
       const bsh = S.bench && S.bench.shape;
       const boardIng = (fromBoard && bsh && bsh.step > 0 && bsh.ing) ? bsh.ing : (S.fill || 'honey');
-      R.G.drag = { ing: fromBoard ? boardIng : dragSt.id, fromBoard, src: dragSt.id, x: p.x, y: p.y, target: R.hitBench(p.x, p.y), targetPlate: R.hitPlate(p.x, p.y), nx: n.x, ny: n.y,
+      R.G.drag = { ing: fromBoard ? boardIng : (fromBowl ? (S.fill || 'honey') : dragSt.id), fromBoard, fromBowl, src: dragSt.id, x: p.x, y: p.y, target: R.hitBench(p.x, p.y), targetPlate: R.hitPlate(p.x, p.y), nx: n.x, ny: n.y,
         shapedStep: fromBoard && bsh ? (bsh.step || 0) : 0, extra: !!(fromBoard && bsh && bsh.step > 0 && bsh.extra) };
     }
   });
@@ -555,7 +562,8 @@ export function initUI() {
         const dblb = dtb <= PLATE_DBL_MS && distb <= PLATE_DBL_PX;
         if (dblb) lastBoardTap = { t: 0, x: 0, y: 0 }; else lastBoardTap = { t: nowT, x: p.x, y: p.y };
         engine.tapBoard({ dbl: dblb });
-      } else if (ING[d.id]) engine.pickFilling(d.id);
+      } else if (ING[d.id]) engine.pickFilling(d.id, 'button');
+      else if (d.id === 'bowl') engine.tapBowl('bowl');
       else engine.tapTub(d.id);
       return;
     }
@@ -565,9 +573,17 @@ export function initUI() {
       if (onPlate) engine.pourOil();   // 기름병을 철판 위로 드래그해도 기름을 붓는다
       return;
     }
+    if (d.id === 'bowl') {
+      // v34: 속재료 그릇을 도마 위 반죽으로 끌어다 놓기 → 스푼으로 떠 넣기
+      if (bk === 'board') engine.tapBowl('bowl-drag');
+      else toast('🥣 속재료 그릇은 도마 위 반죽에 톡 놓아 주세요', 'info');
+      return;
+    }
     if (d.id === 'board') {
       // v25: 도마 반죽을 빈 철판에 끌어다 놓기 — 3단계로 빚은 반죽이면 그 모양(✨ 속 듬뿍 포함) 그대로, 아직이면 기존 빠른 경로
+      // v34: 도마 반죽을 쓰레기통에 끌어다 놓으면 버린다(잘못 넣은 속도 여기서 바꿀 수 있다)
       if (onPlate) { const n = R.pxToNorm(p.x, p.y); engine.placeShapedBoard(n.x, n.y); }
+      else if (bk === 'trash') engine.discardBoard('drag');
       else if (bk === 'board') engine.tapTub('dough');
       return;
     }
@@ -609,7 +625,7 @@ export function initUI() {
   }
 
   // ---------- 상단/로비 버튼 ----------
-  el.verChip.textContent = 'v33 · ' + BUILD;
+  el.verChip.textContent = 'v34 · ' + BUILD;
   el.nick.value = S.name;
   el.nick.addEventListener('input', () => {
     S.name = cleanName(el.nick.value);

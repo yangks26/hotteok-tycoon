@@ -112,7 +112,13 @@ window.__ht = {
     setCustomer(slot, type, ing, need, pref, special) { return engine.debugSetCustomer(slot, type, ing, need, pref, special); },
     // v25: 도마 직접 빚기 3단계 · ✨ 속 듬뿍
     tapBoard(opts) { return engine.tapBoard(opts); },
-    extraFill() { return engine.extraFill(); },
+    extraFill(via) { return engine.extraFill(via); },
+    // v34: 속재료 그릇 떠 넣기 · 도마 반죽 버리기 · 스쿱/손님 초기 등장 템포 훅
+    tapBowl(via) { return engine.debugTapBowl(via); },
+    discardBoard(via) { return engine.debugDiscardBoard(via); },
+    scoopState() { return engine.debugScoopState(); },
+    fillInitialCustomers() { return engine.debugFillInitialCustomers(); },
+    spawnTempo() { return engine.debugSpawnTempo(); },
     boardState() { return engine.debugBoardState(); },
     placeShaped(ing, nx, ny, extra) { return engine.debugPlaceShaped(ing, nx, ny, extra); },
     packInfo() { return { fx: render.G.packFx || null, count: render.G.packCount || 0, log: (S.packLog || []).slice(-6) }; },
@@ -202,6 +208,7 @@ window.__ht = {
     setDayRemaining(ms) { return engine.debugSetDayRemaining(ms); },
     simReset() { return engine.debugSimReset(); },
     trashXY() { return render.trashCenter(); },
+    trashInfo() { return render.trashInfo(); },
     trayXY() { return render.trayCenter(); },
     tapTray() { return engine.debugTapTray(); },
     // v11: 알바생 · 손님 앞 쟁반(맛 배지 스트립 · 3D 미니 · 호버) 테스트 훅

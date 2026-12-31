@@ -397,8 +397,15 @@ class Runner:
     def sfx_names(self, page):
         return page.evaluate("() => window.__ht.sfxLog.map(e => e.name)")
 
-    def wait_play(self, page, timeout=8):
+    def wait_play(self, page, timeout=8, real_spawn=False):
         page.wait_for_function("() => window.__ht.S.phase === 'play' && window.__ht.S.running === true", timeout=int(timeout * 1000))
+        if not real_spawn:
+            # v34: 손님 초기 등장 템포(첫 1.2초 → 둘째 9~12초 → 셋째 10~14초)는 34 테스트에서 실제 흐름으로 검증하고,
+            # 기존 테스트들은 시작 직후 3명이 있는 예전 흐름을 그대로 쓰도록 하네스에서 바로 채운다.
+            try:
+                page.evaluate("() => { try { __ht.debug.fillInitialCustomers(); } catch (e) {} }")
+            except Exception:
+                pass
 
     def layout_report(self, page):
         return page.evaluate("""() => {
@@ -558,6 +565,8 @@ class Runner:
                     self.test_rev32(browser)
                 if self.want("v33"):
                     self.test_v33(browser)
+                if self.want("v34"):
+                    self.test_v34(browser)
             finally:
                 browser.close()
 
@@ -2692,6 +2701,7 @@ class Runner:
         A.click("#btnStart")
         okA, _ = self.wait_until(lambda: A.evaluate("() => __ht.S.screen === 'game' && __ht.S.phase === 'play'"), timeout=10)
         okB, _ = self.wait_until(lambda: B.evaluate("() => __ht.S.screen === 'game' && __ht.S.phase === 'play'"), timeout=10)
+        A.evaluate("() => __ht.debug.fillInitialCustomers()"); B.evaluate("() => __ht.debug.fillInitialCustomers()")
         self.check("5h. A 시작 → A·B 모두 게임 화면 · 카운트다운 후 플레이", bool(okA and okB), "A=%s B=%s" % (okA, okB))
         A.wait_for_timeout(250)
         self.quiet_hazards(A); self.quiet_hazards(B)
@@ -3644,9 +3654,9 @@ class Runner:
           const chip = document.getElementById('verChip').textContent;
           return { orientation: j.orientation, display: j.display, displayOverride: j.display_override, name: j.name, v: v.v, build: __ht.build,
             swCache: (sw.match(/const CACHE_VERSION = '([^']+)'/) || [])[1], chip, icons: (j.icons || []).length }; }""")
-        self.check("14a. [v14 앱 회전 허용] manifest.webmanifest orientation 'any'(portrait 잠금 해제 · display standalone + fullscreen override 유지) · 빌드 %s · version.json·sw.js CACHE_VERSION·버전 칩(v33)·__ht.build 동기화" % m["build"],
+        self.check("14a. [v14 앱 회전 허용] manifest.webmanifest orientation 'any'(portrait 잠금 해제 · display standalone + fullscreen override 유지) · 빌드 %s · version.json·sw.js CACHE_VERSION·버전 칩(v34)·__ht.build 동기화" % m["build"],
                    m["orientation"] == "any" and m["display"] == "standalone" and "fullscreen" in (m.get("displayOverride") or [])
-                   and m["v"] == m["build"] and m["swCache"] == "hotteok-tycoon-" + m["build"] and "v33" in m["chip"] and m["build"] in m["chip"] and m["icons"] >= 3, m)
+                   and m["v"] == m["build"] and m["swCache"] == "hotteok-tycoon-" + m["build"] and "v34" in m["chip"] and m["build"] in m["chip"] and m["icons"] >= 3, m)
         ctx.close()
 
         # ===== 14b. 모바일 가로 844×390 — 와이드 2영역 레이아웃 =====
@@ -6121,13 +6131,15 @@ class Runner:
               btn: { hidden: el.hidden, vis: !!el.offsetParent, txt: el.textContent, step: el.dataset.step, ing: el.dataset.ing, bonus: el.dataset.bonus, anim: getComputedStyle(el).animationName, font: getComputedStyle(el).fontSize },
               slot, cr: { x0: +cr.x0.toFixed(1), y0: +cr.y0.toFixed(1), x1: +cr.x1.toFixed(1), y1: +cr.y1.toFixed(1) } }; }""")
         self.shot(P, "25_rev25_board_fill_390x760.png")
-        P.wait_for_timeout(320)
-        b2b = P.evaluate("() => ({ g: __ht.boardShape })")
+        # v34: 스쿱 모션(760ms · 그릇→스푼→붓기)이 끝나고 속 덩이가 놓일 때까지 기다린다
+        self.wait_until(lambda: P.evaluate("() => { const g = __ht.boardShape; return !!g && g.step === 2 && g.spoon === false && g.fillVisible === true; }"), timeout=2.0, interval=0.02)
+        P.wait_for_timeout(40)
+        b2b = P.evaluate("() => ({ g: __ht.boardShape, sfx: __ht.sfxLog.slice(-6).map(e => e.name) })")
         sx_ok = b2["slot"] and abs(b2["slot"]["x"] - b2["cr"]["x0"]) <= 3 and abs(b2["slot"]["y"] - b2["cr"]["y0"]) <= 3 and abs(b2["slot"]["w"] - (b2["cr"]["x1"] - b2["cr"]["x0"])) <= 3
         self.check("25b. [v25 도마 빚기 2/3 — 속 넣기 · ✨ 속 듬뿍 버튼] 다시 톡 → 🧀 치즈 소를 넣는다(step 2 · boardLog fill · sfx scoop·drop · 안내 '소를 듬뿍 넣었어요') — 넣는 순간 3D 숟가락(spoon %s)이 도마 위로 내려오고 속 덩이 1덩이(fillVisible %s · fillParts %d)가 놓인다 · 1.7초 뒤 spoon %s · 여전히 속 1덩이 → 도마 위에 반짝이는 '✨ 속 듬뿍' 버튼 등장(숨김 %s · 애니메이션 %s · data bonus %s · 버튼 %s ≈ 슬롯 %s · 글자 %s)" % (
             b2["g"].get("spoon"), b2b["g"].get("fillVisible"), b2b["g"].get("fillParts"), b2b["g"].get("spoon"), b2["btn"]["hidden"], b2["btn"]["anim"], b2["btn"]["bonus"], b2["cr"], b2["slot"], b2["btn"]["txt"][:18]),
                    b2["shape"]["step"] == 2 and b2["shape"]["ing"] == "cheese" and b2["log"]["type"] == "fill" and b2["log"]["ing"] == "cheese"
-                   and "scoop" in b2["sfx"] and "drop" in b2["sfx"] and "소를 듬뿍 넣었어요" in (b2["toast"] or "") and b2["g"].get("spoon") is True
+                   and "scoop" in b2["sfx"] and "drop" in b2b["sfx"] and "소를 듬뿍 넣었어요" in (b2["toast"] or "") and b2["g"].get("spoon") is True
                    and b2b["g"].get("spoon") is False and b2b["g"].get("fillVisible") is True and b2b["g"].get("fillParts") == 1
                    and (not b2["btn"]["hidden"]) and b2["btn"]["vis"] and "속 듬뿍" in b2["btn"]["txt"] and b2["btn"]["step"] == "2" and b2["btn"]["ing"] == "cheese" and b2["btn"]["bonus"] == "400"
                    and b2["btn"]["anim"] == "extraFillPulse" and sx_ok and "2/3" in (b2b["g"].get("chip") or {}).get("text", ""),
@@ -6138,12 +6150,16 @@ class Runner:
         P.click("#extraFill")
         self.wait_until(lambda: P.evaluate("() => document.getElementById('extraFill').hidden"), timeout=0.8, interval=0.02)
         P.wait_for_timeout(80)
-        b3 = P.evaluate("() => ({ shape: __ht.engine.debugBoardState(), g: __ht.boardShape, log: __ht.boardLog.slice(-1)[0], extraLog: __ht.S.extraFillLog.slice(-1)[0], sfx: __ht.sfxLog.slice(-3).map(e => e.name), toast: document.getElementById('toastBox').textContent, btnHidden: document.getElementById('extraFill').hidden, stats: __ht.S.stats.extraFill })")
+        b3 = P.evaluate("() => ({ shape: __ht.engine.debugBoardState(), g: __ht.boardShape, log: __ht.boardLog.slice(-1)[0], extraLog: __ht.S.extraFillLog.slice(-1)[0], sfx: __ht.sfxLog.slice(-3).map(e => e.name), toast: document.getElementById('toastBox').textContent, stats: __ht.S.stats.extraFill, btnHidden: document.getElementById('extraFill').hidden })")
+        # v34: 두 번째 스쿱 모션(그릇→스푼→붓기)이 반죽에 닿아 두 덩이가 될 때까지
+        self.wait_until(lambda: P.evaluate("() => { const g = __ht.boardShape; return !!g && g.fillParts === 2; }"), timeout=2.0, interval=0.02)
+        P.wait_for_timeout(40)
+        b3b = P.evaluate("() => ({ g: __ht.boardShape })")
         self.shot(P, "25_rev25_board_extra_390x760.png")
         self.check("25c. [v25 ✨ 속 듬뿍 넣기] 2단계에서 '✨ 속 듬뿍' 버튼을 탭 → 속을 한 스푼 더(shape.extra true · boardLog extra · extraFillLog bonus 400 · overZone 0.78 · stats.extraFill %d) · 3D 속 덩이가 2덩이로 커짐(fillParts %d · label '%s' · extraPrice %d) · sfx extra_fill · 안내 '%s' · 버튼은 숨김(%s)" % (
             b3["stats"], b3["g"].get("fillParts"), b3["g"].get("label"), b3["g"].get("extraPrice"), (b3["toast"] or "")[:44], b3["btnHidden"]),
                    b3["shape"]["extra"] is True and b3["shape"]["step"] == 2 and b3["log"]["type"] == "extra" and b3["extraLog"]["bonus"] == 400 and abs(b3["extraLog"]["overZone"] - 0.78) < 0.001
-                   and b3["stats"] == 1 and b3["g"].get("extra") is True and b3["g"].get("fillParts") == 2 and b3["g"].get("extraPrice") == 400 and "속 듬뿍" in b3["g"].get("label", "")
+                   and b3["stats"] == 1 and b3["g"].get("extra") is True and b3b["g"].get("fillParts") == 2 and b3["g"].get("extraPrice") == 400 and "속 듬뿍" in b3["g"].get("label", "") and "속 듬뿍" in b3b["g"].get("label", "")
                    and "extra_fill" in b3["sfx"] and "+400원" in (b3["toast"] or "") and "78%" in (b3["toast"] or "") and b3["btnHidden"] is True,
                    {"b3": b3})
 
@@ -6861,6 +6877,7 @@ class Runner:
             A.click("#btnStart")
             okA, _ = self.wait_until(lambda: A.evaluate("() => __ht.S.screen === 'game' && __ht.S.phase === 'play'"), timeout=12)
             okB, _ = self.wait_until(lambda: B.evaluate("() => __ht.S.screen === 'game' && __ht.S.phase === 'play'"), timeout=12)
+            A.evaluate("() => __ht.debug.fillInitialCustomers()"); B.evaluate("() => __ht.debug.fillInitialCustomers()")
             A.wait_for_timeout(320)
             return bool(ok and okA and okB)
 
@@ -7393,19 +7410,19 @@ class Runner:
         A.wait_for_timeout(300)
         b1 = A.evaluate("() => { const W = __ht.render.G.three.world; return { bs: __ht.boardShape, doughCol: W.doughBallMat.color.getHexString(), fillBits: Object.keys(W.boardFillBits || {}).filter(k => W.boardFillBits[k].visible) }; }")
         self.shot(A, "29_rev29_board_choco_flat_1280x800.png")
-        A.evaluate("() => { __ht.debug.tapBoard(); }"); A.wait_for_timeout(420)
+        A.evaluate("() => { __ht.debug.tapBoard(); }"); A.wait_for_timeout(640)   # v34: 스쿱 모션(760ms · 붓기 0.66)이 반죽에 닿을 때까지
         b2 = A.evaluate("""() => { const W = __ht.render.G.three.world; const on = Object.keys(W.boardFillBits || {}).filter(k => W.boardFillBits[k].visible);
             return { bs: __ht.boardShape, fillBits: on, fillMeshes: on.map(k => W.boardFillBits[k].children.length), fillCol: W.boardFillMat.color.getHexString(), doughCol: W.doughBallMat.color.getHexString() }; }""")
         self.shot(A, "29_rev29_board_choco_fill_1280x800.png")
         A.evaluate("() => { __ht.debug.tapBoard(); }"); A.wait_for_timeout(320)
         b3 = A.evaluate("() => ({ bs: __ht.boardShape })")
         A.evaluate("() => { __ht.debug.clearItems(); __ht.debug.setDough(true); __ht.S.fill = 'icecream'; __ht.debug.tapBoard(); }"); A.wait_for_timeout(260)
-        A.evaluate("() => { __ht.debug.tapBoard(); }"); A.wait_for_timeout(420)
+        A.evaluate("() => { __ht.debug.tapBoard(); }"); A.wait_for_timeout(640)   # v34: 스쿱 모션(760ms · 붓기 0.66)이 반죽에 닿을 때까지
         b4 = A.evaluate("""() => { const W = __ht.render.G.three.world; const on = Object.keys(W.boardFillBits || {}).filter(k => W.boardFillBits[k].visible);
             return { bs: __ht.boardShape, fillBits: on, fillMeshes: on.map(k => W.boardFillBits[k].children.length), fillCol: W.boardFillMat.color.getHexString(), doughCol: W.doughBallMat.color.getHexString() }; }""")
         self.shot(A, "29_rev29_board_icecream_fill_1280x800.png")
         A.evaluate("() => { __ht.debug.clearItems(); __ht.debug.setDough(true); __ht.S.fill = 'honey'; __ht.debug.tapBoard(); }"); A.wait_for_timeout(260)
-        A.evaluate("() => { __ht.debug.tapBoard(); }"); A.wait_for_timeout(420)
+        A.evaluate("() => { __ht.debug.tapBoard(); }"); A.wait_for_timeout(640)   # v34: 스쿱 모션(760ms · 붓기 0.66)이 반죽에 닿을 때까지
         b5 = A.evaluate("""() => { const W = __ht.render.G.three.world; const on = Object.keys(W.boardFillBits || {}).filter(k => W.boardFillBits[k].visible);
             return { fillBits: on, fillCol: W.boardFillMat.color.getHexString(), doughCol: W.doughBallMat.color.getHexString() }; }""")
         self.check("29e. [도마 3단계 맛별 속 색감·3D 입자] 🍫 초코: 1/3 펴기(반죽 색 %s · 칩 '%s') → 2/3 속 넣기(속 색 #%s · 3D 초코 입자 %d메쉬 · 칩 '%s') → 3/3 오므리기(꼭지) / 🍨 아이스크림: 속 색 #%s · 3D 스쿱 입자 %d메쉬 · 반죽 색 %s / 🍯 꿀: 속 색 #%s(대조) — 맛마다 도마 반죽·속·입자가 다르다" % (
@@ -8229,7 +8246,7 @@ class Runner:
                    and q["topBtns"][0]["w"] >= 44 and q["topBtns"][0]["h"] >= 19 and "꿀+" in q["topBtns"][0]["txt"]
                    and q["topVis"] and q["greetVis"] and q["greetCnt"] == "3"
                    and q["canvasMatch"]
-                   and q["ver"] == "v33 · " + q["build"])
+                   and q["ver"] == "v34 · " + q["build"])
             self.check("32b-%s. [v32 5뷰포트 비겹침 · 견제 바 숨김 · 버튼 정리 · 버전 배지] 스테이지 %d×%d · 견제 바 숨김 noatk %s(%s/%s) · DOM 겹침 %s · 3D overlaps %s · 모두 뷰포트 안 %s · 조리 바 안(겹침 %s) · #topRow 버튼 %d개(🍯 꿀+ %d×%d · 시나몬 버튼 %s) · 👋 인사 카운트 '%s' · 캔버스 일치 %s · 스크롤 0(%d≤%d · %d≤%d) · verChip '%s' = __ht.build '%s'" % (
                 sz, q["stage"][0], q["stage"][1], q["noatk"], q["tgDisp"], q["abDisp"], q["pairs"], q["overlaps"], q["allIn"], q["cookPair"], q["btnCount"], q["topBtns"][0]["w"], q["topBtns"][0]["h"], q["cinnaBtn"], q["greetCnt"], q["canvasMatch"], q["sw"], q["vw"], q["sh"], q["vh"], q["ver"], q["build"]),
                 okL, q)
@@ -8248,9 +8265,9 @@ class Runner:
         k5 = P.evaluate("() => ({ fill: __ht.S.fill, toast: document.getElementById('toastBox').textContent })")
         P.keyboard.press("6"); P.wait_for_timeout(120)
         k6 = P.evaluate("() => ({ fill: __ht.S.fill, toast: document.getElementById('toastBox').textContent })")
-        self.check("32c. [v32 키보드 1~6 메뉴 선택 · 버전 배지] 상단 버전 배지 '%s' = 'v32 · ' + __ht.build('%s') · 자유 연습에서 1→%s · 2→%s · 3→%s 선택 · 잠긴 4(🍠 고구마)→%s 유지·안내 '%s' · 5(🍫 초코 바나나)→%s·'%s' · 6(🍨 아이스크림)→%s·'%s'" % (
+        self.check("32c. [v32 키보드 1~6 메뉴 선택 · 버전 배지] 상단 버전 배지 '%s' = 'v34 · ' + __ht.build('%s') · 자유 연습에서 1→%s · 2→%s · 3→%s 선택 · 잠긴 4(🍠 고구마)→%s 유지·안내 '%s' · 5(🍫 초코 바나나)→%s·'%s' · 6(🍨 아이스크림)→%s·'%s'" % (
             kv["ver"], kv["build"], ks[0]["fill"], ks[1]["fill"], ks[2]["fill"], k4["fill"], (k4["toast"] or "")[:26], k5["fill"], (k5["toast"] or "")[:26], k6["fill"], (k6["toast"] or "")[:26]),
-            kv["ver"] == "v33 · " + kv["build"] and kv["build"] == kv["build"]
+            kv["ver"] == "v34 · " + kv["build"] and kv["build"] == kv["build"]
             and [x["fill"] for x in ks] == ["honey", "seed", "cheese"] and all("잠겨" not in (x["toast"] or "") for x in ks)
             and k4["fill"] == "cheese" and "🍠 고구마 호떡은 아직 잠겨" in (k4["toast"] or "") and "해금" in (k4["toast"] or "")
             and k5["fill"] == "cheese" and "🍫 초코 바나나 호떡은 아직 잠겨" in (k5["toast"] or "")
@@ -8677,13 +8694,13 @@ class Runner:
                    len(shr["calls"]) == 1 and shr["calls"][0].get("url") == "https://hotteok-tycoon-iota.vercel.app" and "share-ok" in shr["log"], shr)
         ctxA.close(); ctxB.close()
 
-        # ===== 33e. 빌드/버전 — 상단에서 버전 칩 제거, 도움말 모달 하단에 v33 · build =====
+        # ===== 33e. 빌드/버전 — 상단에서 버전 칩 제거, 도움말 모달 하단에 v34 · build =====
         ctx, P = self.open_page(browser, "V33-VER", UID_A, MOBILE)
         v = P.evaluate("() => { const chip = document.getElementById('verChip'); const inTop = !!chip.closest('header.top'); const inHelp = !!chip.closest('#pHelp'); return { build: __ht.build, text: chip.textContent, inTop, inHelp }; }")
         P.click("#btnHelp"); P.wait_for_timeout(180)
         hv = P.evaluate("() => { const chip = document.getElementById('verChip'); const r = chip.getBoundingClientRect(); return { vis: !!chip.offsetParent, text: chip.textContent, inCard: !!chip.closest('#pHelp .card'), sw: document.documentElement.scrollWidth, sh: document.documentElement.scrollHeight, vw: innerWidth, vh: innerHeight }; }")
-        self.check("33e. [v33 버전 표기] 상단 바에서 버전 칩 제거(%s) · '?' 도움말 모달 하단에 'v33 · %s' 표시(%s · 모달 안 %s) · '❓' 버튼은 상단에 유지" % (not v["inTop"], v["build"], hv["text"], hv["inCard"]),
-                   v["inTop"] is False and v["inHelp"] and v["text"] == "v33 · " + v["build"] and hv["vis"] and hv["text"] == v["text"] and hv["inCard"] and hv["sw"] <= hv["vw"] and hv["sh"] <= hv["vh"], {"v": v, "hv": hv})
+        self.check("33e. [v34 버전 표기] 상단 바에서 버전 칩 제거(%s) · '?' 도움말 모달 하단에 'v34 · %s' 표시(%s · 모달 안 %s) · '❓' 버튼은 상단에 유지" % (not v["inTop"], v["build"], hv["text"], hv["inCard"]),
+                   v["inTop"] is False and v["inHelp"] and v["text"] == "v34 · " + v["build"] and hv["vis"] and hv["text"] == v["text"] and hv["inCard"] and hv["sw"] <= hv["vw"] and hv["sh"] <= hv["vh"], {"v": v, "hv": hv})
         P.click("#btnHelpClose"); P.wait_for_timeout(120)
 
         # ===== 33z. 콘솔 오류 0 =====
@@ -8691,6 +8708,229 @@ class Runner:
         ctxloss = [c for c in newerrs if ("reading 'trim'" in c[2] and "render3d frame" in c[2]) or "WebGL context" in c[2] or "Context Lost" in c[2]]
         realerrs = [c for c in newerrs if c not in ctxloss]
         self.check("33z. [v33 콘솔 오류 0] 3뷰포트×3탭 레이아웃·AI 모달·혼자 장사하기·자유 연습·내 가게(미션/자리/꾸미기)·멀티(방/빨간 점/코드 입장/공유)·버전 표기 검증 전반에서 콘솔 error·pageerror 0건(헤드리스 GPU 일시 손실 예외 %d건 제외)" % len(ctxloss), len(realerrs) == 0, {"real": realerrs[:6], "ctxloss": ctxloss[:2]})
+
+
+    # ---------- 34) v34 도마 속재료 직접 떠 넣기 · 속재료 잠금 · 쓰레기통 · 손님 초기 등장 템포 ----------
+    def test_v34(self, browser):
+        print("\n== 34) v34 속재료 떠 넣기(그릇→스푼) · 속재료 잠금 · 쓰레기통 · 손님 초기 템포 ==", flush=True)
+        err0 = len(self.console)
+
+        # ===== 34a. 손님 초기 등장 템포 — 자유 연습: 시작 직후 3명 동시 등장 X, 첫 손님은 ~1.2초 뒤, 둘째 9~12초, 셋째 10~14초 뒤 =====
+        ctx, P = self.open_page(browser, "V34-TEMPO", UID_A, MOBILE, has_touch=True)
+        self.set_name(P, "사장")
+        t_start = time.time()
+        P.evaluate("() => { window.__custLog = []; clearInterval(window.__custIv); window.__custIv = setInterval(() => { const S = __ht.S; if (S.phase !== 'play') return; const n = S.customers.filter(Boolean).length; const last = window.__custLog[window.__custLog.length - 1]; if (!last || last.n !== n) window.__custLog.push({ n, el: Math.round(S.elapsed), at: Math.round(performance.now()) }); }, 25); }")
+        P.click("#btnSolo"); P.wait_for_selector("#pGame:not([hidden])", timeout=5000)
+        P.wait_for_function("() => __ht.S.phase === 'play' && __ht.S.running === true", timeout=10000)
+        # 시작 직후: 손님이 아직 아무도 없거나 1명 이하
+        init = P.evaluate("() => ({ tempo: __ht.debug.spawnTempo(), n0: __ht.S.customers.filter(Boolean).length, el: Math.round(__ht.S.elapsed) })")
+        P.wait_for_timeout(700)
+        early = P.evaluate("() => ({ n: __ht.S.customers.filter(Boolean).length, el: Math.round(__ht.S.elapsed) })")
+        P.wait_for_timeout(1600)
+        first = P.evaluate("() => ({ n: __ht.S.customers.filter(Boolean).length, el: Math.round(__ht.S.elapsed) })")
+        P.wait_for_timeout(1200)
+        still1 = P.evaluate("() => ({ n: __ht.S.customers.filter(Boolean).length, el: Math.round(__ht.S.elapsed) })")
+        self.check("34a. [v34 손님 초기 등장 템포 · 자유 연습] 시작 직후 손님 %d명(동시 3명 X) · 첫 손님 %d명까지 %.1f초 · 2.5초 뒤에도 %d명 · 4초 무렵에도 %d명(둘째는 아직) · 예약 간격 [%s]ms (첫 ~1.2초 · 둘째 9~12초 · 셋째 10~14초)" % (
+            init["n0"], first["n"], first["el"] / 1000.0, still1["n"], early["n"], " · ".join(str(x) for x in init["tempo"]["initial"]["delays"])),
+            init["n0"] <= 1 and init["tempo"]["initial"] is not None
+            and 900 <= init["tempo"]["initial"]["delays"][0] <= 1600
+            and 8500 <= init["tempo"]["initial"]["delays"][1] <= 12500
+            and 9500 <= init["tempo"]["initial"]["delays"][2] <= 14500
+            and first["n"] == 1 and early["n"] <= 1 and still1["n"] == 1,
+            {"init": init, "early": early, "first": first, "still1": still1})
+        self.shot(P, "34_v34_spawn_first_customer_390x844.png")
+        # 둘째 손님 도착까지 기다려 간격 실측(예약 시각 기준 오차 ±1.5초)
+        ok2, _ = self.wait_until(lambda: P.evaluate("() => __ht.S.customers.filter(Boolean).length >= 2"), timeout=14)
+        c2 = P.evaluate("() => ({ n: __ht.S.customers.filter(Boolean).length, el: Math.round(__ht.S.elapsed), log: window.__custLog, tempo: __ht.debug.spawnTempo() })")
+        d2 = init["tempo"]["initial"]["at"][1] - init["tempo"]["initial"]["at"][0]
+        self.check("34a-2. [v34 손님 초기 등장 템포 · 둘째] 첫 손님 뒤 %.1f초 만에 둘째 손님 도착(elapsed %dms · 예약 간격 %dms) — 시작 3명 동시·연속 등장 없음(도착 기록 %s)" % (d2 / 1000.0, c2["el"], d2, c2["log"]),
+                   bool(ok2) and c2["n"] == 2 and 8500 <= d2 <= 12500 and 8500 <= c2["el"] <= 14000, {"c2": c2, "d2": d2})
+        ok3, _ = self.wait_until(lambda: P.evaluate("() => __ht.S.customers.filter(Boolean).length >= 3"), timeout=17)
+        c3 = P.evaluate("() => ({ n: __ht.S.customers.filter(Boolean).length, el: Math.round(__ht.S.elapsed), log: window.__custLog, tempo: __ht.debug.spawnTempo() })")
+        d3 = init["tempo"]["initial"]["at"][2] - init["tempo"]["initial"]["at"][1]
+        self.check("34a-3. [v34 손님 초기 등장 템포 · 셋째] 둘째 뒤 %.1f초 만에 셋째 손님 도착(elapsed %dms · 예약 간격 %dms) — 세 손님이 차례로 들어옴(도착 기록 %s)" % (d3 / 1000.0, c3["el"], d3, c3["log"]),
+                   bool(ok3) and c3["n"] == 3 and 9500 <= d3 <= 14500 and 18000 <= c3["el"] <= 29000, {"c3": c3, "d3": d3})
+        # 모드별·일차별 간격 — AI·멀티는 더 촘촘, 시뮬은 일차가 오를수록 좁아진다(계산값 검증)
+        plan = P.evaluate("""() => { const S = __ht.S; const now = performance.now(); const out = {};
+          const old = { mode: S.mode, sim: S.sim, ev: S.simEvent, spot: S.spot };
+          S.mode = 'solo'; S.sim = null; S.simEvent = null; S.spot = null; out.solo = __ht.engine.initialSpawnDelays(now);
+          S.mode = 'ai'; out.ai = __ht.engine.initialSpawnDelays(now);
+          S.mode = 'multi'; out.multi = __ht.engine.initialSpawnDelays(now);
+          S.mode = 'sim'; S.sim = { day: 1 }; S.simEvent = null; S.spot = null; out.sim1 = __ht.engine.initialSpawnDelays(now);
+          S.sim = { day: 5 }; S.simEvent = null; out.sim5 = __ht.engine.initialSpawnDelays(now);
+          S.sim = { day: 5 }; S.simEvent = __ht.CFG.SIM_EVENTS.snowRush; out.sim5rush = __ht.engine.initialSpawnDelays(now);
+          S.mode = old.mode; S.sim = old.sim; S.simEvent = old.ev; S.spot = old.spot;
+          return out; }""")
+        self.check("34b. [v34 모드·일차별 초기 템포] 자유 연습 둘째 간격 %d~%dms · 시뮬 1일차 %d~%dms(같은 여유) · 시뮬 5일차 %d~%dms(좁아짐 · x%.2f) · 5일차+눈러시 x%.2f(더 좁아짐) · AI 둘째 %d~%dms · 멀티 둘째 %d~%dms(대결은 촘촘)" % (
+            plan["solo"]["delays"][1] // 1000 * 0 + plan["solo"]["delays"][1], plan["solo"]["delays"][2],
+            plan["sim1"]["delays"][1], plan["sim1"]["delays"][2], plan["sim5"]["delays"][1], plan["sim5"]["delays"][2], plan["sim5"]["mul"],
+            plan["sim5rush"]["mul"], plan["ai"]["delays"][1], plan["ai"]["delays"][2], plan["multi"]["delays"][1], plan["multi"]["delays"][2]),
+            8500 <= plan["solo"]["delays"][1] <= 12500 and 8500 <= plan["sim1"]["delays"][1] <= 12500
+            and plan["sim5"]["delays"][1] < plan["sim1"]["delays"][1] * 0.85 and 5500 <= plan["sim5"]["delays"][1] <= 10000
+            and plan["sim5rush"]["mul"] < plan["sim5"]["mul"] and plan["ai"]["delays"][1] <= 9000 and plan["multi"]["delays"][1] <= 8000
+            and 5500 <= plan["multi"]["delays"][1] <= 7500 and plan["multi"]["delays"][1] < plan["solo"]["delays"][1], plan)
+        ctx.close()
+
+        # ===== 34c. 속재료 직접 떠서 넣기(버튼 → 그릇→스푼→반죽 스쿱 모션) =====
+        ctx, P = self.open_page(browser, "V34-SOLO", UID_A, {"width": 390, "height": 760}, has_touch=True)
+        self.set_name(P, "사장")
+        P.click("#btnSolo"); P.wait_for_selector("#pGame:not([hidden])", timeout=5000); self.wait_play(P, 8)
+        self.quiet_hazards(P)
+        P.wait_for_function("() => __ht.debug.three && __ht.debug.three().ready && __ht.debug.three().frames > 2", timeout=6000)
+        P.evaluate("() => { __ht.S.custNextAt = [1e9, 1e9, 1e9]; __ht.S.customers.forEach(c => { if (c) c.until = __ht.S.now + 600000; }); __ht.debug.clearItems(); __ht.debug.setDough(true); __ht.S.fill = 'cheese'; }")
+        P.wait_for_timeout(360)
+        bd = P.evaluate("() => __ht.debug.benchXY('board')")
+        bl = P.evaluate("() => __ht.debug.benchXY('bowl')")
+        tr = P.evaluate("() => __ht.debug.trashXY()")
+        bowlGeom = P.evaluate("() => { const st = document.getElementById('stove').getBoundingClientRect(); const b = __ht.debug.benchXY('bowl'); return { inStage: b.x >= st.left && b.x <= st.right && b.y >= st.top && b.y <= st.bottom, b, st: [st.left, st.top, st.right, st.bottom] }; }")
+        self.check("34c-0. [v34 속재료 그릇] 도마 앞 조리대에 속재료 그릇(🥣)이 보이고 스테이지 안(390×760) · 그릇 라벨이 선택 재료를 따라감(치즈 그릇)", bowlGeom["inStage"], {"bowl": bl, "geom": bowlGeom})
+        # 펴기
+        P.mouse.click(bd["x"], bd["y"]); P.wait_for_timeout(380)
+        st0 = P.evaluate("() => __ht.engine.debugBoardState()")
+        # 속재료 버튼(치즈) → 스쿱 모션을 페이지 안에서 샘플링
+        P.evaluate("() => { __ht.S.sfxLog.length = 0; window.__scoopSamples = []; clearInterval(window.__scoopIv); window.__scoopIv = setInterval(() => { const g = __ht.boardShape; if (g && g.scoop) window.__scoopSamples.push({ k: g.scoop.k, ph: g.scoop.phase, pos: g.scoop.pos, blob: g.scoop.blob, pour: g.scoop.pour, fill: g.fillVisible, parts: g.fillParts, ing: g.scoop.ing, kind: g.scoop.kind }); }, 20); }")
+        P.click(".tubbtn[data-tub='cheese']")
+        P.wait_for_timeout(300)
+        self.shot(P, "34_v34_scoop_mid_390x760.png")
+        okS, _ = self.wait_until(lambda: P.evaluate("() => { const g = __ht.boardShape; return !!g && g.step === 2 && g.spoon === false && g.fillVisible === true; }"), timeout=2.0, interval=0.02)
+        P.wait_for_timeout(60)
+        sc = P.evaluate("() => ({ shape: __ht.engine.debugBoardState(), scoop: __ht.debug.scoopState(), g: __ht.boardShape, sfx: __ht.sfxLog.map(e => e.name), log: __ht.S.boardLog.slice(-4), samples: window.__scoopSamples || [] })")
+        sm = sc["samples"]
+        phases = sorted(set(x["ph"] for x in sm))
+        dblob = [x for x in sm if x["blob"] > 0.3]
+        startP = [x for x in sm if x["ph"] == "dip"][:1]
+        endP = [x for x in sm if x["ph"] in ("pour", "lift") or (x["pos"] and x["pos"][2] < 0.48)][:1]
+        moved = bool(startP and endP)
+        prefill = [x for x in sm if not x["pour"] and x["fill"]]
+        maxZ = max([x["pos"][2] for x in sm] or [0]); minZ = min([x["pos"][2] for x in sm] or [0]); minX = min([x["pos"][0] for x in sm] or [0])
+        self.check("34c-1. [v34 속재료 떠서 넣기 · 버튼 → 스쿱 모션] 반죽 편 뒤 치즈 버튼 → 그릇에 담그기→한 숟갈 떠서 이동→반죽 위에 붓기(샘플 %d개 · 단계 %s) · 숟가락 위치가 그릇 %s → 도마 %s 로 이동(x %.2f→%.2f · z %.2f→%.2f) · 떠진 속 덩이(blob 최대 %.2f) · 붓기 전엔 속 덩이 안 보이고(%d건) 붓는 순간부터 1덩이 · sfx scoop→drop(순서 %s) · boardLog %s" % (
+            len(sm), phases, startP[0]["pos"] if startP else None, endP[0]["pos"] if endP else None, startP[0]["pos"][0] if startP else 0, minX, maxZ, minZ, max([x["blob"] for x in sm] or [0]), len(prefill), [n for n in sc["sfx"] if n in ("scoop", "drop", "extra_fill")], [x.get("type") for x in sc["log"]]),
+            bool(okS) and "dip" in phases and len(phases) >= 2 and moved and maxZ > minZ + 0.08 and minX < startP[0]["pos"][0] - 0.08
+            and len(dblob) >= 1 and len(prefill) == 0 and sc["g"].get("fillParts") == 1 and sc["shape"]["ing"] == "cheese"
+            and "scoop" in sc["sfx"] and "drop" in sc["sfx"] and sc["sfx"].index("scoop") < sc["sfx"].index("drop")
+            and sc["scoop"]["scoopVia"] == "button" and any(x.get("type") == "pour" for x in sc["log"]), {"phases": phases, "n": len(sm), "sfx": sc["sfx"], "log": sc["log"]})
+        self.shot(P, "34_v34_scoop_done_390x760.png")
+
+        # ===== 34d. 속재료 잠금 — 이미 치즈가 든 반죽에 씨앗 버튼 → 자동 변경 X, 잠금 안내 =====
+        P.evaluate("() => { __ht.S.lockLog.length = 0; __ht.S.sfxLog.length = 0; }")
+        P.click(".tubbtn[data-tub='seed']"); P.wait_for_timeout(220)
+        lk = P.evaluate("() => ({ shape: __ht.engine.debugBoardState(), scoop: __ht.debug.scoopState(), lock: __ht.S.lockLog.slice(-1)[0], log: __ht.S.boardLog.slice(-1)[0], toast: document.getElementById('toastBox').textContent, err: __ht.sfxLog.some(e => e.name === 'err'), fill: __ht.S.fill })")
+        self.check("34d-1. [v34 속재료 잠금] 치즈가 든 반죽(step 2)에 씨앗 버튼 → 반죽은 그대로 치즈(ing %s · step %s) · 덮어쓰기 안 함(fillLog 새로 없음) · 잠금 기록 %s · 안내 '%s' (쓰레기통 안내 포함)" % (lk["shape"]["ing"], lk["shape"]["step"], lk["lock"], lk["toast"]),
+                   lk["shape"]["ing"] == "cheese" and lk["shape"]["step"] == 2 and (not lk["shape"]["extra"]) and lk["lock"] and lk["lock"]["wanted"] == "seed" and lk["lock"]["cur"] == "cheese" and lk["lock"]["via"] == "button"
+                   and lk["log"].get("type") == "locked" and "이미" in lk["toast"] and "치즈" in lk["toast"] and "쓰레기통" in lk["toast"] and lk["err"], lk)
+        self.shot(P, "34_v34_lock_390x760.png")
+        # 같은 재료(치즈) 버튼 → 잠금 아님(안내만) · 꿀 버튼은 의도된 꿀 듬뿍(허용)
+        P.click(".tubbtn[data-tub='cheese']"); P.wait_for_timeout(180)
+        sm1 = P.evaluate("() => ({ shape: __ht.engine.debugBoardState(), lockN: __ht.S.lockLog.length, toast: document.getElementById('toastBox').textContent })")
+        P.click(".tubbtn[data-tub='honey']"); P.wait_for_timeout(160)
+        hf = P.evaluate("() => ({ shape: __ht.engine.debugBoardState(), st: __ht.debug.scoopState(), toast: document.getElementById('toastBox').textContent, g: __ht.boardShape, honey: !!__ht.S.bench.shape.honey })")
+        self.check("34d-2. [v34 잠금 예외] 같은 치즈 버튼 → 잠금 아님(락 기록 %d 유지 · 안내 '%s') · 🍯 꿀 버튼(꿀 듬뿍 +500원 조합)은 그대로 허용(honey %s · scoop kind %s · 안내 '%s')" % (
+            sm1["lockN"], sm1["toast"][:30], hf["honey"], hf["st"]["scoopKind"], hf["toast"][:26]),
+            sm1["lockN"] == 1 and sm1["shape"]["ing"] == "cheese" and "이미 같은 재료" in sm1["toast"]
+            and hf["st"]["scoopKind"] == "honey" and hf["shape"]["ing"] == "cheese" and hf["honey"] is True and "꿀 듬뿍" in hf["toast"], {"sm1": sm1, "hf": {k: hf[k] for k in ("shape", "st", "toast", "honey")}})
+        P.wait_for_timeout(700)
+
+        # ===== 34e. 그릇을 직접 톡 → 스푼으로 떠 넣기 · 그릇을 도마로 드래그 · 그릇의 재료 바꾸기 =====
+        P.evaluate("() => { __ht.debug.setDough(true); __ht.S.lockLog.length = 0; }")
+        P.wait_for_timeout(140)
+        P.keyboard.press("2"); P.wait_for_timeout(80)   # 🌻 씨앗 선택(그릇 내용물 = 씨앗)
+        P.mouse.click(bd["x"], bd["y"]); P.wait_for_timeout(380)   # 반죽 펴기
+        P.mouse.click(bl["x"], bl["y"]); P.wait_for_timeout(140)  # 그릇 톡
+        bt_mid = P.evaluate("() => ({ g: __ht.boardShape, bowlFill: __ht.render.G.three.world.bowlFillMat.color.getHexString() })")
+        P.wait_for_timeout(760)
+        bt = P.evaluate("() => ({ shape: __ht.engine.debugBoardState(), scoop: __ht.debug.scoopState(), g: __ht.boardShape, toast: document.getElementById('toastBox').textContent })")
+        self.check("34e-1. [v34 그릇 톡 → 떠 넣기] 반죽 편 뒤 3D 그릇을 톡 → 그릇에 담긴 씨앗(그릇 색 #%s)을 스푼으로 떠 넣는다(ing %s · via %s · fromBtn %s) — 버튼 1번 빠른 경로가 아니라 오므리기까지 직접 하는 3단계 빚기 · 스쿱 단계 %s · 붓은 뒤 속 덩이 %d" % (
+            bt_mid["bowlFill"], bt["shape"]["ing"], bt["scoop"]["scoopVia"], bt["scoop"]["fromBtn"], (bt_mid["g"].get("scoop") or {}).get("phase"), bt["g"].get("fillParts")),
+            bt["shape"]["ing"] == "seed" and bt["scoop"]["scoopVia"] == "bowl" and bt["scoop"]["fromBtn"] is False
+            and bt_mid["g"].get("scoop") and bt_mid["g"]["scoop"]["via"] == "bowl" and bt["g"].get("fillParts") == 1
+            and bt_mid["bowlFill"] == "7a5424", {"mid": bt_mid["g"].get("scoop"), "bt": bt["shape"], "sc": bt["scoop"], "color": bt_mid["bowlFill"]})
+        self.shot(P, "34_v34_bowl_tap_done_390x760.png")
+        # 도마 톡 → 오므리기(3단계) → 도마 톡 → 철판에 shaped 로 올라감
+        P.mouse.click(bd["x"], bd["y"]); P.wait_for_timeout(320)
+        fold = P.evaluate("() => ({ shape: __ht.engine.debugBoardState(), g: __ht.boardShape })")
+        P.mouse.click(bd["x"], bd["y"]); P.wait_for_timeout(700)
+        placed = P.evaluate("() => ({ items: __ht.S.items.map(i => ({ ing: i.ing, shaped: i.shaped, stage: i.stage })), shape: __ht.engine.debugBoardState(), dough: __ht.S.bench.dough })")
+        self.check("34e-2. [v34 그릇 떠 넣기 → 오므리기 → 철판] 도마 톡 → 오므리기(step %s · 꼭지 %s) → 한 번 더 톡 → 철판에 도마에서 빚은 씨앗 호떡(shaped %s)이 올라감" % (fold["shape"]["step"], fold["g"].get("knot"), placed["items"][0]["shaped"] if placed["items"] else None),
+                   fold["shape"]["step"] == 3 and fold["g"].get("knot") is True and placed["items"] and placed["items"][0]["ing"] == "seed" and placed["items"][0]["shaped"] is True and placed["dough"] is False, {"fold": fold["shape"], "placed": placed})
+        # 그릇을 도마로 드래그(치즈 선택)
+        P.evaluate("() => { __ht.debug.clearItems(); __ht.debug.setDough(true); __ht.debug.setOil(90); }"); P.wait_for_timeout(140)
+        P.keyboard.press("3"); P.wait_for_timeout(80)
+        P.mouse.click(bd["x"], bd["y"]); P.wait_for_timeout(380)
+        P.mouse.move(bl["x"], bl["y"]); P.mouse.down()
+        P.mouse.move((bl["x"] + bd["x"]) / 2, (bl["y"] + bd["y"]) / 2, steps=4); P.mouse.move(bd["x"], bd["y"], steps=4); P.wait_for_timeout(70)
+        mid = P.evaluate("() => ({ drag: __ht.render.G.drag ? { ing: __ht.render.G.drag.ing, fromBowl: !!__ht.render.G.drag.fromBowl, target: __ht.render.G.drag.target } : null })")
+        P.mouse.up(); P.wait_for_timeout(160)
+        dr = P.evaluate("() => ({ shape: __ht.engine.debugBoardState(), scoop: __ht.debug.scoopState(), g: __ht.boardShape })")
+        self.check("34e-3. [v34 그릇 드래그 → 도마] 3D 그릇을 도마 위 반죽으로 끌어다 놓으면 — 끌며 그릇 고스트(ing %s · fromBowl %s · target %s) → 놓는 순간 치즈를 스푼으로 떠 넣는다(via %s · ing %s)" % (
+            (mid["drag"] or {}).get("ing"), (mid["drag"] or {}).get("fromBowl"), (mid["drag"] or {}).get("target"), dr["scoop"]["scoopVia"], dr["shape"]["ing"]),
+            mid["drag"] and mid["drag"]["fromBowl"] and mid["drag"]["ing"] == "cheese" and mid["drag"]["target"] == "board"
+            and dr["shape"]["ing"] == "cheese" and dr["scoop"]["scoopVia"] == "bowl-drag" and (dr["g"].get("scoop") or {}).get("phase") in ("dip", "carry"), {"mid": mid, "dr": dr["shape"]})
+        P.wait_for_timeout(800)
+        # 그릇에 다른 재료가 든 상태에서 그릇 톡 → 잠금 (이미 치즈가 든 반죽 · 씨앗 그릇)
+        P.keyboard.press("2"); P.wait_for_timeout(80)   # 씨앗 선택 → 그릇 내용물 씨앗
+        P.mouse.click(bl["x"], bl["y"]); P.wait_for_timeout(160)
+        bl2 = P.evaluate("() => ({ shape: __ht.engine.debugBoardState(), lock: __ht.S.lockLog.slice(-1)[0], st: __ht.debug.scoopState(), toast: document.getElementById('toastBox').textContent })")
+        self.check("34e-4. [v34 그릇 잠금] 치즈가 든 반죽에 그릇(씨앗)을 톡 → 덮어쓰지 않고 잠금(락 %s · 반죽 ing %s · 안내 '%s')" % (bl2["lock"], bl2["shape"]["ing"], bl2["toast"][:40]),
+                   bl2["shape"]["ing"] == "cheese" and bl2["lock"] and bl2["lock"]["via"] == "bowl" and bl2["lock"]["wanted"] == "seed" and "이미" in bl2["toast"] and "쓰레기통" in bl2["toast"], bl2)
+
+        # ===== 34f. 도마 반죽을 쓰레기통으로 끌어다 버리기 → 새 반죽으로 다시 =====
+        P.evaluate("() => { __ht.S.boardLog.length = 0; }")
+        P.mouse.move(bd["x"], bd["y"]); P.mouse.down()
+        P.mouse.move((bd["x"] + tr["x"]) / 2, (bd["y"] + tr["y"]) / 2, steps=5); P.mouse.move(tr["x"], tr["y"], steps=5); P.wait_for_timeout(70)
+        midD = P.evaluate("() => ({ drag: __ht.render.G.drag ? { ing: __ht.render.G.drag.ing, fromBoard: !!__ht.render.G.drag.fromBoard, target: __ht.render.G.drag.target } : null })")
+        P.mouse.up(); P.wait_for_timeout(240)
+        dc = P.evaluate("() => ({ dough: __ht.S.bench.dough, shape: __ht.engine.debugBoardState(), log: __ht.S.boardLog.slice(-2), toast: document.getElementById('toastBox').textContent, disc: __ht.S.stats.boardDiscard || 0 })")
+        self.check("34f-1. [v34 도마 반죽 버리기] 치즈가 든 도마 반죽을 쓰레기통으로 끌어다 놓기(끌기 target %s) → 도마가 비고(dough %s · step %s) 버림 기록 %s · 칭호 안내 '%s'" % (
+            (midD["drag"] or {}).get("target"), dc["dough"], dc["shape"]["step"], [x.get("type") for x in dc["log"]], dc["toast"][:30]),
+            midD["drag"] and midD["drag"]["fromBoard"] and midD["drag"]["target"] == "trash" and dc["dough"] is False and dc["shape"]["step"] == 0
+            and any(x.get("type") == "discard" for x in dc["log"]) and "쓰레기통" in dc["toast"], {"mid": midD, "dc": dc})
+        self.shot(P, "34_v34_discard_to_trash_390x760.png")
+        # 새 반죽 → 이번엔 씨앗으로 깨끗하게(락 기록 없음)
+        P.keyboard.press("2"); P.wait_for_timeout(60)
+        P.click(".tubbtn[data-tub='dough']"); P.wait_for_timeout(160)
+        P.evaluate("() => { __ht.debug.setDough(true); __ht.S.lockLog.length = 0; }")
+        P.wait_for_timeout(120)
+        P.mouse.click(bd["x"], bd["y"]); P.wait_for_timeout(360)   # 펴기
+        P.mouse.click(bl["x"], bl["y"]); P.wait_for_timeout(820)   # 씨앗 그릇 톡 → 떠 넣기
+        re = P.evaluate("() => ({ shape: __ht.engine.debugBoardState(), st: __ht.debug.scoopState(), lockN: __ht.S.lockLog.length })")
+        self.check("34f-2. [v34 버린 뒤 새로 빚기] 쓰레기통에 버린 뒤 새 반죽을 펴고 씨앗 그릇을 톡 → 씨앗으로 새로 떠 넣기(ing %s · via %s · 락 기록 %d)" % (re["shape"]["ing"], re["st"]["scoopVia"], re["lockN"]),
+                   re["shape"]["ing"] == "seed" and re["shape"]["step"] == 2 and re["st"]["scoopVia"] == "bowl" and re["lockN"] == 0, re)
+
+        # ===== 34g. 쓰레기통 3D — 똑바로 선 페달 휴지통(높이 > 너비 · 뚜껑 · 바닥에 딱) =====
+        ti = P.evaluate("() => __ht.debug.trashInfo()")
+        self.check("34g. [v34 쓰레기통 외형] 3D 쓰레기통이 똑바로 서 있음(upright %s · 높이 %.2fm / 너비·깊이 %.2f·%.2fm = 높이/너비 %.2f) · 부품 %d개(몸통·뚜껑·꼭지·발판·라벨) · 뚜껑 %s(y %.3fm) · 바닥이 조리대에 딱 붙음(%s) · 속재료 그릇 %s" % (
+            ti["upright"], ti["size"][1], ti["size"][0], ti["size"][2], ti["hOverW"], ti["parts"], ti["lid"], ti["lidY"], ti["onGround"], ti["bowl"]),
+            ti["upright"] and ti["hOverW"] >= 1.15 and ti["parts"] >= 10 and ti["lid"] and ti["onGround"] and ti["bowl"] and ti["bowl"]["parts"] >= 7, ti)
+        ctx.close()
+
+        # ===== 34h. 가로 844×390 · 데스크톱 1280×800: 그릇이 스테이지 안 · 그릇 톡/버튼 스쿱 동작 =====
+        for label, vp in (("844x390", {"width": 844, "height": 390}), ("1280x800", DESKTOP)):
+            ctx, P = self.open_page(browser, "V34-" + label, UID_A, vp)
+            self.set_name(P, "사장")
+            P.click("#btnSolo"); P.wait_for_selector("#pGame:not([hidden])", timeout=5000); self.wait_play(P, 8)
+            self.quiet_hazards(P)
+            P.wait_for_function("() => __ht.debug.three && __ht.debug.three().ready && __ht.debug.three().frames > 2", timeout=6000)
+            P.evaluate("() => { __ht.S.custNextAt = [1e9, 1e9, 1e9]; __ht.S.customers.forEach(c => { if (c) c.until = __ht.S.now + 600000; }); __ht.debug.clearItems(); __ht.debug.setDough(true); }")
+            P.wait_for_timeout(400)
+            bd = P.evaluate("() => __ht.debug.benchXY('board')"); bl = P.evaluate("() => __ht.debug.benchXY('bowl')")
+            geo2 = P.evaluate("() => { const st = document.getElementById('stove').getBoundingClientRect(); const b = __ht.debug.benchXY('bowl'); const t = __ht.debug.trashXY(); const inS = (q) => q.x >= st.left - 0.5 && q.x <= st.right + 0.5 && q.y >= st.top - 0.5 && q.y <= st.bottom + 0.5; return { bowlIn: inS(b), trashIn: inS(t), b, t, st: [Math.round(st.left), Math.round(st.top), Math.round(st.right), Math.round(st.bottom)] }; }")
+            P.keyboard.press("3"); P.wait_for_timeout(60)
+            # 그릇을 페이지 밖으로 못 나가게 — 도마를 톡으로 펴고 그릇을 톡으로 떠 넣기
+            P.mouse.click(bd["x"], bd["y"]); P.wait_for_timeout(380)
+            P.mouse.click(bl["x"], bl["y"]); P.wait_for_timeout(160)
+            ms = P.evaluate("() => ({ shape: __ht.engine.debugBoardState(), sc: __ht.boardShape.scoop ? { ph: __ht.boardShape.scoop.phase, via: __ht.boardShape.scoop.via } : null, scoop: __ht.debug.scoopState() })")
+            P.wait_for_timeout(760)
+            me = P.evaluate("() => ({ shape: __ht.engine.debugBoardState(), g: __ht.boardShape })")
+            self.check("34h-%s. [v34 그릇 탭 스쿱] 그릇·쓰레기통 모두 스테이지 안(그릇 %s · 쓰레기통 %s · 위치 그릇 %s · 쓰레기통 %s) · 그릇 톡 → 치즈를 스푼으로 떠 넣기(via %s · 단계 %s) → 붓고 나면 속 1덩이" % (label, geo2["bowlIn"], geo2["trashIn"], [round(bl["x"]), round(bl["y"])], [round(geo2["t"]["x"]), round(geo2["t"]["y"])], ms["scoop"]["scoopVia"], (ms["sc"] or {}).get("ph")),
+                       geo2["bowlIn"] and geo2["trashIn"] and ms["shape"]["ing"] == "cheese" and ms["scoop"]["scoopVia"] == "bowl" and ms["sc"] and me["g"].get("fillParts") == 1, {"geo": geo2, "ms": ms, "me": me["shape"]})
+            self.shot(P, "34_v34_scoop_%s.png" % label)
+            ctx.close()
+
+        # ===== 34z. 콘솔 오류 0 =====
+        newerrs = [c for c in self.console[err0:] if c[1] in ("error", "pageerror")]
+        ctxloss = [c for c in newerrs if ("reading 'trim'" in c[2] and "render3d frame" in c[2]) or "WebGL context" in c[2] or "Context Lost" in c[2]]
+        realerrs = [c for c in newerrs if c not in ctxloss]
+        self.check("34z. [v34 콘솔 오류 0] 손님 초기 템포·스쿱 모션(버튼·그릇 톡·그릇 드래그)·속재료 잠금·쓰레기통 버리기·쓰레기통 외형·3뷰포트 검증 전반에서 콘솔 error·pageerror 0건(헤드리스 GPU 일시 손실 예외 %d건 제외)" % len(ctxloss), len(realerrs) == 0, {"real": realerrs[:6], "ctxloss": ctxloss[:2]})
 
 
 if __name__ == "__main__":

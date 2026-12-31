@@ -17,6 +17,8 @@ import {
   ALL_MENU, unlockedNewMenus, upgLv, GOLD_COAT_OVER_BONUS, fmtWon,
   // v31: 🧂 시나몬 상시 병 도구 — 뿌리기 모션 시간
   CINNA_SHOWER_MS,
+  // v34: 속재료 그릇에서 스푼으로 떠서 반죽에 붓는 1인칭 스쿱 모션
+  FILL_SCOOP_MS, FILL_POUR_K,
 } from '../config.js';
 import { custLabel, custEmoji } from '../game/extras.js';
 import { animDalia } from './dalia.js';
@@ -455,6 +457,7 @@ function refreshOilAvoid() {
   add(_boxP(B.board.x - B.board.w / 2 - 0.035, B.board.x + B.board.w / 2 + 0.035, 0.92, 1.16, B.board.z - B.board.d / 2 - 0.035, B.board.z + B.board.d / 2 + 0.035), 3);
   add(_boxP(B.oil.x - 0.07, B.oil.x + 0.07, 0.92, 1.20, B.oil.z - 0.07, B.oil.z + 0.07), 2);
   add(_boxP(B.trash.x - 0.12, B.trash.x + 0.12, 0.92, 1.20, B.trash.z - 0.12, B.trash.z + 0.12), 3);
+  add(_boxP(B.bowl.x - B.bowl.r, B.bowl.x + B.bowl.r, 0.92, 1.02, B.bowl.z - B.bowl.r, B.bowl.z + B.bowl.r), 2);   // v34: 속재료 그릇
   add(_boxP(B.cinna.x - 0.050, B.cinna.x + 0.050, 0.92, 1.170, B.cinna.z - 0.050, B.cinna.z + 0.050), 1);   // v31: 🧂 시나몬 병 도구
   add(_boxP(Tr.x - Tr.w / 2, Tr.x + Tr.w / 2, Tr.y, Tr.topY + 0.06, Tr.z - Tr.d / 2, Tr.z + Tr.d / 2), 2);
   for (let i = 0; i < 3; i++) add(_boxP(LAYOUT.custX[i] - 0.21, LAYOUT.custX[i] + 0.21, LAYOUT.groundY + 1.22, LAYOUT.groundY + 1.72, LAYOUT.custZ - 0.14, LAYOUT.custZ + 0.14), 2);
@@ -574,6 +577,7 @@ function _decorBlockers(skipBase) {
   }
   add(_boxP(B.oil.x - 0.07, B.oil.x + 0.07, 0.92, 1.20, B.oil.z - 0.07, B.oil.z + 0.07), 2);
   add(_boxP(B.trash.x - 0.12, B.trash.x + 0.12, 0.92, 1.20, B.trash.z - 0.12, B.trash.z + 0.12), 3);
+  add(_boxP(B.bowl.x - B.bowl.r, B.bowl.x + B.bowl.r, 0.92, 1.02, B.bowl.z - B.bowl.r, B.bowl.z + B.bowl.r), 2);   // v34: 속재료 그릇
   add(_boxP(B.cinna.x - 0.050, B.cinna.x + 0.050, 0.92, 1.170, B.cinna.z - 0.050, B.cinna.z + 0.050), 1);   // v31: 🧂 시나몬 병 도구
   add(_boxP(Tr.x - Tr.w / 2, Tr.x + Tr.w / 2, Tr.y, Tr.topY + 0.06, Tr.z - Tr.d / 2, Tr.z + Tr.d / 2), 2);
   for (let i = 0; i < 3; i++) add(_boxP(LAYOUT.custX[i] - 0.21, LAYOUT.custX[i] + 0.21, LAYOUT.groundY + 1.22, LAYOUT.groundY + 1.72, LAYOUT.custZ - 0.14, LAYOUT.custZ + 0.14), 2);
@@ -902,6 +906,8 @@ function benchBoxes() {
   return [
     ['board', new THREE.Box3(new THREE.Vector3(B.board.x - B.board.w / 2 - 0.035, 0.92, B.board.z - B.board.d / 2 - 0.035), new THREE.Vector3(B.board.x + B.board.w / 2 + 0.035, 1.16, B.board.z + B.board.d / 2 + 0.035))],
     ['oil', new THREE.Box3(new THREE.Vector3(B.oil.x - 0.07, 0.92, B.oil.z - 0.07), new THREE.Vector3(B.oil.x + 0.07, 1.20, B.oil.z + 0.07))],
+    // v34: 속재료 그릇 탭/드래그 히트박스
+    ['bowl', new THREE.Box3(new THREE.Vector3(B.bowl.x - B.bowl.r, 0.92, B.bowl.z - B.bowl.r), new THREE.Vector3(B.bowl.x + B.bowl.r, 1.02, B.bowl.z + B.bowl.r))],
     // v31: 🧂 상시 시나몬 병 도구 — 탭(원터치) / 드래그 시작 히트박스
     ['cinna', new THREE.Box3(new THREE.Vector3(B.cinna.x - 0.056, 0.92, B.cinna.z - 0.056), new THREE.Vector3(B.cinna.x + 0.056, 1.18, B.cinna.z + 0.056))],
     // v11: 손님 앞 보온 쟁반(창문 앞 선반) — 탭하면 쟁반 호떡을 맞는 손님에게 서빙(또는 하단 쟁반 칸 반짝)
@@ -931,6 +937,7 @@ export function benchCenter(key) {
   const B = LAYOUT.bench;
   if (key === 'board') { const c = project(B.board.x, B.board.y + 0.06, B.board.z); return canvasToClient(c.x, c.y); }
   if (key === 'oil') { const c = project(B.oil.x, B.oil.y + 0.13, B.oil.z); return canvasToClient(c.x, c.y); }
+  if (key === 'bowl') { const c = project(B.bowl.x, B.bowl.y + 0.055, B.bowl.z); return canvasToClient(c.x, c.y); }
   if (key === 'cinna') { const c = project(B.cinna.x, B.cinna.y + 0.10, B.cinna.z); return canvasToClient(c.x, c.y); }
   if (key === 'tray') { const T = LAYOUT.tray; const c = project(T.x, T.topY + 0.02, T.z); return canvasToClient(c.x, c.y); }
   if (key === 'trash') { const c = project(B.trash.x, B.trash.y + 0.11, B.trash.z); return canvasToClient(c.x, c.y); }
@@ -938,6 +945,17 @@ export function benchCenter(key) {
   const el = typeof document !== 'undefined' ? document.querySelector('.tubbtn[data-tub="' + key + '"]') : null;
   if (el) { const r = el.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; }
   return null;
+}
+// v34: 쓰레기통 3D 소품 검증 훅 — 크기·높이(세워졌는지)·뚜껑·바닥 높이
+export function trashInfo() {
+  if (!G.three.ready) return null;
+  const W = G.three.world; const t = W.trashProp; if (!t) return null;
+  const b = new THREE.Box3().setFromObject(t); const sz = new THREE.Vector3(); b.getSize(sz);
+  const base = LAYOUT.bench.trash;
+  return { size: [+sz.x.toFixed(3), +sz.y.toFixed(3), +sz.z.toFixed(3)], min: [+b.min.x.toFixed(3), +b.min.y.toFixed(3), +b.min.z.toFixed(3)], max: [+b.max.x.toFixed(3), +b.max.y.toFixed(3), +b.max.z.toFixed(3)],
+    upright: sz.y > sz.x && sz.y > sz.z, hOverW: +(sz.y / Math.max(sz.x, sz.z)).toFixed(2), parts: t.children.length,
+    lid: !!W.trashLid, lidY: W.trashLid ? +(W.trashLid.position.y).toFixed(3) : null, groundY: base.y, onGround: Math.abs(b.min.y - base.y) < 0.01,
+    bowl: W.bowlProp ? { parts: W.bowlProp.children.length, fillColor: W.bowlFillMat ? W.bowlFillMat.color.getHexString() : '' } : null };
 }
 export function trashCenter() {
   if (!G.three.ready) return null;
@@ -2036,6 +2054,14 @@ function updateEnv(now, dt) {
   const bAge = bstep > 0 ? Math.max(0, now - (sh.t0 || now)) : 0;
   const bK = clamp(bAge / BOARD_STEP_MS, 0, 1);
   const bE = 1 - Math.pow(1 - bK, 3);
+  // v34: 속재료 스쿱 모션 — 그릇에 담그기 → 한 숟갈 떠서 이동 → 반죽 위에서 붓기
+  const scMs = Math.max(1, sh.scoopMs || FILL_SCOOP_MS);
+  const scAge = (bstep === 2 && sh.scoopT0) ? Math.max(0, now - sh.scoopT0) : 1e9;
+  const scOn = bstep === 2 && scAge < scMs;
+  const scK = clamp(scAge / scMs, 0, 1);
+  const pourOn = bstep === 2 && (sh.scoopT0 ? scAge >= scMs * FILL_POUR_K : true);
+  const scKind = sh.scoopKind || 'fill';
+  const scIng = ING[sh.scoopIng || sh.ing || S.fill || 'honey'] || ING.honey;
   let tsx, tsy, tsz;
   if (bstep === 0) { tsx = doughScale; tsy = 0.5 + 0.5 * doughScale; tsz = doughScale; boardVis.sx = tsx; boardVis.sy = tsy; boardVis.sz = tsz; }
   else if (bstep === 1) { tsx = 1 + 0.62 * bE; tsy = 1 - 0.70 * bE; tsz = tsx; }
@@ -2053,15 +2079,24 @@ function updateEnv(now, dt) {
     W.doughBallMat.color.set(bt); W.doughBallMat.color.lerp(_colA.set(0xffffff), 0.18);
     if (W.doughBallMat2) { W.doughBallMat2.color.set(bt); W.doughBallMat2.color.lerp(_colA.set(0xffffff), 0.55); }
   }
+  // v34: 속재료 그릇 내용물 색·발광 — 지금 선택한 재료(S.fill)
+  if (W.bowlFillMat) {
+    const bi = ING[S.fill || 'honey'] || ING.honey;
+    W.bowlFillMat.color.set(bi.fill); W.bowlFillMat.emissive.set(bi.fill); W.bowlFillMat.emissiveIntensity = 0.40 + 0.08 * Math.sin(t * 3.2);
+    if (W.bowlFillBitsMat) W.bowlFillBitsMat.color.set(bi.dough);
+  }
   const bounce = task ? 0.02 + 0.03 * Math.sin(clamp((now - task.t0) / (task.dur || 460), 0, 1) * Math.PI) : (doughPhase === 'grow' ? 0.01 * Math.sin(Math.PI * clamp((now - doughGrowT0) / 520, 0, 1)) : (bstep === 3 ? 0.006 * Math.sin(t * 4.2) : Math.sin(t * 2.2) * 0.004));
   W.doughBall.position.y = LAYOUT.bench.board.y + 0.032 + bounce;
   W.doughBall.rotation.y = task ? (now - task.t0) / 90 : (bstep === 1 ? 0 : 0);
   // 속(소) 덩이 — 2단계에서 보이고, ✨ 속 듬뿍(extra)이면 두 덩이로 더 크게
   if (W.boardFill) {
-    const fillOn = bstep === 2;
+    // v34: 스쿱 모션이 반죽에 닿은 뒤(pourOn)에 속 덩이가 나타난다 — ✨ 속 듬뿍(두 번째 스쿱) 중엔 첫 덩이가 계속 보인다
+    const extraSc = scKind === 'extra';
+    const fillOn = bstep === 2 && (extraSc ? true : pourOn);
     W.boardFill.visible = fillOn;
     if (fillOn) {
-      const pop = 1 + 0.30 * Math.sin(Math.PI * bK);
+      const popK = pourOn ? clamp((scAge - scMs * FILL_POUR_K) / 280, 0, 1) : 0;
+      const pop = pourOn ? 1 + 0.30 * Math.sin(Math.PI * popK) : 1;
       const fs = (sh.extra ? 1.18 : 1.0) * pop;
       W.boardFill.scale.set(fs, fs * (sh.extra ? 1.22 : 1.0), fs);
       W.boardFill.position.set(LAYOUT.bench.board.x, LAYOUT.bench.board.y + 0.032 + 0.050 + 0.004 * Math.sin(t * 3.4), LAYOUT.bench.board.z);
@@ -2069,7 +2104,7 @@ function updateEnv(now, dt) {
       W.boardFillMat.emissive.set(bIng.fill);
       W.boardFillMat.emissiveIntensity = sh.extra ? (0.45 + 0.35 * Math.sin(t * 6.2)) : 0.30;
       if (sh.honey) { W.boardFillMat.emissive.set(0xffa318); W.boardFillMat.emissiveIntensity = 0.55 + 0.25 * Math.sin(t * 5.4); }   // 꿀 듬뿍 = 황금빛 윤기
-      if (W.boardFillParts && W.boardFillParts[1]) W.boardFillParts[1].visible = !!sh.extra;
+      if (W.boardFillParts && W.boardFillParts[1]) W.boardFillParts[1].visible = !!sh.extra && pourOn;
       // v29: 속 재료별 3D 입자/토핑 메쉬 — 선택 맛 것만 속 덩이 위에 보인다
       if (W.boardFillBits) {
         for (const k in W.boardFillBits) {
@@ -2094,14 +2129,64 @@ function updateEnv(now, dt) {
       W.boardRoller.rotation.x = rk * Math.PI * 2;
     }
   }
-  const spoonOn = bstep === 2 && bAge < BOARD_STEP_MS;
+  // v34: 속 숟가락 — 평소엔 속재료 그릇에 꽂혀 쉬고, 속재료를 넣을 땐 그릇에 담갔다가 → 반죽 위로 옮겨 → 쏟아 붓는다
+  const BOWL = LAYOUT.bench.bowl;
+  const kDip_ = 0.26, kCarry_ = 0.62, kPour_ = 0.82;   // 담그기 → 옮기기 → 붓기 구간
+  let spoonPhase = 'rest', spoonPos = null, blobS = 0;
   if (W.boardSpoon) {
-    W.boardSpoon.visible = spoonOn;
-    if (spoonOn) {
-      const sk = clamp(bAge / BOARD_STEP_MS, 0, 1), se = 1 - Math.pow(1 - sk, 2), dip = Math.sin(Math.PI * sk);
-      W.boardSpoon.position.set(LAYOUT.bench.board.x + 0.02, LAYOUT.bench.board.y + 0.032 + 0.115 - 0.065 * dip, LAYOUT.bench.board.z + 0.015);
-      W.boardSpoon.rotation.x = -0.55 * se + 0.35 * dip;
-      W.boardSpoon.rotation.z = 0.25 * (1 - se);
+    if (scOn) {
+      spoonPhase = scK < kDip_ ? 'dip' : (scK < kCarry_ ? 'carry' : (scK < kPour_ ? 'pour' : 'lift'));
+      const bowlY = BOWL.y + 0.058;
+      const panelX = LAYOUT.bench.board.x, panelZ = LAYOUT.bench.board.z;
+      const dropY = LAYOUT.bench.board.y + 0.032 + 0.125;
+      let px, py, pz, rx, rz;
+      if (scK < kDip_) {                      // ① 그릇에 담그기
+        const t = scK / kDip_;
+        px = BOWL.x; pz = BOWL.z;
+        py = bowlY + 0.085 - 0.075 * Math.sin(Math.PI * t);
+        rx = -0.15 + 0.30 * Math.sin(Math.PI * t); rz = -(0.26 - 0.26 * t);   // 손잡이는 도마 반대쪽(오른쪽)으로 기울여 담근다
+        blobS = t > 0.58 ? (t - 0.58) / 0.42 : 0;
+      } else if (scK < kCarry_) {             // ② 한 숟갈 떠서 반죽 위로 이동
+        const t = (scK - kDip_) / (kCarry_ - kDip_), e = t * t * (3 - 2 * t);
+        px = BOWL.x + (panelX - BOWL.x) * e; pz = BOWL.z + (panelZ - BOWL.z) * e;
+        py = (bowlY + 0.085) + (dropY - (bowlY + 0.085)) * e + 0.075 * Math.sin(Math.PI * e);
+        rx = -0.10 * Math.sin(Math.PI * e); rz = -0.08 * (1 - e);
+        blobS = 1;
+      } else if (scK < kPour_) {              // ③ 반죽 위에서 숟가락을 기울여 붓기
+        const t = (scK - kCarry_) / (kPour_ - kCarry_);
+        px = panelX; pz = panelZ; py = dropY + 0.010 * Math.sin(Math.PI * t);
+        rx = 1.35 * (t * t * (3 - 2 * t)); rz = 0;
+        blobS = 1 - clamp(t / 0.55, 0, 1);
+      } else {                               // ④ 숟가락 들어 올리기
+        const t = (scK - kPour_) / (1 - kPour_);
+        px = panelX; pz = panelZ; py = dropY + 0.085 * t;
+        rx = 1.35 * (1 - t); rz = 0; blobS = 0;
+      }
+      W.boardSpoon.visible = true;
+      W.boardSpoon.position.set(px, py, pz);
+      W.boardSpoon.rotation.set(rx, 0, rz);
+      W.boardSpoon.scale.setScalar(1);
+      spoonPos = [+px.toFixed(3), +py.toFixed(3), +pz.toFixed(3)];
+    } else {
+      // 쉬는 자세: 그릇에 꽂힌 숟가락 (도마가 비었거나 빚는 중이면 숨김)
+      const restOn = !task && !!doughOn;
+      W.boardSpoon.visible = restOn;
+      if (restOn) {
+        // 그릇 오른쪽으로 기대어 꽂힌 숟가락(도마를 가리지 않게 오른쪽으로 기울인다)
+        W.boardSpoon.position.set(BOWL.x + 0.030, BOWL.y + 0.070, BOWL.z - 0.004);
+        W.boardSpoon.rotation.set(-0.22, 0.15, -0.42);
+        W.boardSpoon.scale.setScalar(0.84);
+      }
+    }
+    if (W.boardScoopBlob) {
+      const showBlob = scOn && blobS > 0.03;
+      W.boardScoopBlob.visible = showBlob;
+      if (showBlob) {
+        W.boardScoopBlob.scale.setScalar(0.72 + 0.36 * blobS);
+        if (W.boardScoopBlobMat) {
+          const f = scIng.fill; W.boardScoopBlobMat.color.set(f); W.boardScoopBlobMat.emissive.set(f); W.boardScoopBlobMat.emissiveIntensity = 0.55;
+        }
+      }
     }
   }
   if (W.boardKnot) {
@@ -2115,7 +2200,10 @@ function updateEnv(now, dt) {
   G.doughAnim = { scale: +doughScale.toFixed(3), phase: doughPhase, step: bstep, ing: bstep > 0 ? bIng.id : null, extra: !!(bstep > 0 && sh.extra) };
   G.boardShape = { step: bstep, ing: bstep > 0 ? bIng.id : null, ingName: bIng.name, extra: !!(bstep > 0 && sh.extra), flat: +bK.toFixed(3), fold: +(bstep === 3 ? bK : 0).toFixed(3),
     sx: +boardVis.sx.toFixed(3), sy: +boardVis.sy.toFixed(3), sz: +boardVis.sz.toFixed(3), ratio: +(boardVis.sx / Math.max(0.001, boardVis.sy)).toFixed(3),
-    roller: rollerOn, spoon: spoonOn, fillVisible: !!(bstep === 2), fillParts: (bstep === 2 && sh.extra) ? 2 : (bstep === 2 ? 1 : 0), knot: bstep === 3,
+    roller: rollerOn, spoon: scOn, fillVisible: !!(bstep === 2 && (scKind === 'extra' ? true : pourOn)), fillParts: (bstep === 2) ? ((scKind === 'extra' ? 1 : (pourOn ? 1 : 0)) + ((sh.extra && pourOn) ? 1 : 0)) : 0, knot: bstep === 3,
+    scoop: scOn ? { k: +scK.toFixed(3), phase: spoonPhase, ing: sh.scoopIng || null, kind: scKind, via: sh.scoopVia || null, pour: pourOn, blob: +blobS.toFixed(2), pos: spoonPos,
+      from: [+BOWL.x.toFixed(3), +(BOWL.y + 0.058).toFixed(3), +BOWL.z.toFixed(3)], to: [+LAYOUT.bench.board.x.toFixed(3), +(LAYOUT.bench.board.y + 0.032 + 0.125).toFixed(3), +LAYOUT.bench.board.z.toFixed(3)] } : null,
+    pour: pourOn, bowlIng: S.fill || 'honey', bowl: { x: BOWL.x, y: BOWL.y, z: BOWL.z },
     label: bstep === 1 ? '1/3 반죽 펴기' : bstep === 2 ? (sh.extra ? '2/3 ✨ 속 듬뿍' : '2/3 속 넣기') : bstep === 3 ? '3/3 오므리기 완료' : '생반죽', extraPrice: sh.extra ? EXTRA_FILL_PRICE : 0 };
   // 속 듬뿍 버튼(#extraFill) 자리 — 2단계(속 넣음 · 아직 듬뿍 아님)로 바뀔 때마다 갱신
   {
@@ -3352,6 +3440,8 @@ function drawOverlay(now, dt) {
   };
   labelAt('board', '도마 · 생반죽', { fs: 10, bh: 15, bg: 'rgba(24, 16, 8, 0.72)', border: 'rgba(190,150,90,0.55)', fg: '#f4dcb0', dy: 22 });
   labelAt('trash', '🗑 쓰레기', { fs: 10, bh: 15, bg: 'rgba(20, 22, 26, 0.72)', border: 'rgba(150,160,175,0.55)', fg: '#d8dee8', dy: 26 });
+  // v34: 속재료 그릇 라벨 — 지금 그릇에 담긴 재료 이름이 보인다(선택 버튼과 연동)
+  { const bi = ING[S.fill || 'honey'] || ING.honey; labelAt('bowl', `🥣 ${bi.name} 그릇`, { fs: 10, bh: 15, bg: 'rgba(22, 18, 10, 0.78)', border: 'rgba(255, 200, 110, 0.6)', fg: '#ffe8b8', dy: 20 }); }
 
   // ---- v31: 🧂 상시 시나몬 병 바닥 라벨 — 병 바로 아래를 우선, 다른 HUD·라벨·소품·기름 게이지를 피해 자리를 잡는다 ----
   {

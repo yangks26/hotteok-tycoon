@@ -36,6 +36,8 @@ import {
   VIP_SPAWN_CHANCE, VIP_REACT, VIP_REACT as VIP_LINE, SPECIAL, SPECIAL_ORDER, SPECIAL_RATE, SPECIAL_TIP,
   // ===== v25: 도마 직접 빚기 3단계 · ✨ 속 듬뿍 · 포장 =====
   BOARD_STEP_MS, EXTRA_FILL_PRICE, EXTRA_FILL_OVER, EXTRA_FILL_OVER_SHIFT, pressOverZoneOf, PACK_FX_MS,
+  // v34: 도마 속재료 직접 떠서 넣기 · 손님 초기 등장 템포
+  FILL_SCOOP_MS, FILL_POUR_K, CUST_INITIAL_SPAWN, CUST_SIM_DAY_TIGHTEN,
   // ===== v29: 후반 업그레이드 5종 · 6종 호떡 · 2호점 =====
   ALL_MENU, upgLv, upgNext, upgLevelInfo, upgAllMaxed, upgMaxLevel, MAX_ITEMS_BY_LV, TRAY_CAP_BY_LV,
   STOVE_PATIENCE_MUL, NEON_TIP_MUL, STAND_INTERVAL_MS, STAND_INCOME, DOUBLE_PRESS_RADIUS, AUTO_OIL_AT,
@@ -87,7 +89,7 @@ export function itemById(id) {
   return null;
 }
 // v25: 도마 위 직접 빚기 상태 — step 0(생반죽 동그란 공) → 1(반죽 펴짐) → 2(속 넣음) → 3(오므리기 완료)
-function newBoardShape() { return { step: 0, ing: null, extra: false, honey: false, fromBtn: false, t0: 0, changeT: 0, extraAt: 0, lastFoldTapAt: 0 }; }
+function newBoardShape() { return { step: 0, ing: null, extra: false, honey: false, fromBtn: false, t0: 0, changeT: 0, extraAt: 0, lastFoldTapAt: 0, scoopT0: 0, scoopMs: 0, scoopIng: null, scoopKind: null, scoopVia: null, scoopDone: false }; }
 function removeItem(it) {
   const k = S.items.indexOf(it);
   if (k >= 0) S.items.splice(k, 1);
@@ -326,12 +328,10 @@ export function resetGame(mode, opts) {
   S.countdown = null;
   S.result = null; S.bestNew = false;
   S.endlessBest = 0;
-  S.customers = [
-    makeCustomer('normal', 'honey', now),
-    makeCustomer(randCustType(), randIng(), now),
-    makeCustomer(randCustType(), randIng(), now),
-  ];
-  S.custNextAt = [0, 0, 0];
+  S.customers = [null, null, null];
+  S.custNextAt = [Infinity, Infinity, Infinity];   // v34: beginPlay 에서 첫·둘째·셋째 손님을 차례로 입장시킨다
+  S.custInitial = null;
+  S.scoopLog = []; S.lockLog = [];
   S.opp = mode === 'ai' ? createBot(AI[S.diff]) : null;
   FX.clear();
   if (ui.resetOverFx) ui.resetOverFx();
@@ -359,6 +359,8 @@ export function beginPlay() {
   S.phase = 'play';
   S.running = true;
   S.t0 = now; S.now = now; S.elapsed = 0;
+  // v34: 손님 초기 등장 템포 — 시작하자마자 3명이 한꺼번에 오지 않고 차례로 들어온다
+  applyInitialSpawnTempo(now);
   // 6차: 영업 타이머·방해요소 예약
   if (S.mode === 'sim' && S.simDay) S.simDay.endsAt = now + SIM_DAY_MS;
   S.pestNextAt = PEST_ENABLED ? now + rnd(PEST_MIN_MS, PEST_MAX_MS) : Infinity;
@@ -383,6 +385,32 @@ export function beginPlay() {
 
 export function skipCountdown() {
   if (S.phase === 'count') beginPlay();
+}
+
+// ---------- v34: 손님 초기 등장 템포 (시작 직후 3명 동시 등장 방지) ----------
+//  · 첫 손님: 시작 1.2초 뒤(대결 모드 0.9초) · 둘째: 첫 손님 뒤 9~12초 · 셋째: 둘째 뒤 10~14초
+//  · 대결(AI·멀티)은 2~7분 승부라 더 촘촘하게, 시뮬은 일차가 오를수록·이벤트(러시/피크)일수록 좀더 좁아진다
+export function initialSpawnDelays(now) {
+  const k = (S.mode === 'ai' || S.mode === 'multi') ? S.mode : (S.mode === 'sim' ? 'sim' : 'solo');
+  const base = CUST_INITIAL_SPAWN[k] || CUST_INITIAL_SPAWN.solo;
+  let mul = 1;
+  if (S.mode === 'sim' && S.sim) {
+    const day = S.sim.day || 1;
+    mul *= Math.max(0.58, 1 - CUST_SIM_DAY_TIGHTEN * (day - 1));
+  }
+  const ev = S.simEvent; if (ev && ev.spawnMul) mul *= Math.max(0.68, ev.spawnMul);
+  const spotMul = S.spot ? S.spot.spawnMul : 1;
+  if (spotMul) mul *= clamp(spotMul, 0.75, 1.15);
+  const first = Math.round(base.first * (S.mode === 'sim' ? Math.max(0.75, Math.min(1, mul)) : 1));
+  const t1 = now + first;
+  const t2 = t1 + Math.round(rnd(base.gap2[0], base.gap2[1]) * mul);
+  const t3 = t2 + Math.round(rnd(base.gap3[0], base.gap3[1]) * mul);
+  return { t: [t1, t2, t3], delays: [t1 - now, t2 - t1, t3 - t2], mode: k, mul: +mul.toFixed(3) };
+}
+function applyInitialSpawnTempo(now) {
+  const p = initialSpawnDelays(now);
+  S.custNextAt = p.t.slice(0, CUST_SLOTS);
+  S.custInitial = { t0: now, at: p.t.slice(0, CUST_SLOTS), delays: p.delays, mode: p.mode, mul: p.mul, day: (S.mode === 'sim' && S.sim) ? (S.sim.day || 1) : 1 };
 }
 
 // ---------- 업데이트 ----------
@@ -933,6 +961,8 @@ function beginTask(req) {
     if (S.honeyLog.length > 80) S.honeyLog.shift();
   }
   S.items.push(it);
+  // v34: 도마 스쿱 모션이 '붓기' 전에 반죽을 바로 들어 올린 경우(빠른 경로) — 들어 올리는 순간 '쏙' 소리를 마저 낸다
+  { const shP = S.bench.shape; if (shP && shP.scoopT0 && !shP.scoopDone) { shP.scoopDone = true; SFX.sfxDrop(); } }
   S.bench.task = { id: ++S.bench.nextTaskId, ing: req.ing, itemId: it.id, t0: now, dur: CRAFT_MS, hadDough, shaped: !!req.shaped, extra: !!req.extra,
     snd: req.shaped ? { scoop: true, drop: true, fold: true } : {} };
   // 새 빚기를 시작하면 도마의 3단계 모양은 초기화(다음 생반죽은 다시 동그란 공)
@@ -991,23 +1021,48 @@ export function boardHoneyReady() {
   const sh = S.bench.shape;
   return S.phase === 'play' && !!S.bench.dough && !S.bench.task && !!sh && sh.step >= 2;
 }
-function honeyFill() {
+// v34: 속재료 스쿱(그릇 → 스푼 → 반죽) 모션 시작 — 모든 속재료 투입 경로가 이 헬퍼를 탄다
+function beginScoop(sh, ing, kind, via, now) {
+  sh.scoopT0 = now; sh.scoopMs = FILL_SCOOP_MS; sh.scoopIng = ing; sh.scoopKind = kind; sh.scoopVia = via || 'button'; sh.scoopDone = false;
+  S.scoopLog = S.scoopLog || [];
+  S.scoopLog.push({ ing, kind, via: sh.scoopVia, t: Math.round(now) });
+  if (S.scoopLog.length > 80) S.scoopLog.shift();
+}
+function honeyFill(via) {
   const sh = S.bench.shape, now = S.now;
   if (sh.honey) { SFX.sfxErr(); say('이미 🍯 꿀이 듬뿍이에요! 도마를 톡 해서 올려 주세요', 'info'); return false; }
   sh.honey = true; sh.changeT = now; sh.lastFoldTapAt = 0;
-  SFX.sfxExtraFill('honey');
-  S.boardLog.push({ type: 'honey', ing: sh.ing, t: Math.round(now) });
-  if (S.boardLog.length > 100) S.boardLog.shift();
+  beginScoop(sh, 'honey', 'honey', via || 'button', now);
+  SFX.sfxScoop('honey');
+  S.boardLog.push({ type: 'honey', ing: sh.ing, via: via || 'button', t: Math.round(now) });
+  if (S.boardLog.length > 120) S.boardLog.shift();
   const p = ui.benchXY ? ui.benchXY('board') : null;
-  if (p) { FX.spawnText(p.x, p.y - 24, '🍯 꿀 듬뿍!', '#ffd45c', 15); FX.spawnSparks(p.x, p.y, 10, '#ffc040'); }
+  if (p) FX.spawnText(p.x, p.y - 24, '🍯 꿀 듬뿍!', '#ffd45c', 15);
   say('🍯 꿀 듬뿍! 이대로 구우면 꿀+ 호떡이에요 — 꿀+ 손님에게 바로 서빙하면 +' + fmtWon(SPECIAL.extraHoney.tip) + '원', 'gold');
   return true;
+}
+// v34: 이미 속재료가 들어간 반죽을 다른 재료로 덮어쓰지 않는다(잠금) — 바꾸려면 쓰레기통에 버리기
+function lockBoardFill(wantIng, via) {
+  const sh = S.bench.shape || {};
+  const cur = ING[sh.ing] || ING.honey;
+  SFX.sfxErr();
+  say((sh.step >= 3 ? `이미 ${cur.emoji} ${cur.name} 속재료를 넣고 오므린 반죽이에요` : `이미 ${cur.emoji} ${cur.name} 속재료가 들어 있어요`)
+    + ' — 바꾸려면 도마의 반죽을 🗑 쓰레기통에 버려 주세요', 'warn');
+  S.lockLog = S.lockLog || [];
+  S.lockLog.push({ wanted: wantIng, cur: sh.ing || null, step: sh.step || 0, via: via || 'button', t: Math.round(S.now) });
+  if (S.lockLog.length > 60) S.lockLog.shift();
+  S.boardLog.push({ type: 'locked', ing: wantIng, cur: sh.ing || null, via: via || 'button', t: Math.round(S.now) });
+  if (S.boardLog.length > 120) S.boardLog.shift();
+  const p = ui.benchXY ? ui.benchXY('board') : null;
+  if (p) FX.spawnText(p.x, p.y - 24, '잠금 — 이미 속이 들어 있어요', '#ffb0a0', 12);
+  return false;
 }
 
 // ===== 재료 버튼 = 도마에 담기 (바로 철판으로 가지 않아 🍯 꿀 듬뿍을 넣을 틈이 있다) =====
 //  · 버튼 → 도마에 담김 → (원하면 🍯 꿀 버튼) → 도마 톡 → 철판. 버튼을 철판으로 끌어다 놓으면 기존처럼 바로 올라간다.
-export function pickFilling(id) {
+export function pickFilling(id, via) {
   if (S.phase !== 'play' || !ING[id]) return false;
+  via = via || 'button';
   const b = S.bench;
   if (b.task) {   // 손이 앞 반죽을 올리는 중 → 다음 반죽에 예약
     if (id === 'honey' && b.want) b.want.honey = true;
@@ -1016,28 +1071,64 @@ export function pickFilling(id) {
   }
   if (boardHoneyReady()) {
     const sh = b.shape;
-    if (id === 'honey' && !sh.honey) return honeyFill();
-    if (id === sh.ing || id === 'honey') { say('도마를 톡 하면 철판에 올라가요!', 'info'); return false; }
-    if (sh.step >= 3) { say('먼저 도마를 톡 해서 지금 반죽을 올려 주세요', 'info'); return false; }
-    selectIng(id); loadBoard(id, sh.honey);   // 속 바꾸기
-    return true;
+    if (id === 'honey' && !sh.honey) return honeyFill(via);
+    if (id === sh.ing) { say(sh.fromBtn ? '이미 같은 재료가 들어 있어요 — 도마를 톡 하면 철판에 올라가요!' : '이미 같은 재료가 들어 있어요 — 도마를 톡 하면 다음 단계로 넘어가요!', 'info'); return false; }
+    return lockBoardFill(id, via);   // v34: 다른 속재료로 덮어쓰기 금지
   }
   if (!b.dough) { b.dough = true; b.refillAt = 0; b.shape = newBoardShape(); }
-  selectIng(id); loadBoard(id, false);
+  selectIng(id); loadBoard(id, false, via);
   return true;
 }
-function loadBoard(ing, honey) {
+function loadBoard(ing, honey, via) {
   const now = S.now;
   const sh = S.bench.shape || (S.bench.shape = newBoardShape());
   Object.assign(sh, { step: 2, ing, extra: false, honey: !!honey, fromBtn: true, t0: now, changeT: now, extraAt: 0, lastFoldTapAt: 0 });
   S.stats.boardShape = (S.stats.boardShape || 0) + 1;
-  SFX.sfxScoop(ing); SFX.sfxDrop();
-  S.boardLog.push({ type: 'fill', ing, via: 'button', t: Math.round(now) });
-  if (S.boardLog.length > 100) S.boardLog.shift();
+  beginScoop(sh, ing, 'fill', via || 'button', now);
+  SFX.sfxScoop(ing);
+  S.boardLog.push({ type: 'fill', ing, via: via || 'button', t: Math.round(now) });
+  if (S.boardLog.length > 120) S.boardLog.shift();
   const p = ui.benchXY ? ui.benchXY('board') : null;
-  if (p) FX.spawnText(p.x, p.y - 22, `${ING[ing].emoji} 도마에 담았어요`, '#ffe8b8', 13);
+  if (p) FX.spawnText(p.x, p.y - 22, `${ING[ing].emoji} 그릇에서 한 숟갈!`, '#ffe8b8', 13);
   const honeyHint = !sh.honey && S.customers.some((c) => c && c.extra === 'extraHoney');
   if (honeyHint) say('🍯 꿀+ 손님! 꿀 버튼을 한 번 더 → 도마를 톡', 'gold');
+}
+// v34: 도마 앞 3D 속재료 그릇을 톡(또는 끌어다 도마에 놓기) → 그릇의 선택 재료를 스푼으로 떠서 반죽에 넣는다
+export function tapBowl(via) {
+  if (S.phase !== 'play') return false;
+  via = via || 'bowl';
+  const b = S.bench;
+  const ing = S.fill || 'honey';
+  if (b.task) { SFX.sfxErr(); say('손이 바빠요 — 잠시만요!', 'info'); return false; }
+  if (!b.dough) { SFX.sfxErr(); say(`도마에 반죽이 없어요 — 🥟 생반죽을 먼저 올려 주세요 (지금 그릇: ${ING[ing].emoji} ${ING[ing].name})`, 'info'); return false; }
+  const sh = b.shape || (b.shape = newBoardShape());
+  if (sh.step === 0) { SFX.sfxErr(); say('먼저 도마를 톡 쳐서 반죽을 넓게 펴 주세요 — 그다음 🥣 그릇을 톡 하면 스푼으로 떠 넣어요!', 'info'); return false; }
+  if (sh.step >= 2) {
+    if (ing === sh.ing) { say('이미 ' + ING[ing].emoji + ' ' + ING[ing].name + ' 속재료가 들어 있어요 — 도마를 톡 하면 ' + (sh.fromBtn ? '철판에 올라가요!' : (sh.step === 2 ? '오므리기!' : '올리기!')), 'info'); return false; }
+    if (ing === 'honey' && !sh.honey && sh.step === 2) return honeyFill(via);
+    return lockBoardFill(ing, via);
+  }
+  // step 1 (반죽을 편 상태) — 그릇에서 직접 떠 넣는다: 오므리기→올리기까지 직접 하는 3단계 빚기
+  selectIng(ing);
+  loadBoard(ing, false, via);
+  const s2 = S.bench.shape; if (s2) s2.fromBtn = false;
+  return true;
+}
+// v34: 도마의 반죽(잘못 넣은 속 포함)을 쓰레기통에 버리기 — 도마 반죽을 쓰레기통으로 끌어다 놓으면 된다
+export function discardBoard(via) {
+  if (S.phase !== 'play') return false;
+  const b = S.bench;
+  if (!b.dough || b.task) { SFX.sfxErr(); say('도마에 버릴 반죽이 없어요', 'info'); return false; }
+  const wasStep = (b.shape && b.shape.step) || 0, wasIng = b.shape && b.shape.ing;
+  b.dough = false; b.refillAt = 0; b.shape = newBoardShape();
+  SFX.sfxDiscard();
+  S.stats.boardDiscard = (S.stats.boardDiscard || 0) + 1;
+  S.boardLog.push({ type: 'discard', ing: wasIng || null, step: wasStep, via: via || 'board', t: Math.round(S.now) });
+  if (S.boardLog.length > 120) S.boardLog.shift();
+  const tp = ui.benchXY ? ui.benchXY('trash') : null;
+  if (tp) FX.spawnText(tp.x, tp.y - 18, '🗑 도마 반죽 버림', '#ffd0c0', 12);
+  say('🗑️ 도마의 반죽을 쓰레기통에 버렸어요 — 🥟 생반죽을 다시 올려 새로 빚어요', 'warn');
+  return true;
 }
 
 // ===== v25: 도마 위 '속 넣고 오므리기' 직접 빚기 (펴기 → 속 넣기 → 오므리기 3단계) =====
@@ -1074,12 +1165,13 @@ export function tapBoard(opts) {
     return true;
   }
   if (sh.step === 1) {
-    sh.step = 2; sh.ing = S.fill || sh.ing || 'honey'; sh.t0 = now; sh.changeT = now;
+    sh.step = 2; sh.ing = S.fill || sh.ing || 'honey'; sh.t0 = now; sh.changeT = now; sh.fromBtn = false;
     S.stats.boardShape = (S.stats.boardShape || 0) + 1;
-    SFX.sfxScoop(sh.ing); SFX.sfxDrop();
-    S.boardLog.push({ type: 'fill', ing: sh.ing, t: Math.round(now) });
+    beginScoop(sh, sh.ing, 'fill', 'board', now);
+    SFX.sfxScoop(sh.ing);   // v34: '쏙' 소리·속 덩이는 스쿱 모션이 반죽에 닿는 순간(FILL_POUR_K)에
+    S.boardLog.push({ type: 'fill', ing: sh.ing, via: 'board', t: Math.round(now) });
     if (S.boardLog.length > 100) S.boardLog.shift();
-    if (p) FX.spawnText(p.x, p.y - 22, `${ING[sh.ing].emoji} ${ING[sh.ing].name} 소 넣기!`, '#ffe8b8', 13);
+    if (p) FX.spawnText(p.x, p.y - 22, `${ING[sh.ing].emoji} ${ING[sh.ing].name} 그릇에서 한 숟갈!`, '#ffe8b8', 13);
     const honeyHint = S.customers.some((c) => c && c.extra === 'extraHoney');
     say(`${ING[sh.ing].emoji} ${ING[sh.ing].name} 소를 듬뿍 넣었어요! 도마를 한 번 더 톡 → 동그랗게 오므리기 · ✨ 속 듬뿍는 도마 톡톡(또는 ✨ 버튼)으로 한 스푼 더!`
       + (honeyHint ? ' 🍯 꿀+ 손님이 있어요 — 왼쪽 🍯 꿀 버튼을 톡 하면 꿀 듬뿍!' : ''), honeyHint ? 'gold' : 'info');
@@ -1100,7 +1192,7 @@ export function tapBoard(opts) {
 }
 
 // 2단계(속 넣은 반죽)에서 한 스푼 더 — '✨ 속 듬뿍 넣기'
-export function extraFill() {
+export function extraFill(via) {
   if (S.phase !== 'play') return false;
   const now = S.now;
   const sh = S.bench.shape || newBoardShape();
@@ -1110,6 +1202,7 @@ export function extraFill() {
   if (sh.step >= 3 || sh.extra) { SFX.sfxErr(); say('이미 속이 듬뿍 들어 있어요! 이제 철판으로 올려 주세요', 'info'); return false; }
   sh.extra = true; sh.extraAt = now; sh.changeT = now; sh.t0 = now; sh.lastFoldTapAt = 0;
   if (sh.ing === 'honey') sh.honey = true;   // 꿀 호떡의 속 듬뿍 = 꿀 듬뿍
+  beginScoop(sh, sh.ing || S.fill, 'extra', via || 'button', now);
   S.stats.extraFill = (S.stats.extraFill || 0) + 1;
   SFX.sfxExtraFill(sh.ing || S.fill);
   S.boardLog.push({ type: 'extra', ing: sh.ing, t: Math.round(now) });
@@ -1177,12 +1270,26 @@ function updateBench(now) {
     SFX.sfxDoughRefill();
     if (ui.benchXY) { const p = ui.benchXY('board'); if (p) FX.spawnSteam(p.x, p.y - 6, 2); }
   }
+  // v34: 도마 속재료 스쿱 모션 — '붓는 순간'에 '쏙' 소리 + 반짝 파티클
+  const shb = b.shape;
+  if (shb && shb.scoopT0 && !shb.scoopDone) {
+    const ms = shb.scoopMs || FILL_SCOOP_MS;
+    if (now - shb.scoopT0 >= ms * FILL_POUR_K) {
+      shb.scoopDone = true;
+      SFX.sfxDrop();
+      const p = ui.benchXY ? ui.benchXY('board') : null;
+      const col = (ING[shb.scoopIng] || ING.honey).fill;
+      if (p) { FX.spawnText(p.x, p.y - 20, shb.scoopKind === 'extra' ? '✨ 한 스푼 더!' : '쏙—', '#ffe8b8', 13); FX.spawnSparks(p.x, p.y - 6, 8, col); }
+      S.boardLog.push({ type: 'pour', ing: shb.scoopIng || shb.ing, kind: shb.scoopKind || 'fill', t: Math.round(now) });
+      if (S.boardLog.length > 120) S.boardLog.shift();
+    }
+  }
   const t = b.task;
   if (!t) {
     if (b.want && !b.queue.length && S.phase === 'play' && !(b.shape && b.shape.step >= 2 && b.dough)) {
       const w = b.want; b.want = null;
       if (!b.dough) { b.dough = true; b.refillAt = 0; b.shape = newBoardShape(); }
-      loadBoard(w.ing, w.honey);
+      loadBoard(w.ing, w.honey, 'queued');
       return;
     }
     if (b.queue.length) { const q = b.queue.shift(); beginTask(q); }
@@ -3075,6 +3182,20 @@ export function debugRequestCraft(ing, hole, opts) { return requestCraft(ing || 
 export function debugTapTub(id) { return tapTub(id); }
 export function debugTapBoard(opts) { return tapBoard(opts); }
 export function debugExtraFill() { return extraFill(); }
+// v34: 속재료 그릇 톡/드래그 · 도마 반죽 버리기 · 스쿱 상태 훅
+export function debugTapBowl(via) { return tapBowl(via || 'bowl'); }
+export function debugDiscardBoard(via) { return discardBoard(via || 'debug'); }
+export function debugScoopState() { const s = S.bench.shape || {}; return { scoopT0: s.scoopT0 || 0, scoopMs: s.scoopMs || 0, scoopIng: s.scoopIng || null, scoopKind: s.scoopKind || null, scoopVia: s.scoopVia || null, scoopDone: !!s.scoopDone, fromBtn: !!s.fromBtn, log: (S.scoopLog || []).slice(-6), lockLog: (S.lockLog || []).slice(-6) }; }
+// v34: E2E 하네스용 — 초기 손님 3명을 즉시 채워 예전 테스트 흐름(시작 직후 3명)을 그대로 유지한다(실제 등장 템포는 custInitial 로 검증)
+export function debugFillInitialCustomers() {
+  if (S.phase !== 'play') return 0;
+  let n = 0;
+  if (!S.customers[0]) { S.customers[0] = makeCustomer('normal', 'honey', S.now); n++; }
+  for (let i = 1; i < CUST_SLOTS; i++) if (!S.customers[i]) { S.customers[i] = makeCustomer(randCustType(), randIng(), S.now); n++; }
+  for (let i = 0; i < CUST_SLOTS; i++) S.custNextAt[i] = S.now + spawnDelay();
+  return n;
+}
+export function debugSpawnTempo() { return { initial: S.custInitial ? Object.assign({}, S.custInitial) : null, custNextAt: (S.custNextAt || []).map((t) => Math.round(t)), now: Math.round(S.now), customers: (S.customers || []).map((c) => c ? { type: c.type, ing: c.ing } : null) }; }
 export function debugBoardState() { const s = S.bench.shape || {}; return { step: s.step || 0, ing: s.ing || null, extra: !!s.extra, dough: !!S.bench.dough, task: !!S.bench.task }; }
 export function debugPlaceShaped(ing, nx, ny, extra) {
   if (S.phase !== 'play' && S.phase !== 'count') return -1;

@@ -6,7 +6,7 @@ import * as THREE from '../../vendor/three.module.min.js';
 import { GLTFLoader } from '../../vendor/GLTFLoader.js';
 import * as SkeletonUtils from '../../vendor/SkeletonUtils.js';
 import { MeshoptDecoder } from '../../vendor/meshopt_decoder.module.js';
-import { CINNA_BOTTLE } from '../config.js';
+import { CINNA_BOTTLE, FILL_BOWL } from '../config.js';
 import { mergeGeometries } from '../../vendor/BufferGeometryUtils.js';
 import { pickLook } from './custLooks.js';
 import { makeDalia } from './dalia.js';
@@ -31,6 +31,8 @@ export const LAYOUT = {
     ext:   { x: 0.72,  y: 1.36, z: -1.00 },
     // v31: 🧂 상시 시나몬 병 도구 — 식용유 병 옆(쓰레기통 오른쪽)에 늘 놓인 조리대 도구
     cinna: { x: CINNA_BOTTLE.x, y: CINNA_BOTTLE.y, z: CINNA_BOTTLE.z, r: CINNA_BOTTLE.r, h: CINNA_BOTTLE.h },
+    // v34: 속재료 그릇 — 도마 앞 조리대(선택한 속재료가 보인다)
+    bowl: { x: FILL_BOWL.x, y: FILL_BOWL.y, z: FILL_BOWL.z, r: FILL_BOWL.r },
   },
   // v11: 손님 앞 보온 쟁반 — 철판 뒤쪽·창문 바로 앞 카운터 턱(창틀 선반 위)에 놓인 서빙 트레이
   //      (도마·기름병·쓰레기통이 있던 철판 앞 작업대에서 손님들이 보이는 앞 선반으로 이동)
@@ -83,6 +85,15 @@ export function applyViewLayout(t, W, wk) {
   const cx = _lerp(_lerp(VIEW_BASE.custX, VIEW_WIDE.custX, t), VIEW_LAND.custX, wkk);
   LAYOUT.custX[0] = -cx; LAYOUT.custX[1] = 0; LAYOUT.custX[2] = cx;
   LAYOUT.staff.x = _lerp(_lerp(VIEW_BASE.staffX, VIEW_WIDE.staffX, t), VIEW_LAND.staffX, wkk);
+  // v34: 속재료 그릇 — 와이드(데스크톱)에선 조리대 앞쪽(z 0.55)이 화면 아래로 잘려 도마 왼쪽 옆자리로 옮긴다
+  {
+    const BW = LAYOUT.bench.bowl, bx = _lerp(FILL_BOWL.x, -0.62, t), bz = _lerp(FILL_BOWL.z, 0.47, t);
+    if (BW.x !== bx || BW.z !== bz) {
+      BW.x = bx; BW.z = bz;
+      if (W && W.bowlProp) { W.bowlProp.position.x = bx; W.bowlProp.position.z = bz; }
+      if (W && W.bowlShadow) W.bowlShadow.position.set(bx + 0.01, 0.922, bz + 0.01);
+    }
+  }
   if (W) {
     const g = W.griddleParts;
     if (g) {
@@ -2382,9 +2393,35 @@ export function buildWorld(scene, renderer, soft) {
     const spBowl = mesh(new THREE.SphereGeometry(0.030, 12, 8), spSteel, 0, 0, 0); spBowl.scale.set(1, 0.36, 1.25); spoon.add(spBowl);
     spoon.position.set(B.board.x, B.board.y + 0.032 + 0.11, B.board.z);
     spoon.visible = false; bench.add(spoon); W.boardSpoon = spoon;
+    // v34: 스푼에 떠진 속재료 한 숟갈(스쿱 모션 동안만 보인다)
+    const scoopBlobMat = new THREE.MeshStandardMaterial({ color: 0xd98a1c, roughness: 0.34, metalness: 0.02, emissive: 0x3a2200, emissiveIntensity: 0.55 });
+    const scoopBlob = mesh(new THREE.SphereGeometry(0.024, 12, 9), scoopBlobMat, 0, 0.002, 0.004); scoopBlob.scale.set(1.0, 0.72, 1.05); scoopBlob.visible = false; spoon.add(scoopBlob);
+    W.boardScoopBlob = scoopBlob; W.boardScoopBlobMat = scoopBlobMat;
     // 오므린 반죽 꼭지(접힌 주름)
     const boardKnot = mesh(new THREE.SphereGeometry(0.024, 10, 8), std(0xfbf4e2, { rough: 0.9, map: dTex.map }), B.board.x, B.board.y + 0.032 + 0.088, B.board.z);
     boardKnot.scale.set(1.25, 0.55, 1.25); boardKnot.visible = false; bench.add(boardKnot); W.boardKnot = boardKnot;
+
+    // ===== v34: 속재료 그릇 — 도마 앞 조리대에 놓인 스테인리스 볼. 선택한 속재료(S.fill)가 보이고 숟가락이 꽂혀 있다 =====
+    {
+      const bowlG = new THREE.Group(); bowlG.position.set(FILL_BOWL.x, FILL_BOWL.y, FILL_BOWL.z);
+      const bowlSteel = makeSteelMaterial(0xcbd4de, { rough: 0.26, metal: 0.92, env: 0.95, big: true, side: THREE.DoubleSide });
+      // 볼 몸통(위가 넓은 원통 · 밑면 있음) + 바닥 받침 + 테두리 링
+      bowlG.add(mesh(new THREE.CylinderGeometry(FILL_BOWL.r, FILL_BOWL.r * 0.62, 0.058, 20, 1, true), bowlSteel, 0, 0.030, 0));
+      bowlG.add(mesh(new THREE.CircleGeometry(FILL_BOWL.r * 0.62, 20), std(0x9aa4ae, { rough: 0.4, metal: 0.8 }), 0, 0.002, 0)).rotation.x = -Math.PI / 2;
+      const bRim = mesh(new THREE.TorusGeometry(FILL_BOWL.r + 0.002, 0.007, 6, 22), makeSteelMaterial(0xe2e8ee, { rough: 0.2, metal: 0.95, env: 1.25, big: true }), 0, 0.059, 0);
+      bRim.rotation.x = Math.PI / 2; bowlG.add(bRim);
+      // 속재료 돔(색·발광은 render 가 S.fill 에 맞춰 바꾼다)
+      const bowlFillMat = new THREE.MeshStandardMaterial({ color: 0xd98a1c, roughness: 0.32, metalness: 0.02, emissive: 0x4a2a00, emissiveIntensity: 0.5 });
+      const bowlFill = mesh(new THREE.SphereGeometry(FILL_BOWL.r * 0.80, 16, 10), bowlFillMat, 0, 0.050, 0); bowlFill.scale.set(1, 0.42, 1); bowlG.add(bowlFill);
+      // 속재료 알갱이 3개
+      const bitMat = new THREE.MeshStandardMaterial({ color: 0xffe08a, roughness: 0.5, emissive: 0x5a4000, emissiveIntensity: 0.45 });
+      const bits = [];
+      for (const [bx, bz, br] of [[-0.022, 0.012, 0.013], [0.024, -0.010, 0.011], [0.004, 0.028, 0.010]]) {
+        const bit = mesh(new THREE.SphereGeometry(br, 8, 6), bitMat, bx, 0.071, bz); bit.scale.y = 0.7; bowlG.add(bit); bits.push(bit);
+      }
+      bench.add(bowlG); W.bowlProp = bowlG; W.bowlFillMat = bowlFillMat; W.bowlFillBits = bits; W.bowlFillBitsMat = bitMat;
+      const bowlSh = makeBlobShadow(blob, 0.22, 0.21, 0.4); bowlSh.position.set(FILL_BOWL.x + 0.01, FILL_BOWL.y + 0.002, FILL_BOWL.z + 0.01); bench.add(bowlSh); W.bowlShadow = bowlSh;
+    }
 
     // 식용유 병
     const oilG = new THREE.Group(); oilG.position.set(B.oil.x, B.oil.y, B.oil.z);
@@ -2416,15 +2453,30 @@ export function buildWorld(scene, renderer, soft) {
 
     // (v11: 보온 쟁반은 손님 앞 카운터 턱으로 이동 — 아래 '손님 앞 보온 쟁반' 블록에서 만든다)
 
-    // 쓰레기통
+    // v34: 쓰레기통 — 누워 보이던 열린 원통 → 똑바로 선 스테인리스 페달 휴지통(몸통·뚜껑·꼭지 손잡이·발판·앞면 라벨·경칩)
     const trashG = new THREE.Group(); trashG.position.set(B.trash.x, B.trash.y, B.trash.z);
-    trashG.add(mesh(new THREE.CylinderGeometry(0.095, 0.078, 0.22, 14, 1, true), makeSteelMaterial(0x6e7783, { rough: 0.48, metal: 0.86, env: 0.5, side: THREE.DoubleSide, big: true }), 0, 0.11, 0));
-    trashG.add(mesh(new THREE.CircleGeometry(0.078, 14), std(0x14110e, { rough: 0.9 }), 0, 0.02, 0)).rotation.x = -Math.PI / 2;
-    const tr = mesh(new THREE.TorusGeometry(0.094, 0.009, 6, 16), makeSteelMaterial(0x929ba7, { rough: 0.3, metal: 0.92, env: 0.65 }), 0, 0.22, 0); tr.rotation.x = Math.PI / 2; trashG.add(tr);
-    trashG.add(mesh(new THREE.BoxGeometry(0.07, 0.05, 0.03), std(0xd9c7a0, { rough: 0.9 }), 0.02, 0.115, 0.02));
-    bench.add(trashG); W.trashProp = trashG;
+    const trashBodyM = makeSteelMaterial(0x8b96a4, { rough: 0.42, metal: 0.88, env: 0.62, big: true });
+    const trashDarkM = std(0x262b34, { rough: 0.55, metal: 0.35 });
+    // 몸통(위가 조금 넓은 원통 · 밑면 막힘)
+    trashG.add(mesh(new THREE.CylinderGeometry(0.086, 0.074, 0.20, 22), trashBodyM, 0, 0.10, 0));
+    // 바닥 고무 받침 링
+    trashG.add(mesh(new THREE.CylinderGeometry(0.077, 0.081, 0.018, 22), std(0x1a1d23, { rough: 0.85 }), 0, 0.009, 0));
+    // 상단 뚜껑 테두리 링 + 뚜껑 + 꼭지 손잡이
+    trashG.add(mesh(new THREE.CylinderGeometry(0.094, 0.090, 0.024, 22), trashDarkM, 0, 0.212, 0));
+    const trashLid = mesh(new THREE.CylinderGeometry(0.080, 0.094, 0.020, 22), trashDarkM, 0, 0.232, 0); trashG.add(trashLid);
+    trashG.add(mesh(new THREE.CylinderGeometry(0.036, 0.040, 0.008, 16), trashDarkM, 0, 0.244, 0));
+    trashG.add(mesh(new THREE.SphereGeometry(0.016, 10, 8), makeSteelMaterial(0xd2d9e2, { rough: 0.24, metal: 0.95, env: 1.05, big: true }), 0, 0.252, 0));
+    // 뒤쪽 경칩
+    trashG.add(mesh(new THREE.BoxGeometry(0.054, 0.022, 0.018), trashDarkM, 0, 0.214, -0.088));
+    // 앞면 페달(밟는 발판) — 카메라 쪽(+z) 바닥
+    trashG.add(mesh(new THREE.BoxGeometry(0.064, 0.012, 0.034), std(0x1a1d23, { rough: 0.62, metal: 0.4 }), 0, 0.012, 0.086));
+    // 앞면 라벨 스티커(밝은 종이 + 어두운 띠 2줄)
+    trashG.add(mesh(new THREE.BoxGeometry(0.074, 0.040, 0.006), std(0xf1e6cc, { rough: 0.88 }), 0, 0.140, 0.0835));
+    trashG.add(mesh(new THREE.BoxGeometry(0.056, 0.007, 0.007), std(0x3a3f4a, { rough: 0.8 }), 0, 0.150, 0.0845));
+    trashG.add(mesh(new THREE.BoxGeometry(0.044, 0.007, 0.007), std(0x3a3f4a, { rough: 0.8 }), 0, 0.132, 0.0845));
+    bench.add(trashG); W.trashProp = trashG; W.trashLid = trashLid;
     // v10: 접지 그림자 — 쓰레기통
-    const trashSh = makeBlobShadow(blob, 0.27, 0.24, 0.44); trashSh.position.set(B.trash.x + 0.012, B.trash.y + 0.002, B.trash.z + 0.012); bench.add(trashSh); W.shadowCount.static++;
+    const trashSh = makeBlobShadow(blob, 0.22, 0.21, 0.44); trashSh.position.set(B.trash.x + 0.010, B.trash.y + 0.002, B.trash.z + 0.010); bench.add(trashSh); W.shadowCount.static++;
 
     // 빨간 미니 소화기 (오른쪽 창틀/기둥 옆)
     const extG = new THREE.Group(); extG.position.set(B.ext.x, B.ext.y, B.ext.z);
