@@ -28,7 +28,9 @@ export const LAYOUT = {
     board: { x: -0.34, y: 0.92, z: 0.43, w: 0.27, d: 0.26 },
     oil:   { x: 0.255, y: 0.92, z: 0.29 },   // 속재료 통 자리를 비우려고 쓰레기통 오른쪽으로 옮김
     trash: { x: 0.090, y: 0.92, z: 0.44 },
-    ext:   { x: 0.72,  y: 1.36, z: -1.00 },
+    // v37: 빨간 미니 소화기 — 오른쪽 창문 기둥(목재 박스 x 1.32~1.43 · y 1.05~1.95 · 안쪽 앞면 z −0.955 · 안쪽 트림 앞면 z −0.945) 벽면에 브래킷으로 바짝 걸이
+    //      기둥 중심 x=1.375 · 뒤판(로컬 z −0.10)이 기둥 앞면에 닿도록 z=−0.855 (종전 x 0.72, z −1.00 은 창문 유리 앞 허공이라 창밖 눈길 위에 떠 보였다)
+    ext:   { x: 1.372, y: 1.36, z: -0.855 },
     // v31: 🧂 상시 시나몬 병 도구 — 식용유 병 옆(쓰레기통 오른쪽)에 늘 놓인 조리대 도구
     cinna: { x: CINNA_BOTTLE.x, y: CINNA_BOTTLE.y, z: CINNA_BOTTLE.z, r: CINNA_BOTTLE.r, h: CINNA_BOTTLE.h },
     // v34: 속재료 그릇 — 도마 앞 조리대(선택한 속재료가 보인다)
@@ -2601,7 +2603,7 @@ export function buildWorld(scene, renderer, soft) {
     // v10: 접지 그림자 — 쓰레기통
     const trashSh = makeBlobShadow(blob, 0.22, 0.21, 0.44); trashSh.position.set(B.trash.x + 0.010, B.trash.y + 0.002, B.trash.z + 0.010); bench.add(trashSh); W.shadowCount.static++;
 
-    // 빨간 미니 소화기 (오른쪽 창틀/기둥 옆)
+    // 빨간 미니 소화기 (v37: 오른쪽 창문 기둥 안쪽 벽면에 브래킷으로 바짝 걸이)
     const extG = new THREE.Group(); extG.position.set(B.ext.x, B.ext.y, B.ext.z);
     const red = std(0xd8352a, { rough: 0.38, metal: 0.3, emissive: 0x4a0c08, emissiveIntensity: 0.7 });
     extG.add(mesh(new THREE.CylinderGeometry(0.058, 0.062, 0.30, 14), red, 0, 0, 0));
@@ -2614,8 +2616,11 @@ export function buildWorld(scene, renderer, soft) {
     extG.add(hose);
     extG.add(mesh(new THREE.CylinderGeometry(0.016, 0.022, 0.07, 8), std(0x262a30, { rough: 0.4, metal: 0.5 }), -0.13, -0.155, 0.15)).rotation.x = 0.5;
     extG.add(mesh(new THREE.CylinderGeometry(0.0605, 0.062, 0.05, 14, 1, true), std(0xf6ecd2, { rough: 0.7, side: THREE.DoubleSide }), 0, 0.01, 0));
-    // 벽걸이 브래킷
-    extG.add(mesh(new THREE.BoxGeometry(0.16, 0.03, 0.06), std(0x2b2f36, { rough: 0.5, metal: 0.5 }), 0, -0.03, -0.07));
+    // 벽걸이 브래킷 — 기둥 벽면에 밀착하는 뒤판 + 몸체를 감싸는 고정 밴드 + 연결 암
+    const bkMat = std(0x2b2f36, { rough: 0.5, metal: 0.5 });
+    extG.add(mesh(new THREE.BoxGeometry(0.10, 0.17, 0.016), bkMat, 0, -0.01, -0.092));                        // 뒤판(뒷면 z −0.10 = 기둥 앞면 · 폭 0.10 은 기둥 0.11 안에 들어옴)
+    extG.add(mesh(new THREE.BoxGeometry(0.10, 0.03, 0.06), bkMat, 0, -0.03, -0.07));                          // 연결 암
+    extG.add(mesh(new THREE.CylinderGeometry(0.0645, 0.0645, 0.028, 14, 1, true), std(0x23262b, { rough: 0.45, metal: 0.55, side: THREE.DoubleSide }), 0, -0.03, 0));  // 몸체 고정 밴드
     bench.add(extG); W.extinguisher = extG;
     W.extNozzleLocal = new THREE.Vector3(-0.13, -0.19, 0.17);
     // 분말 파티클 (분사 중에만)

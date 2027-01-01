@@ -1872,6 +1872,7 @@ function updateFireAndExt(now, dt) {
   } else {
     extG.rotation.z += (0 - extG.rotation.z) * Math.min(1, dt / 120);
     extG.rotation.x += (0 - extG.rotation.x) * Math.min(1, dt / 120);
+    extG.position.y += (LAYOUT.bench.ext.y - extG.position.y) * Math.min(1, dt / 120);   // v37: 분사 후 브래킷 걸이 높이로 원위치
   }
   W.powder.visible = spraying;
   if (spraying && aimN) {

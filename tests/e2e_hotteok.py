@@ -4171,12 +4171,16 @@ class Runner:
             content_in = m["content"]["x"] >= -c_tol and m["content"]["y"] >= -0.5 and m["content"]["x"] + m["content"]["w"] <= W + c_tol and m["content"]["y"] + m["content"]["h"] <= H + 0.5
             faces_in = all(c["face"]["y"] > 0 and c["head"]["y"] > 0 and c["face"]["x"] > 0 and c["face"]["x"] < W for c in m["custs"])
             grow_ok = (m["contentWShare"] >= 0.84) if sz == "1280x800" else (m["contentWShare"] >= base_share[sz] + 0.02)
+            # v37: 소화기는 오른쪽 창문 기둥(x 1.32~1.43m · z −0.955 벽면)에 브래킷으로 걸었다 — 가로·데스크톱에서는 기둥과 함께 스테이지 안,
+            #      세로(wide=False)는 시야가 창문 ±1.10m까지만 보여 기둥이 화면 밖이라 소화기도 화면 밖(허공에 뜨지 않음)
+            ext_state = "in" if in_stage(m["ext"]) else ("off-right" if m["ext"]["x0"] > W + 0.5 else "clipped")
+            ext_ok = (ext_state == "in") if ev.get("wide") else (ext_state == "off-right")
             ok = (m["contentWShare"] >= need_share and grow_ok
-                  and m["itemR"] >= min_item and content_in and in_stage(m["tray"]) and in_stage(m["ext"]) and in_stage(m["board"], 8)
+                  and m["itemR"] >= min_item and content_in and in_stage(m["tray"]) and ext_ok and in_stage(m["board"], 8)
                   and m["oil"]["y0"] >= 0 and m["oil"]["y1"] <= H + 1 and m["trash"]["y0"] >= 0 and m["trash"]["y1"] <= H + 1
                   and faces_in and abs(ev["zoom"] - expect_view(W / H)["zoom"]) <= 0.01 and m["fov"] >= 46)
-            self.check("17a-%s. [v17 철판·카메라 확대] 스테이지 %d×%d — 철판 content 폭 %.0fpx(%.0f%% · v16 %.0f%% 대비 +%.0f%%p) · itemR %.1fpx · zoom %.3f · FOV %.1f° · 철판 content 완전히 스테이지 안 · 쟁반·도마·기름병·쓰레기통·소화기·손님 얼굴 3명 모두 스테이지 안(잘림 0)" % (
-                sz, W, H, m["content"]["w"], m["contentWShare"] * 100, base_share[sz] * 100, (m["contentWShare"] - base_share[sz]) * 100, m["itemR"], ev["zoom"], m["fov"]),
+            self.check("17a-%s. [v17 철판·카메라 확대] 스테이지 %d×%d — 철판 content 폭 %.0fpx(%.0f%% · v16 %.0f%% 대비 +%.0f%%p) · itemR %.1fpx · zoom %.3f · FOV %.1f° · 철판 content 완전히 스테이지 안 · 쟁반·도마·기름병·쓰레기통·소화기(%s)·손님 얼굴 3명 모두 스테이지 안(잘림 0)" % (
+                sz, W, H, m["content"]["w"], m["contentWShare"] * 100, base_share[sz] * 100, (m["contentWShare"] - base_share[sz]) * 100, m["itemR"], ev["zoom"], m["fov"], ext_state),
                 ok, {"view": ev, "share": m["contentWShare"], "itemR": m["itemR"], "content": m["content"], "tray": m["tray"], "board": m["board"], "oil": m["oil"], "trash": m["trash"], "ext": m["ext"], "custs": m["custs"]})
             self.shot(P, "17_rev17_view_%s.png" % sz)
             ctx.close()
