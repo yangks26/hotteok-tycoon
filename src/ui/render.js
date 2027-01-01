@@ -3507,6 +3507,8 @@ function drawOverlay(now, dt) {
           boxWorldP(B.trash.x - 0.12, B.trash.x + 0.12, 0.92, 1.20, B.trash.z - 0.12, B.trash.z + 0.12)]) blockers.push({ x0: bb.x0, y0: bb.y0, x1: bb.x1, y1: bb.y1 });
         for (const pp of [...INTERIOR.propsR, ...INTERIOR.propsL]) { const bb = boxWorldP(pp.x0, pp.x1, pp.y0, pp.y1, pp.z0, pp.z1); if (bb && isFinite(bb.x0)) blockers.push({ x0: bb.x0, y0: bb.y0, x1: bb.x1, y1: bb.y1 }); }
         if (G.oilGauge && G.oilGauge.bar) { const o = G.oilGauge.bar; blockers.push({ x0: o.x, y0: o.y, x1: o.x + o.w, y1: o.y + o.h }); }
+        // v35: '🛢 기름 보충!' 배지(#oilQuick · 펄스로 살짝 커짐)도 피한다 — 기름병이 시나몬 병 옆으로 오면서 배지와 겹칠 수 있다
+        if (G.oilGauge && G.oilGauge.refillBadge) { const o = G.oilGauge.refillBadge; blockers.push({ x0: o.x - 6, y0: o.y - 6, x1: o.x + o.w + 6, y1: o.y + o.h + 6 }); }
       } catch (e) {}
       const free = (x, y) => {
         const r = { x0: x, y0: y, x1: x + w, y1: y + bh };
@@ -3517,8 +3519,9 @@ function drawOverlay(now, dt) {
         }
         return true;
       };
+      // v35: 시나몬 병 바로 위 자리가 식용유 병(오른쪽 옆자리로 옮겨짐)과 살짝 걸리면 → 그 위·좌우로 비켜 놓는다
       const cands = [[cx0, hr.y1 + 2], [cx0 - 16, hr.y1 + 2], [cx0 + 16, hr.y1 + 2], [cx0 - 32, hr.y1 + 2], [cx0 + 32, hr.y1 + 2],
-        [hr.x1 + 4 + w / 2, (hr.y0 + hr.y1) / 2], [hr.x0 - 4 - w / 2, (hr.y0 + hr.y1) / 2], [cx0, hr.y0 - bh - 3], [cx0, Hp - bh - 3]];
+        [hr.x1 + 4 + w / 2, (hr.y0 + hr.y1) / 2], [hr.x0 - 4 - w / 2, (hr.y0 + hr.y1) / 2], [cx0, hr.y0 - bh - 3], [cx0 + 12, hr.y0 - bh - 3], [cx0 - 12, hr.y0 - bh - 3], [cx0, Hp - bh - 3]];
       let pick = null;
       for (const [px, py] of cands) {
         const x = Math.round(clamp(px - w / 2, 2, Math.max(2, Wp - w - 2))), y = Math.round(clamp(py, 2, Math.max(2, Hp - bh - 2)));
