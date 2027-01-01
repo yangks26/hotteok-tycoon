@@ -8805,7 +8805,7 @@ class Runner:
         maxZ = max([x["pos"][2] for x in sm] or [0]); minZ = min([x["pos"][2] for x in sm] or [0]); minX = min([x["pos"][0] for x in sm] or [0])
         self.check("34c-1. [v34 속재료 떠서 넣기 · 버튼 → 스쿱 모션] 반죽 편 뒤 치즈 버튼 → 그릇에 담그기→한 숟갈 떠서 이동→반죽 위에 붓기(샘플 %d개 · 단계 %s) · 숟가락 위치가 그릇 %s → 도마 %s 로 이동(x %.2f→%.2f · z %.2f→%.2f) · 떠진 속 덩이(blob 최대 %.2f) · 붓기 전엔 속 덩이 안 보이고(%d건) 붓는 순간부터 1덩이 · sfx scoop→drop(순서 %s) · boardLog %s" % (
             len(sm), phases, startP[0]["pos"] if startP else None, endP[0]["pos"] if endP else None, startP[0]["pos"][0] if startP else 0, minX, maxZ, minZ, max([x["blob"] for x in sm] or [0]), len(prefill), [n for n in sc["sfx"] if n in ("scoop", "drop", "extra_fill")], [x.get("type") for x in sc["log"]]),
-            bool(okS) and "dip" in phases and len(phases) >= 2 and moved and minX < startP[0]["pos"][0] - 0.08 and max(x["pos"][1] for x in sm if x["pos"]) > min(x["pos"][1] for x in sm if x["pos"]) + 0.08
+            bool(okS) and "dip" in phases and len(phases) >= 2 and moved and minX < startP[0]["pos"][0] - 0.08 and max(x["pos"][1] for x in sm if x["pos"]) > min(x["pos"][1] for x in sm if x["pos"]) + 0.06   # v35: 담그기 낙차 0.085 · 20ms 폴링이 바닥을 놓쳐도 0.06 이상이면 확인
             and len(dblob) >= 1 and len(prefill) == 0 and sc["g"].get("fillParts") == 1 and sc["shape"]["ing"] == "cheese"
             and "scoop" in sc["sfx"] and "drop" in sc["sfx"] and sc["sfx"].index("scoop") < sc["sfx"].index("drop")
             and sc["scoop"]["scoopVia"] == "button" and any(x.get("type") == "pour" for x in sc["log"]), {"phases": phases, "n": len(sm), "sfx": sc["sfx"], "log": sc["log"]})
@@ -8846,8 +8846,10 @@ class Runner:
             and bt_mid["bowlFill"] == "7a5424", {"mid": bt_mid["g"].get("scoop"), "bt": bt["shape"], "sc": bt["scoop"], "color": bt_mid["bowlFill"]})
         self.shot(P, "34_v34_bowl_tap_done_390x760.png")
         # 도마 톡 → 오므리기(3단계) → 도마 톡 → 철판에 shaped 로 올라감
+        # v35: 두 번째 톡은 한 번만 친 톡이어야 한다 — 400ms(도마 더블탭) 안에 치면 '톡톡 = ✨ 속 듬뿍'으로 처리되므로 520ms 뒤에 친다
         P.mouse.click(bd["x"], bd["y"]); P.wait_for_timeout(320)
         fold = P.evaluate("() => ({ shape: __ht.engine.debugBoardState(), g: __ht.boardShape })")
+        P.wait_for_timeout(200)
         P.mouse.click(bd["x"], bd["y"]); P.wait_for_timeout(700)
         placed = P.evaluate("() => ({ items: __ht.S.items.map(i => ({ ing: i.ing, shaped: i.shaped, stage: i.stage })), shape: __ht.engine.debugBoardState(), dough: __ht.S.bench.dough })")
         self.check("34e-2. [v34 그릇 떠 넣기 → 오므리기 → 철판] 도마 톡 → 오므리기(step %s · 꼭지 %s) → 한 번 더 톡 → 철판에 도마에서 빚은 씨앗 호떡(shaped %s)이 올라감" % (fold["shape"]["step"], fold["g"].get("knot"), placed["items"][0]["shaped"] if placed["items"] else None),
