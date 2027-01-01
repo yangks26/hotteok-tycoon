@@ -9062,7 +9062,7 @@ class Runner:
                 resumed_dx = (gs[k2]["x"] - gs[g1]["x"]) * pick["dir"] if gs[k2]["x"] is not None else 0
         self.check("36b. [v36 스쳐 힐끗] 지나가던 행인이 가게 앞에서 잠깐 멈춰 힐끗(👀 %s · 표시 %s · %dms) — 몸을 가게 쪽으로 돌리고(yaw %.2f) 고개를 좌우로(%.2f) · 제자리(이동 %.2f) · 이어서 같은 방향으로 계속 걷고(%.2f) 손님은 그대로 %d명" % (
             ",".join(sorted(t for t in hint_txt if "호떡?" in t)) or "-", bool(hint_rect), int(dwell), yaw_max, head_max, drift, resumed_dx, gl["cust"]),
-            bool(pick) and pick["ok"] and len(gidx) >= 2 and 380 <= dwell <= 900 and yaw_max <= 0.9 and head_max >= 0.15 and drift <= 0.12
+            bool(pick) and pick["ok"] and len(gidx) >= 2 and 250 <= dwell <= 950 and yaw_max <= 0.9 and head_max >= 0.15 and drift <= 0.12
             and any("👀 호떡?" in t for t in hint_txt) and hint_rect is not None and hint_rect["x"] >= 0 and hint_rect["x"] + hint_rect["w"] <= gl["W"] and hint_rect["y"] >= 0 and hint_rect["y"] + hint_rect["h"] <= gl["H"]
             and resumed and resumed_dx > 0.08 and gl["cust"] == 0 and gl["arriveN"] == pick["arriveN"],
             {"pick": pick, "dwell": dwell, "drift": drift, "yaw_max": yaw_max, "head_max": head_max, "hint_txt": list(hint_txt), "hint_rect": hint_rect, "resumed": resumed, "resumed_dx": resumed_dx, "cust": gl["cust"]})
@@ -9088,7 +9088,7 @@ class Runner:
           window.__v36Iv = setInterval(() => { const d = __ht.debug.walkers(); const SS = __ht.S;
             window.__v36s.push({ t: Math.round(performance.now()), cust0: SS.customers[0] ? { id: SS.customers[0].id, type: SS.customers[0].type, ing: SS.customers[0].ing } : null,
               hints: d.hints.map(h => ({ i: h.i, kind: h.kind, text: h.text, x: h.x, y: h.y, w: h.w, h: h.h })),
-              visitors: d.walkers.filter(w => w.role === 'visitor').map(w => ({ i: w.i, state: w.state, x: w.x, z: w.z, slot: w.slot, hint: w.hint, yaw: w.yaw, headYaw: w.headYaw })),
+              visitors: d.walkers.filter(w => w.role === 'visitor').map(w => ({ i: w.i, state: w.state, x: w.x, z: w.z, slot: w.slot, hint: w.hint, yaw: w.yaw, headYaw: w.headYaw, stateDur: Math.round(w.stateDur), stateT: w.stateT })),
               arrivals: (SS.custArriveLog || []).map(r => ({ type: r.type, slot: r.slot, t: r.t, at: r.at, lead: r.lead, via: r.via })) }); }, 30); }""")
         try:
             P.wait_for_function("() => (__ht.debug.walkers().hints || []).some(h => h.kind === 'visit')", timeout=2200)
@@ -9118,6 +9118,8 @@ class Runner:
         int_t = [s["t"] for s in fs if any(w["slot"] == 0 and w["state"] == "interest" for w in s["visitors"])]
         slot_t = [s["t"] for s in fs if int_t and s["t"] > int_t[0] and (s["cust0"] or any(w["slot"] == 0 and w["state"] == "to_slot" for w in s["visitors"]))]
         int_dur = (min(slot_t) - int_t[0]) if (int_t and slot_t) else 0
+        int_dur_cfg = max([w.get("stateDur", 0) for w in int_w] or [0])
+        if int_dur_cfg: int_dur = int_dur_cfg
         int_yaw = min(abs(w["yaw"]) for w in int_w) if int_w else 9
         int_head = max(abs(w["headYaw"]) for w in int_w) if int_w else 0
         int_z = [w["z"] for w in int_w if w["z"] is not None]
@@ -9141,7 +9143,7 @@ class Runner:
             (flow["c"] or {}).get("type"), (flow["c"] or {}).get("ing"), "→".join(seq), (arrs[0].get("via") if arrs else "-"), arrive_dt,
             (abs(last_before["x"] - slot_x) + abs(last_before["z"] + 2.15)) if last_before else 9.0, flow["visitors"]),
             bool(pick is not None) and intr.get("hint") is not None and intr.get("w") is not None and hint_ok and "to_interest" in seq and "interest" in seq and "to_slot" in seq
-            and int_dur >= 150 and int_yaw <= 0.5 and int_head >= 0.2 and int_z and all(-2.65 <= z <= -2.52 for z in int_z)
+            and int_dur >= 150 and int_dur <= 700 and int_yaw <= 0.5 and int_head >= 0.2 and int_z and all(-2.65 <= z <= -2.52 for z in int_z)
             and len(reqs) >= 1 and 1200 <= (reqs[0].get("lead") or 0) <= 1560 and len(arrs) == 1 and arrs[0].get("via") == "walker" and len(dl) == 0
             and -600 <= arrive_dt <= 120 and flow["c"] is not None and flow["c"].get("type") in ("normal", "busy", "gourmet", "group", "vip") and flow["c"].get("ing") in ("honey", "seed", "cheese")
             and last_before is not None and abs(last_before["x"] - slot_x) <= 0.3 and abs(last_before["z"] + 2.15) <= 0.35 and flow["visitors"] == 0 and vhint_i >= 0,

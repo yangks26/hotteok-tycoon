@@ -70,8 +70,9 @@ function winHalfAt(z) {
   return winHalf * (camZ - z) / (camZ - winZ);
 }
 function halfAt(z) {
-  const sh = screenHalf > 0 ? screenHalf : screenHalfAt(z);
-  return Math.max(0.9, Math.min(sh, winHalfAt(z)) - 0.06);
+  // 화면 반폭은 깊이 z 마다(가까우면 좁고 멀면 넓다) 직접 투영해 구한다 — 깊이 다른 행인이 화면 밖으로 걸어 나가는 것 방지
+  const sh = screenHalfAt(z);
+  return Math.max(0.9, Math.min(sh, winHalfAt(z)) - 0.08);
 }
 
 function computeDensity(now) {
@@ -201,7 +202,7 @@ export function request(slot, remainMs, now, opts) {
   //  · 헤드리스 저프레임에서도 예정 시각 전에 도착하도록 safety 여유를 두고, 단계 전환 오버슈트를 흡수한다
   const dTravel = Math.hypot(best.x - ipt.x, best.z - ipt.z);
   const dSlot = Math.hypot(slotPt.x - ipt.x, slotPt.z - ipt.z);
-  const safety = clamp(Math.round(remain * 0.22), 160, 340);
+  const safety = clamp(Math.round(remain * 0.24), 180, 380);
   const budget = Math.max(300, remain - safety);
   let dwellMs = clamp(Math.round(budget * 0.28), 200, WALKER_MAX_DWELL_MS);
   if (opts && opts.dwellMs) dwellMs = clamp(Math.round(opts.dwellMs), 200, Math.max(200, budget - 520));
@@ -286,11 +287,15 @@ function updateWalker(w, now, dt, dtSec) {
     if (Math.hypot(dx, dz) > 0.02) yawT = Math.atan2(dx, dz);
     if (k >= 1) {
       // 가게 앞 도착 → 잠깐 멈춰 고개를 돌리며 관심 표시
+      //  · 프레임이 느린 환경(라이브 헤드리스)에서도 단계 전환이 밀리지 않게 초과 시간을 다음 단계로 넘긴다
+      const over = Math.max(0, now - (w.stateT0 + w.stateDur));
       w.x = w.x1; w.z = w.z1;
-      setState(w, 'interest', now);
+      w.state = 'interest'; w.stateT0 = now - over;
+      w.stateLog.push({ s: 'interest', t: Math.round(w.stateT0) });
+      if (w.stateLog.length > 12) w.stateLog.shift();
       w.stateDur = w.dwellMs || 380;
       w.hint = HINT_VISIT; w.hintKind = 'visit';
-      lastInterest = { kind: 'visit', i: w.i, slot: w.slot, t: Math.round(now), durMs: Math.round(w.stateDur), x: +w.x.toFixed(2), z: +w.z.toFixed(2) };
+      lastInterest = { kind: 'visit', i: w.i, slot: w.slot, t: Math.round(w.stateT0), durMs: Math.round(w.stateDur), x: +w.x.toFixed(2), z: +w.z.toFixed(2) };
       pushLog(interestLog, lastInterest, 40);
     }
   } else if (w.state === 'interest') {
@@ -301,9 +306,12 @@ function updateWalker(w, now, dt, dtSec) {
     headPitchT = -0.06 + Math.sin(now / 210) * 0.05;
     if (k >= 1) {
       // 빈 슬롯까지 걸어간다
+      const over = Math.max(0, now - (w.stateT0 + w.stateDur));
       w.x0 = w.x; w.z0 = w.z; w.x1 = sp.x; w.z1 = sp.z;
       w.hint = ''; w.hintKind = '';
-      setState(w, 'to_slot', now);
+      w.state = 'to_slot'; w.stateT0 = now - over;
+      w.stateLog.push({ s: 'to_slot', t: Math.round(w.stateT0) });
+      if (w.stateLog.length > 12) w.stateLog.shift();
       w.stateDur = w.slotMs || 300;
     }
   } else if (w.state === 'to_slot') {
