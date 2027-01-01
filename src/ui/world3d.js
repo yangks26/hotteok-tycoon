@@ -6,7 +6,7 @@ import * as THREE from '../../vendor/three.module.min.js';
 import { GLTFLoader } from '../../vendor/GLTFLoader.js';
 import * as SkeletonUtils from '../../vendor/SkeletonUtils.js';
 import { MeshoptDecoder } from '../../vendor/meshopt_decoder.module.js';
-import { CINNA_BOTTLE, FILL_BOWL } from '../config.js';
+import { CINNA_BOTTLE, FILL_BOWL, WALKER_MAX } from '../config.js';
 import { mergeGeometries } from '../../vendor/BufferGeometryUtils.js';
 import { pickLook } from './custLooks.js';
 import { makeDalia } from './dalia.js';
@@ -1539,6 +1539,83 @@ export function releaseCharGroup(g) {
   });
 }
 
+// =============================================================
+// v36: 창밖 골목 행인 — 저비용 절차적 보행자
+//  · 카운터 뒤 눈 내리는 골목(z≈-2.96~-3.28)을 좌우로 지나다니는 배경 행인 + 관심을 보이고 빈 슬롯까지 걸어오는 방문객
+//  · 몸통·머리·팔(2)·다리(2)를 각각 1메시로 병합(행인당 6 draw call) — 헤드리스·저사양에서도 부담 최소
+//  · userData.parts = { body, head(목 피벗), headMesh, legs:[{pivot,sx}], arms:[{pivot,sx}] }
+// =============================================================
+const WALKER_STYLES = [
+  { coat: 0xb5432e, coat2: 0x7d2a1c, pants: 0x2a3142, skin: 0xf0c39e, hair: 0x2a1c12, hat: 0x2f4f7a, scarf: 0xf0e2c0, hatType: 'beanie', k: 0.91, pack: 0 },
+  { coat: 0x2f5d8a, coat2: 0x1f3f63, pants: 0x3a3340, skin: 0xe8b58e, hair: 0x1d140e, hat: 0xc9802e, scarf: 0xd2533a, hatType: 'beanie', k: 0.89, pack: 0x4a3a2a },
+  { coat: 0x6a8f5a, coat2: 0x47643c, pants: 0x2d3440, skin: 0xf3c9a2, hair: 0x3a2614, hat: 0x3a2614, scarf: 0xe0c060, hatType: 'hair', k: 0.87, pack: 0 },
+  { coat: 0xc98a2e, coat2: 0x8f5f18, pants: 0x2b3346, skin: 0xd9a57c, hair: 0x241811, hat: 0x8a3a2e, scarf: 0xf2ead6, hatType: 'beanie', k: 0.93, pack: 0 },
+  { coat: 0x7d4a8c, coat2: 0x55305f, pants: 0x2a2f3c, skin: 0xf5cfae, hair: 0x30201a, hat: 0x55305f, scarf: 0xf0c0a0, hatType: 'cap', k: 0.89, pack: 0 },
+  { coat: 0x3d4454, coat2: 0x262b36, pants: 0x1f242e, skin: 0xe6b48c, hair: 0x140f0c, hat: 0xa8b4c4, scarf: 0xb5432e, hatType: 'beanie', k: 0.92, pack: 0 },
+  { coat: 0xa8563d, coat2: 0x74341f, pants: 0x33384a, skin: 0xf2c7a0, hair: 0x4a3320, hat: 0x4a3320, scarf: 0x2f5d8a, hatType: 'hair', k: 0.88, pack: 0x5a4630 },
+  { coat: 0x4f6f78, coat2: 0x33505c, pants: 0x2c3040, skin: 0xeec09a, hair: 0x251a12, hat: 0xc9a23a, scarf: 0x8a3a2e, hatType: 'beanie', k: 0.90, pack: 0 },
+];
+
+export function makeWalker(idx) {
+  const st = WALKER_STYLES[((idx % WALKER_STYLES.length) + WALKER_STYLES.length) % WALKER_STYLES.length];
+  const g = new THREE.Group();
+  // ---- 몸통(패딩 외투 + 목도리 + 가방) ----
+  const body = new THREE.Group();
+  part(body, new THREE.CylinderGeometry(0.20, 0.245, 0.60, 9), st.coat, 0, 0.99, 0, 1, 1, 0.8);
+  part(body, new THREE.TorusGeometry(0.222, 0.026, 5, 12), st.coat2, 0, 0.80, 0, 1, 0.82, 1, Math.PI / 2);
+  part(body, new THREE.TorusGeometry(0.205, 0.026, 5, 12), st.coat2, 0, 1.20, 0, 1, 0.82, 1, Math.PI / 2);
+  part(body, new THREE.TorusGeometry(0.132, 0.05, 6, 14), st.scarf, 0, 1.325, 0.005, 1, 1, 0.9, Math.PI / 2);
+  part(body, new THREE.BoxGeometry(0.075, 0.24, 0.045), st.scarf, 0.10, 1.17, 0.165, 1, 1, 1, 0, 0, 0.12);
+  if (st.pack) part(body, new THREE.BoxGeometry(0.30, 0.34, 0.14), st.pack, 0, 1.0, -0.22);
+  mergeParts(body, 0.85);
+  g.add(body);
+  // ---- 머리(목 피벗 · 고개 돌리기용) ----
+  const headG = new THREE.Group(); headG.position.set(0, 1.33, 0);
+  const hm = new THREE.Group(); hm.position.set(0, 0.14, 0.01);
+  part(hm, _ball(), st.skin, 0, 0, 0, 0.135, 0.142, 0.132);
+  for (const sx of [-1, 1]) {
+    part(hm, _ball(), 0x24140c, sx * 0.052, 0.022, 0.128, 0.018, 0.022, 0.010);
+    part(hm, _ball(), 0xe0867a, sx * 0.078, -0.018, 0.118, 0.024, 0.014, 0.008);
+  }
+  if (st.hatType === 'beanie') {
+    part(hm, new THREE.SphereGeometry(0.148, 9, 6, 0, Math.PI * 2, 0, Math.PI * 0.55), st.hat, 0, 0.045, -0.004, 1, 1, 1);
+    part(hm, new THREE.TorusGeometry(0.142, 0.028, 5, 12), st.hat, 0, 0.052, -0.004, 1, 1, 1, Math.PI / 2);
+    part(hm, _ball(), 0xf6f0e2, 0, 0.185, -0.004, 0.036, 0.036, 0.036);
+  } else if (st.hatType === 'cap') {
+    part(hm, new THREE.SphereGeometry(0.146, 9, 6, 0, Math.PI * 2, 0, Math.PI * 0.48), st.hat, 0, 0.04, 0, 1, 0.95, 1.12);
+    part(hm, new THREE.CylinderGeometry(0.085, 0.085, 0.022, 9), st.hat, 0, 0.052, 0.135, 1.25, 1, 1);
+  } else {
+    part(hm, new THREE.SphereGeometry(0.146, 9, 6, 0, Math.PI * 2, 0, Math.PI * 0.52), st.hair, 0, 0.035, -0.012, 1, 1, 1);
+  }
+  mergeParts(hm, 0.8);
+  headG.add(hm); g.add(headG);
+  // ---- 팔(어깨 피벗 · 걷기 스윙) ----
+  const arms = [];
+  for (const sx of [-1, 1]) {
+    const pivot = new THREE.Group(); pivot.position.set(sx * 0.245, 1.23, 0.01);
+    const ag = new THREE.Group();
+    part(ag, new THREE.CylinderGeometry(0.052, 0.060, 0.44, 6), st.coat, 0, -0.22, 0);
+    part(ag, _ball(), st.skin, 0, -0.45, 0.01, 0.05, 0.05, 0.05);
+    mergeParts(ag, 0.85);
+    pivot.add(ag); pivot.rotation.z = sx * 0.10;
+    g.add(pivot); arms.push({ pivot, sx });
+  }
+  // ---- 다리(엉덩이 피벗 · 걷기 스윙) ----
+  const legs = [];
+  for (const sx of [-1, 1]) {
+    const pivot = new THREE.Group(); pivot.position.set(sx * 0.095, 0.72, 0);
+    const lg = new THREE.Group();
+    part(lg, new THREE.CylinderGeometry(0.058, 0.050, 0.62, 6), st.pants, 0, -0.31, 0);
+    part(lg, new THREE.BoxGeometry(0.115, 0.085, 0.175), 0x1a1a20, 0, -0.647, 0.032);
+    mergeParts(lg, 0.9);
+    pivot.add(lg);
+    g.add(pivot); legs.push({ pivot, sx });
+  }
+  g.scale.setScalar(st.k);
+  g.userData = { kind: 'walker', idx, style: idx % WALKER_STYLES.length, parts: { body, head: headG, headMesh: hm, legs, arms }, height: +(1.66 * st.k).toFixed(3) };
+  return g;
+}
+
 // 절차적 폴백 손님 (GLB 로드 전 1~2프레임 · 로드 실패 시) — 구형 원통 모델
 function makeCustomerProc(type) {
   const st = CUST_STYLE[type] || CUST_STYLE.normal;
@@ -2908,6 +2985,14 @@ export function buildWorld(scene, renderer, soft) {
     const holder = new THREE.Group(); holder.position.set(LAYOUT.custX[i], LAYOUT.groundY, LAYOUT.custZ);
     holder.visible = false; scene.add(holder);
     W.custGroups.push(holder);
+  }
+
+  // ---------- v36: 창밖 골목 행인 풀 (최대 WALKER_MAX명 · 필요할 때만 visible) ----------
+  W.walkers = [];
+  for (let i = 0; i < WALKER_MAX; i++) {
+    const wg = makeWalker(i);
+    wg.visible = false; wg.userData.walkerIdx = i;
+    scene.add(wg); W.walkers.push(wg);
   }
 
   // ---------- 공격 발사체 2개 (우리→상대 / 상대→우리) ----------

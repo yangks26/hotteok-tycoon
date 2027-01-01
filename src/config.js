@@ -1,5 +1,5 @@
 // 달콤 바삭 호떡 타이쿤 — 공통 설정/상수
-export const BUILD = '20270101-0951';
+export const BUILD = '20270101-1137';
 export const APP_NAME = '호떡 타이쿤';
 export const TARGET = 30000;           // 목표 매출 (선착순 승리)
 
@@ -218,9 +218,41 @@ export const CUST_REACT_BY_ING = {
   icecream: ['아이스크림이 살살 녹아요~', '뜨거운 호떡에 아이스크림 최고!', '차갑고 달콤한 반전!', '아이스크림 호떡 대박~'],
 };
 export const CUST_SLOTS = 3;
-export const CUST_SPAWN_MIN_MS = 1100;
-export const CUST_SPAWN_MAX_MS = 2400;
+// v36: 손님이 떠난 뒤 빈 슬롯이 다시 차기까지의 현실적인 재입장 간격(ms) — 자유 연습·시뮬 1일차 기준
+//  · 이전(v35까지) 1.1~2.4초는 한 명이 빠지면 곧바로 우르르 채워져 정신없었다
+//  · 모드별 값은 CUST_REENTRY, 이벤트·장사 자리·일차·피버 배율은 engine.spawnDelay() 가 곱한다
+export const CUST_SPAWN_MIN_MS = 4500;
+export const CUST_SPAWN_MAX_MS = 9000;
 export const FAST_TIP_REMAIN = 0.4; // 인내심 40% 이상 남기고 서빙 → 빠른 서빙 팁
+
+// ===== v36: 골목 행인 + 자연스러운 방문 + 현실적인 재입장 템포 =====
+//  · 빈 슬롯의 '도착 예정 시각(custNextAt)'보다 CUST_WALKER_LEAD_MS 먼저 화면 안 행인 1명이
+//    가게 앞에 멈춰 고개를 돌리며 관심(!)을 보이고 → 빈 슬롯까지 걸어와 주문한다.
+//  · 자유 연습·혼자 장사 1일차는 서빙·이탈 뒤 4.5~9초 여유 있게, AI 대결·멀티는 2~7분 승부가
+//    늘어지지 않게 2.5~5초로 촘촘하게. 시뮬 일차가 오를수록·이벤트(눈러시/퇴근 피크)·장사 자리·피버에 따라 가감.
+export const CUST_REENTRY = {
+  solo:  { min: 4500, max: 9000 },   // 자유 연습 — 한 명이 빠져도 여유 있게, 골목 행인이 걸어오는 리듬
+  sim:   { min: 4500, max: 9000 },   // 혼자 장사 시뮬 1일차(일차가 오를수록 조금씩 좁혀짐)
+  ai:    { min: 2500, max: 5000 },   // AI 대결(2분 승부)
+  multi: { min: 2500, max: 5000 },   // 멀티 대결(2~7분 · 레이스/협동/서바이벌)
+};
+export const CUST_REENTRY_SIM_DAY_TIGHTEN = 0.06;   // 시뮬 일차가 오를수록 재입장 간격 6%씩 좁힘(최저 배율 0.58)
+export const CUST_REENTRY_MIN_CLAMP = 1600;         // 아무리 바빠도 유지하는 최소 재입장 간격(ms)
+export const CUST_REENTRY_FEVER_MUL = 0.85;         // 피버 타임엔 다음 손님이 조금 더 빨리 찾아온다
+//  · 장사 자리·이벤트 배율: 학교 앞(0.7)·눈러시(0.68)·퇴근 피크(0.82)는 북적, 공원(1.3)은 한산
+export const CUST_REENTRY_REASON = { served: '서빙 완료', expired: '인내심 만료', stolen: '시식에 뺏김' };
+export const CUST_WALKER_LEAD_MS = 1500;            // 도착 예정 시각보다 이만큼 먼저 행인의 관심 표시→걸어오기가 시작된다
+
+// 골목 행인(3D Walkers) — 3~5명이 카운터 뒤 골목을 좌우로 지나다니고, 관심을 보이면 빈 슬롯까지 걸어온다
+export const WALKER_MAX = 8;                       // 행인 풀 상한(배경 3~5 + 동시 방문 최대 3)
+export const WALKER_Z_MIN = -3.20;                 // 행인 통행 깊이 범위(카운터 뒤 골목 · 손님 z=-2.15 뒤 · 세로 화면에서도 머리끝까지 보이는 깊이)
+export const WALKER_Z_MAX = -2.94;
+export const WALKER_SPEED_MIN = 0.62;              // 배경 산책 속도(m/s)
+export const WALKER_SPEED_MAX = 0.98;
+export const WALKER_INTEREST_Z = -2.58;            // 가게 앞에서 멈춰 서는 깊이(z) — 손님 슬롯(z=-2.15) 바로 뒤
+//  · 관심 표시: 방문 관심(!) 0.26~0.5초 멈춤, 스쳐 힐끗(👀) 0.42~0.68초 — remainMs 에 맞춰 engine·walkers 가 자동 압축
+export const WALKER_MIN_DWELL_MS = 260;
+export const WALKER_MAX_DWELL_MS = 500;
 
 // AI 난이도
 export const AI = {

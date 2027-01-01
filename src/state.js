@@ -48,6 +48,12 @@ export const S = {
   trayCap: 8,
   customers: [],                // 슬롯 3개: 손님 객체 또는 null
   custNextAt: [0, 0, 0],
+  // v36: 빈 슬롯에 행인이 관심을 보이고 걸어오는 방문 파이프라인
+  custPending: [0, 0, 0],       // 슬롯별 방문 예약 시각(0 = 없음) — 이 시각 전에 행인이 슬롯까지 걸어와 arriveCustomer 로 입장
+  custArriveLog: [],            // 방문 요청·도착 기록 [{type:'request'|'arrive'|'deadline', slot, t, at?, lead?, via?}]
+  custReentryLog: [],           // 손님이 떠난 뒤 다음 손님 재입장 간격 기록 [{reason, slot, delay, at, t, mode}]
+  custReentryLast: 0,           // 마지막 spawnDelay() 값(디버그)
+  custLeave: [null, null, null],// 슬롯별 마지막 퇴장 사유 {reason:'served'|'expired'|'stolen'|'replaced', id, at}
   custSeq: 0,
   fill: 'honey',
   bench: { dough: true, refillAt: 0, task: null, queue: [], nextTaskId: 0, shape: { step: 0, ing: null, extra: false, t0: 0, changeT: 0, extraAt: 0 } },   // 2차: 도마·재료통 작업대 · v25: 도마 직접 빚기 3단계 shape

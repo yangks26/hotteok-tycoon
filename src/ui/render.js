@@ -23,8 +23,9 @@ import {
 import { custLabel, custEmoji } from '../game/extras.js';
 import { animDalia } from './dalia.js';
 import { shopArt, shopName } from '../game/extras.js';
-import { S } from '../state.js';
+import { S, ui } from '../state.js';
 import { FX } from './fx.js';
+import * as Walkers from './walkers.js';
 import {
   buildWorld, makeCustomer, LAYOUT, CHAR, CHAR_HEIGHT,
   animCustomerGLB, animCustomerServed, custGiveCup, cupWorldPos, releaseCharGroup, setShopArtImage,
@@ -106,6 +107,9 @@ export const G = {
   shadows: { static: 0, items: 0, customers: 0, presser: 0 },
   trayMinis: 0,                 // 3D 보온 쟁반에 보이는 미니 호떡 수
   servedBlows: 0,               // 서빙 후 손님이 종이컵에 호호 부는 김 횟수
+  // ===== v36: 골목 행인 말풍선 · 손님 퇴장 연출 기록 =====
+  walkerHints: [],              // 이번 프레임 행인 관심 말풍선 [{i, kind, text, x, y, w, h}]
+  departLog: [],                // 손님 퇴장 연출 시작 기록 [{slot, reason, served, t, dur, dir}]
   // ===== v14: 반응형 뷰 상태 (세로 base ↔ 가로 wide) =====
   view: { t: 0, wide: false, aspect: 1, baseFov: 56, fov: 56, lowK: 0, halfW: 0.75, slabHalf: 0.83, zoneK: 1, itemK: 1 },
   // v16: 리사이즈 기록(iOS Safari 회전·주소창 애니메이션 대응 검증용) — 마지막 60회 {n, src, w, h, aspect, vvH, at}
@@ -1515,6 +1519,22 @@ function updateItems(now, dt) {
   G.shadows.presser = (presserObj && presserObj.shadow && presserObj.shadow.visible) ? 1 : 0;
 }
 
+// v36: 손님 퇴장 연출 — 제자리에서 사라지지 않고 몸을 돌려 골목 쪽으로 걸어 나간다(약 1.05초)
+const CUST_LEAVE_MS = 1050;
+function leaveReasonOf(slot, id, now) {
+  const lv = S.custLeave && S.custLeave[slot];
+  if (lv && lv.id === id && (now - lv.at) < 2500) return lv.reason || 'served';
+  return 'served';
+}
+function startLeaving(slot, st, holder, now, reason) {
+  const dir = slot % 2 ? 1 : -1;
+  const rec = { group: st.group, t0: now, dir, x0: 0, z0: 0, slot, served: reason === 'served', reason, blowAt: 0, blows: 0, dur: CUST_LEAVE_MS };
+  leaving.push(rec);
+  G.departLog.push({ slot, reason, id: st.id, t: Math.round(now), dur: CUST_LEAVE_MS, dir });
+  if (G.departLog.length > 24) G.departLog.shift();
+  return rec;
+}
+
 // ---------------------------------------------------------------
 // 3D 손님 (창밖 골목에서 걸어와 트럭 창문 앞에 줄을 서고, 서빙되면 기뻐하며 퇴장)
 // ---------------------------------------------------------------
@@ -1525,7 +1545,7 @@ function updateCustomers(now, dt) {
     const st = custObjs[i];
     if (c && (!st || st.id !== c.id)) {
       // 기존 손님은 퇴장 애니메이션으로
-      if (st) leaving.push({ group: st.group, t0: now, dir: i % 2 ? 1 : -1, x0: holder.position.x, slot: i });
+      if (st) startLeaving(i, st, holder, now, 'replaced');
       const g = makeCustomer(c.type, i, c.id, c.who);
       g.position.set(0, 0, 0);
       g.userData.custId = c.id;
@@ -1543,23 +1563,26 @@ function updateCustomers(now, dt) {
       holder.add(g);
       st.group = g; st.upgraded = true;
     } else if (!c && st) {
-      // 서빙됨 — 호떡 종이컵을 손에 들고 기뻐하며 퇴장 (v13: Victory → Walk_Carry 클립, 컵은 손 본에 부착)
-      let cup = null;
-      if (st.group.userData && st.group.userData.kind === 'glb') {
-        cup = custGiveCup(st.group);
-      } else {
-        try {
-          cup = new THREE.Mesh(new THREE.CylinderGeometry(0.032, 0.026, 0.075, 10), new THREE.MeshStandardMaterial({ color: 0xf6ecd8, roughness: 0.8 }));
-          cup.position.set(0.10, 0.92, 0.20); cup.rotation.z = -0.25;
-          const band = new THREE.Mesh(new THREE.CylinderGeometry(0.0335, 0.031, 0.03, 10, 1, true), new THREE.MeshStandardMaterial({ color: 0xd2533a, roughness: 0.7, side: THREE.DoubleSide }));
-          band.position.y = 0.012; cup.add(band);
-          const top = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, 0.012, 10), new THREE.MeshStandardMaterial({ color: 0xc98732, roughness: 0.8 }));
-          top.position.y = 0.042; cup.add(top);
-          st.group.add(cup);
-          if (st.group.userData && st.group.userData.parts) st.group.userData.parts.cup = cup;
-        } catch (e) {}
+      // 손님이 떠났다 — 사유(서빙 완료 · 인내심 만료 · 시식에 뺏김)에 따라 퇴장 연출을 고른다
+      const reason = leaveReasonOf(i, st.id, now);
+      if (reason === 'served') {
+        // 서빙됨 — 호떡 종이컵을 손에 들고 기뻐하며 퇴장 (v13: Victory → Walk_Carry 클립, 컵은 손 본에 부착)
+        if (st.group.userData && st.group.userData.kind === 'glb') {
+          custGiveCup(st.group);
+        } else {
+          try {
+            const cup = new THREE.Mesh(new THREE.CylinderGeometry(0.032, 0.026, 0.075, 10), new THREE.MeshStandardMaterial({ color: 0xf6ecd8, roughness: 0.8 }));
+            cup.position.set(0.10, 0.92, 0.20); cup.rotation.z = -0.25;
+            const band = new THREE.Mesh(new THREE.CylinderGeometry(0.0335, 0.031, 0.03, 10, 1, true), new THREE.MeshStandardMaterial({ color: 0xd2533a, roughness: 0.7, side: THREE.DoubleSide }));
+            band.position.y = 0.012; cup.add(band);
+            const top = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, 0.012, 10), new THREE.MeshStandardMaterial({ color: 0xc98732, roughness: 0.8 }));
+            top.position.y = 0.042; cup.add(top);
+            st.group.add(cup);
+            if (st.group.userData && st.group.userData.parts) st.group.userData.parts.cup = cup;
+          } catch (e) {}
+        }
       }
-      leaving.push({ group: st.group, t0: now, dir: (i % 2 ? 1 : -1), x0: 0, slot: i, served: true, blowAt: 0, blows: 0 });
+      startLeaving(i, st, holder, now, reason);
       custObjs[i] = null;
       if (!leaving.length) holder.visible = false;
     }
@@ -1645,16 +1668,22 @@ function updateCustomers(now, dt) {
   // 퇴장 중인 손님 — 신나서 폴짝이며 골목으로 (v10: 서빙된 손님은 종이컵 들고 김 호호 불며 / v13: Victory→Walk_Carry)
   for (let j = leaving.length - 1; j >= 0; j--) {
     const lv = leaving[j];
-    const t = (now - lv.t0) / 1100;
+    const lvDur = lv.dur || CUST_LEAVE_MS;
+    const t = (now - lv.t0) / lvDur;
     if (t >= 1) {
       if (lv.group.parent) lv.group.parent.remove(lv.group);
       try { releaseCharGroup(lv.group); } catch (e) {}
       leaving.splice(j, 1); continue;
     }
+    // v36: 몸을 돌려 골목 쪽으로 걸어 나간다 — 슬롯에서 좌우 옆으로만 빠지지 않고 뒤쪽 골목 길로 대각선 퇴장
     const e = t * t;
-    lv.group.position.x = lv.x0 + lv.dir * e * 2.4;
-    lv.group.position.y = Math.abs(Math.sin(t * Math.PI * 2.5)) * 0.16 * (1 - t * 0.4);
-    lv.group.rotation.y = lv.dir * 0.9 * t;
+    lv.group.position.x = lv.x0 + lv.dir * 1.75 * e;
+    lv.group.position.z = lv.z0 - 1.45 * e;
+    lv.group.position.y = Math.abs(Math.sin(t * Math.PI * 2.2)) * 0.13 * (1 - t * 0.4);
+    const yawT = Math.atan2(lv.dir * 1.75, -1.45);
+    const turnK = clamp(t / 0.30, 0, 1);
+    lv.group.rotation.y = yawT * (1 - Math.pow(1 - turnK, 2));
+    lv.group.rotation.z = 0;
     if (lv.served) {
       const parts = lv.group.userData && lv.group.userData.parts;
       const glb = !!(lv.group.userData && lv.group.userData.kind === 'glb');
@@ -1696,6 +1725,26 @@ function updateCustomers(now, dt) {
       const anim = { id: 0, mode: 'served', rub: 0, sway: 0, stamp: 0, blows: lv.blows || 0, slot: lv.slot,
         clip: glb && ai ? ai.clip : '', mixT: glb && ai ? ai.mixT : 0, skinned: glb && ai ? ai.skinned : 0 };
       if (lv.slot >= 0 && lv.slot < 3 && !custObjs[lv.slot]) G.custAnim[lv.slot] = anim;
+    } else {
+      // 서빙 없이 떠난 손님(인내심 만료 · 뺏김) — 컵 없이 고개를 숙인 채 골목으로 발걸음을 옮긴다
+      const parts = lv.group.userData && lv.group.userData.parts;
+      const glb = !!(lv.group.userData && lv.group.userData.kind === 'glb');
+      if (glb) {
+        lv.group.updateMatrixWorld(true);
+        try { animCustomerGLB(lv.group, { k: 0, e: 1, mode: 'walkaway', rub: 0, sway: 0, stamp: 0, now, dt, i: lv.slot, dirSign: lv.dir }); } catch (err) {}
+      } else if (parts) {
+        if (parts.arms) for (let a = 0; a < parts.arms.length; a++) {
+          const pv = parts.arms[a].pivot, sx = parts.arms[a].sx;
+          pv.rotation.x = Math.sin(now / 135 + a * Math.PI) * 0.48;
+          pv.rotation.z += (sx * 0.16 - pv.rotation.z) * 0.15;
+        }
+        if (parts.legs) for (let l = 0; l < parts.legs.length; l++) {
+          const lg = parts.legs[l]; lg.rotation.x = Math.sin(now / 135 + l * Math.PI) * 0.48; lg.position.y = 0.66;
+        }
+        if (parts.head) parts.head.rotation.x = 0.20;
+      }
+      const anim = { id: 0, mode: 'left', reason: lv.reason || 'expired', slot: lv.slot, rub: 0, sway: 0, stamp: 0, blows: 0, clip: '' };
+      if (lv.slot >= 0 && lv.slot < 3 && !custObjs[lv.slot]) G.custAnim[lv.slot] = anim;
     }
   }
   for (let i = 0; i < 3; i++) {
@@ -1708,6 +1757,81 @@ function st_enter(cur, g, now) {
   cur.fromX = (cur.dir > 0 ? 1 : -1) * 2.6;
   cur.fromZ = 1.1;
   cur.dirSign = cur.dir;
+}
+
+// =============================================================
+// v36: 골목 행인 — 엔진·ui 훅 연결 + 디버그
+// =============================================================
+function updateWalkers(now, dt) {
+  if (!W || !W.walkers) return;
+  Walkers.update(now, dt, { W: G.W, H: G.H, project, world: W });
+}
+export function resetWalkers() { try { Walkers.reset(S.now || performance.now()); } catch (e) {} }
+export function requestWalkIn(slot, remainMs) { try { return Walkers.request(slot, remainMs, S.now || performance.now()); } catch (e) { return false; } }
+export function cancelWalkIn(slot, why) { try { return Walkers.cancel(slot, why, S.now || performance.now()); } catch (e) { return false; } }
+export function walkerGlance(idx, ms) { try { return Walkers.forceGlance(idx, S.now || performance.now(), ms); } catch (e) { return false; } }
+export function walkerVisit(slot, dwellMs) { try { return Walkers.forceVisit(slot, dwellMs, S.now || performance.now()); } catch (e) { return false; } }
+// v36: 손님 퇴장 연출(골목으로 걸어 나감) 얇은 디버그 훅
+export function departureDebug() {
+  const now = S.now || performance.now();
+  return {
+    log: (G.departLog || []).slice(-10),
+    leaving: leaving.map((lv) => ({ slot: lv.slot, reason: lv.reason || '', served: !!lv.served, t: +(((now - lv.t0) / (lv.dur || CUST_LEAVE_MS))).toFixed(3), x: +lv.group.position.x.toFixed(3), z: +lv.group.position.z.toFixed(3), rotY: +lv.group.rotation.y.toFixed(3), y: +lv.group.position.y.toFixed(3) })),
+    custAnim: G.custAnim.map((a) => a ? { mode: a.mode, clip: a.clip || '', blows: a.blows || 0, reason: a.reason || '' } : null),
+    custLeave: (S.custLeave || []).map((x) => x ? { reason: x.reason, id: x.id, at: x.at } : null),
+  };
+}
+export function walkerDebug() {
+  const now = S.now || performance.now();
+  let st = { ready: false, walkers: [], hints: [] };
+  try { st = Walkers.debug(now); } catch (e) {}
+  const proj = {};
+  try {
+    for (const w of st.walkers || []) {
+      const head = project(w.x, LAYOUT.groundY + (w.height || 1.56), w.z);
+      const feet = project(w.x, LAYOUT.groundY, w.z);
+      proj[w.i] = { head: { x: +head.x.toFixed(1), y: +head.y.toFixed(1) }, feet: { x: +feet.x.toFixed(1), y: +feet.y.toFixed(1) }, screenH: +(feet.y - head.y).toFixed(1), onScreenX: head.x >= 0 && head.x <= G.W };
+    }
+  } catch (e) {}
+  const worldHints = st.hints || [];
+  return Object.assign({}, st, {
+    W: G.W, H: G.H, worldHints, hints: (G.walkerHints || []).slice(), proj,
+    departLog: (G.departLog || []).slice(-10),
+    leaving: leaving.map((lv) => ({ slot: lv.slot, reason: lv.reason || '', served: !!lv.served, t: +(((now - lv.t0) / (lv.dur || CUST_LEAVE_MS))).toFixed(3), x: +lv.group.position.x.toFixed(3), z: +lv.group.position.z.toFixed(3), rotY: +lv.group.rotation.y.toFixed(3) })),
+  });
+}
+
+// ---------------------------------------------------------------
+// v36: 골목 행인 관심 말풍선 — 머리 위 작은 칩(❗ 호떡! / 👀 호떡?) · 기존 HUD·사인·배지와 겹치면 비켜 그린다
+// ---------------------------------------------------------------
+function drawWalkerHints(ctx, now) {
+  G.walkerHints = [];
+  if (!Walkers.readyState()) return;
+  const Wp = G.W, Hp = G.H;
+  const list = Walkers.hints(now);
+  if (!list || !list.length) return;
+  const maxY = Math.max(30, Math.min(Hp * 0.46, (G.plate ? G.plate.y : Hp * 0.4) - 30));
+  for (const h of list) {
+    if ((h.alpha || 0) < 0.25) continue;
+    ctx.font = '800 10px Jua, "Noto Sans KR", sans-serif';
+    const tw = Math.ceil(ctx.measureText(h.text).width) + 16, bh = 17;
+    const p = project(h.wx, h.wy, h.wz);
+    if (p.z > 1) continue;
+    const baseX = clamp(p.x - tw / 2, 6, Math.max(6, Wp - tw - 6));
+    const baseY = clamp(p.y - 6, 30, maxY);
+    const cands = [[baseX, baseY], [baseX - tw * 0.4 - 8, baseY], [baseX + tw * 0.4 + 8, baseY], [baseX, baseY - bh - 6], [baseX + 20, baseY - bh - 6], [baseX - 20, baseY - bh - 6], [baseX, baseY + bh + 6]];
+    let px = baseX, py = baseY, ok = false;
+    for (const c of cands) {
+      const x0 = clamp(c[0], 6, Math.max(6, Wp - tw - 6)), y0 = clamp(c[1], 30, maxY);
+      if (!occHitRect(x0, y0, tw, bh, 2)) { px = x0; py = y0; ok = true; break; }
+    }
+    if (!ok) { px = baseX; py = baseY; }
+    const stl = h.kind === 'visit'
+      ? { fs: 10, bh: bh, bg: 'rgba(64, 34, 4, 0.95)', border: 'rgba(255, 214, 90, 0.98)', fg: '#fff2b8', kind: 'walkerHint', id: h.i }
+      : { fs: 10, bh: bh, bg: 'rgba(22, 26, 42, 0.90)', border: 'rgba(170, 196, 240, 0.85)', fg: '#e6eeff', kind: 'walkerHint', id: h.i };
+    badgeChip(ctx, px + tw / 2, py, h.text, stl);
+    G.walkerHints.push({ i: h.i, kind: h.kind, text: h.text, x: +px.toFixed(1), y: +py.toFixed(1), w: tw, h: bh, alpha: h.alpha, slot: h.slot });
+  }
 }
 
 // v11: 길고양이·비둘기 업데이트 제거 (PEST_ENABLED=false)
@@ -3131,6 +3255,7 @@ function drawOverlay(now, dt) {
 
   // ---- 3D 손님 위 미세 표시 (🥨 시식 · 🔥 바삭 취향 · v24 ✨/🍯 특제 요청 · 👑 VIP 단골) ----
   G.hearts = [];
+  G.walkerHints = [];
   const heartN = (G.decor && typeof G.decor.hearts === 'number') ? G.decor.hearts : regularHeartsOf(S.sim ? (S.sim.rep || 0) : 0);
   for (let i = 0; i < 3; i++) {
     const cur = custObjs[i], c = S.customers[i];
@@ -3179,6 +3304,8 @@ function drawOverlay(now, dt) {
   // ---- v11: 손님 앞 보온 쟁반 맛 배지 스트립 · 3D 알바생 상태 배지 ----
   drawTrayOverlay(ctx, now);
   drawStaffBadge(ctx, now);
+  // ---- v36: 골목 행인 관심 말풍선(머리 위 ❗ 호떡! / 👀 호떡?) ----
+  drawWalkerHints(ctx, now);
 
   // v25: 도마 빚기 3단계 안내 칩 (도마 위) — 1/3 펴기 → 2/3 속 넣기 → 3/3 오므리기
   if (G.boardShape && G.boardShape.step > 0 && S.phase === 'play') {
@@ -3971,6 +4098,7 @@ export function draw(now, dt) {
     updatePackFx(now, dt);
     updateCinna(now, dt);
     updateSpatula(now);
+    updateWalkers(now, dt);
     updateCustomers(now, dt);
     updateFireAndExt(now, dt);
     updateStaff3d(now, dt);

@@ -930,6 +930,10 @@ export function initUI() {
   ui.canvasToClient = (x, y) => R.canvasToClient(x, y);
   ui.clientToCanvas = (x, y) => R.clientToCanvas(x, y);
   ui.resetOverFx = () => { OverFX.clear(); };
+  // v36: 골목 행인 ↔ 엔진 자연 방문 파이프라인 훅
+  ui.requestWalkIn = (slot, remainMs) => R.requestWalkIn(slot, remainMs);
+  ui.cancelWalkIn = (slot, why) => R.cancelWalkIn(slot, why);
+  ui.arriveCustomer = (slot, via) => engine.arriveCustomer(slot, via);
   ui.pulseHole = () => {};
   ui.flashAtk = flashAtk;
   ui.fxAttackOut = fxAttackOut;
@@ -1133,6 +1137,7 @@ function onPlayStart() {
   el.pCount.hidden = true;
   lastOppKey = '';
   R.resize();
+  R.resetWalkers();   // v36: 영업 시작 — 골목 행인을 현재 화면 폭에 맞춰 새로 배치
 }
 
 function onFever() { flashStage('fever'); }

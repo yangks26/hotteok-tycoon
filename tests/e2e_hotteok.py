@@ -567,6 +567,8 @@ class Runner:
                     self.test_v33(browser)
                 if self.want("v34"):
                     self.test_v34(browser)
+                if self.want("v36"):
+                    self.test_v36(browser)
             finally:
                 browser.close()
 
@@ -8934,6 +8936,401 @@ class Runner:
         realerrs = [c for c in newerrs if c not in ctxloss]
         self.check("34z. [v34 콘솔 오류 0] 손님 초기 템포·스쿱 모션(버튼·그릇 톡·그릇 드래그)·속재료 잠금·쓰레기통 버리기·쓰레기통 외형·3뷰포트 검증 전반에서 콘솔 error·pageerror 0건(헤드리스 GPU 일시 손실 예외 %d건 제외)" % len(ctxloss), len(realerrs) == 0, {"real": realerrs[:6], "ctxloss": ctxloss[:2]})
 
+
+    # =========================================================
+    # 36) v36 골목 행인 · 관심→자연 방문 · 현실적인 재입장 템포 · 퇴장 연출
+    # =========================================================
+    def test_v36(self, browser):
+        print("\n== 36) v36 골목 행인 · 관심→자연 방문 · 현실적인 재입장 템포 · 퇴장 연출 ==", flush=True)
+        err0 = len(self.console)
+
+        def clear_customers(P):
+            P.evaluate("""() => { const S = __ht.S; const now = performance.now();
+              S.custNextAt = [1e9, 1e9, 1e9]; S.custPending = [0, 0, 0];
+              for (let i = 0; i < 3; i++) { try { __ht.debug.cancelWalkIn(i, 'test'); } catch (e) {} }
+              S.customers = [null, null, null]; S.custLeave = [null, null, null];
+              S.gustNextAt = now + 3600000; S.pestNextAt = now + 3600000; }""")
+
+        # ===== 36a. 3뷰포트: 창밖 골목 행인 3~5명 · 좌우 이동 · 걷기 자세(팔다리 스윙·바운스·방향 회전) · 창 열린 범위 안 =====
+        for label, vp in (("390x844", MOBILE), ("844x390", {"width": 844, "height": 390}), ("1280x800", DESKTOP)):
+            ctx, P = self.open_page(browser, "V36-WALK-" + label, UID_A, vp, has_touch=(label == "390x844"))
+            self.set_name(P, "사장")
+            P.click("#btnSolo"); P.wait_for_selector("#pGame:not([hidden])", timeout=5000)
+            self.wait_play(P, 8, real_spawn=True)
+            clear_customers(P)
+            P.wait_for_function("() => __ht.debug.walkers && __ht.debug.walkers().ready && __ht.debug.walkers().active >= 3", timeout=5000)
+            P.wait_for_timeout(300)
+            P.evaluate("""() => { window.__ws = []; clearInterval(window.__wsIv);
+              window.__wsIv = setInterval(() => { const d = __ht.debug.walkers(); window.__ws.push({ t: Math.round(performance.now()), W: d.W, H: d.H, half: d.half, target: d.density.target,
+                walkers: d.walkers.map(w => ({ i: w.i, state: w.state, role: w.role, x: w.x, z: w.z, dir: w.dir, yaw: w.yaw, legSwing: w.legSwing, armSwing: w.armSwing, bob: w.bob, onScreen: w.onScreen, height: w.height })) }); }, 55); }""")
+            P.wait_for_timeout(2600)
+            snap = P.evaluate("""() => { clearInterval(window.__wsIv); const d = __ht.debug.walkers();
+              const G = __ht.render.G; const cam = G.three.camera;
+              const pr = (x, y, z) => { const v = cam.position.clone().set(x, y, z); v.project(cam); return [Math.round((v.x * 0.5 + 0.5) * G.W), Math.round((-v.y * 0.5 + 0.5) * G.H)]; };
+              const vm = __ht.debug.viewMetrics();
+              const st = document.getElementById('stove').getBoundingClientRect();
+              const rel = (id) => { const e = document.getElementById(id); if (!e) return null; const r = e.getBoundingClientRect(); if (!r.width || !r.height) return null;
+                const sx = G.W / (st.width || G.W), sy = G.H / (st.height || G.H);
+                return [Math.round((r.left - st.left) * sx), Math.round((r.top - st.top) * sy), Math.round((r.right - st.left) * sx), Math.round((r.bottom - st.top) * sy)]; };
+              return { samples: window.__ws, d, proj: d.proj, W: G.W, H: G.H, slabTop: vm.slab.y0, openTop: pr(0, 1.88, -0.955)[1],
+                custHead: vm.custs[1].head, extBtn: rel('extBtn'), customers: __ht.S.customers.filter(Boolean).length }; }""")
+            samples = snap["samples"]
+            target = snap["d"]["density"]["target"]
+            cnts = [len(s["walkers"]) for s in samples]
+            tracks = {}
+            for s in samples:
+                for w in s["walkers"]:
+                    tracks.setdefault(w["i"], []).append((s["t"], w))
+            moves = []
+            for i, arr in tracks.items():
+                best, cur = [], []
+                for t, w in arr:
+                    if w["state"] == "walk" and w["role"] == "stroll":
+                        if cur and (abs(w["x"] - cur[-1][1]["x"]) > 0.5 or w["dir"] != cur[-1][1]["dir"]):
+                            if len(cur) > len(best): best = cur
+                            cur = []
+                        cur.append((t, w))
+                    else:
+                        if len(cur) > len(best): best = cur
+                        cur = []
+                if len(cur) > len(best): best = cur
+                if len(best) < 8: continue
+                dx = best[-1][1]["x"] - best[0][1]["x"]; d = best[0][1]["dir"]
+                dtm = (best[-1][0] - best[0][0]) / 1000.0
+                mono = sum(1 for a, b in zip(best, best[1:]) if (b[1]["x"] - a[1]["x"]) * d >= -0.002) / max(1, len(best) - 1)
+                moves.append({"i": i, "dir": d, "dx": round(dx, 3), "dt": round(dtm, 2), "dist": round(abs(dx), 3), "mono": round(mono, 2),
+                    "legMin": min(w["legSwing"] for _, w in best), "legMax": max(w["legSwing"] for _, w in best),
+                    "bobMax": max(w["bob"] for _, w in best), "yawErr": max(abs(abs(w["yaw"]) - 1.5708) for _, w in best),
+                    "armOpp": all(w["legSwing"] * w["armSwing"] <= 0.001 for _, w in best if abs(w["legSwing"]) > 0.02)})
+            good = [m for m in moves if m["dist"] >= 0.25 and m["mono"] >= 0.9 and (m["dx"] * m["dir"] > 0)]
+            right = [m for m in good if m["dir"] > 0 and m["dx"] > 0]
+            left = [m for m in good if m["dir"] < 0 and m["dx"] < 0]
+            pose_ok = any((m["legMax"] - m["legMin"]) >= 0.3 and m["bobMax"] >= 0.012 and m["yawErr"] <= 0.12 and m["armOpp"] for m in good)
+            proj = snap["proj"]; bounds_bad = []
+            onscreen = [w for w in snap["d"]["walkers"] if w["onScreen"] and proj.get(str(w["i"])) and -2 <= proj[str(w["i"])]["head"]["x"] <= snap["W"] + 2]
+            for w in onscreen:
+                pr = proj.get(str(w["i"]))
+                if not pr: continue
+                hy, fy, hx = pr["head"]["y"], pr["feet"]["y"], pr["head"]["x"]
+                if not (hy >= snap["openTop"] - 2 and hy <= snap["slabTop"] - 12 and fy > hy + 30 and 0 <= hx <= snap["W"]):
+                    bounds_bad.append((w["i"], pr, snap["openTop"], snap["slabTop"]))
+            heights = [w["height"] for w in snap["d"]["walkers"]]
+            self.check("36a-%s. [v36 골목 행인] 창밖 골목에 배경 행인 %d~%d명(목표 %d명) · 좌우 이동(→ %d명 dx %s · ← %d명 dx %s) · 걷기 자세(팔다리 스윙·바운스·진행 방향 회전) · 머리끝이 창 열린 범위 안(개방 상단 %spx~카운터 %spx, 벗어남 %d명) · 키 %.2f~%.2fm" % (
+                label, min(cnts), max(cnts), target, len(right), [m["dx"] for m in right[:2]], len(left), [m["dx"] for m in left[:2]], snap["openTop"], snap["slabTop"], len(bounds_bad), min(heights), max(heights)),
+                target in (3, 4, 5) and max(cnts) <= 5 and sum(1 for c in cnts if 3 <= c <= 5) >= len(cnts) * 0.8 and len(right) >= 1 and len(left) >= 1 and pose_ok and len(onscreen) >= 1 and not bounds_bad and min(heights) >= 1.4 and max(heights) <= 1.6 and snap["customers"] == 0,
+                {"target": target, "counts": cnts, "good": good, "pose_ok": pose_ok, "onscreen": len(onscreen), "bounds_bad": bounds_bad, "openTop": snap["openTop"], "slabTop": snap["slabTop"]})
+            self.shot(P, "36_walkers_%s.png" % label)
+            ctx.close()
+
+        # ===== 36b. 스쳐 지나가는 행인 — 가게 앞에서 잠깐 힐끗(👀 호떡?) 보고 그냥 계속 걷는다(손님 아님) =====
+        ctx, P = self.open_page(browser, "V36-GLANCE", UID_A, MOBILE, has_touch=True)
+        self.set_name(P, "사장")
+        P.click("#btnSolo"); P.wait_for_selector("#pGame:not([hidden])", timeout=5000)
+        self.wait_play(P, 8, real_spawn=True)
+        clear_customers(P)
+        P.wait_for_function("() => __ht.debug.walkers && __ht.debug.walkers().ready && __ht.debug.walkers().active >= 3", timeout=5000)
+        P.wait_for_timeout(500)
+        pick = P.evaluate("""() => { const d = __ht.debug.walkers(); const cands = d.walkers.filter(w => w.role === 'stroll' && w.state === 'walk' && w.onScreen && Math.abs(w.x) < d.half * 0.8);
+          const w = cands[0] || d.walkers.find(x => x.role === 'stroll' && x.state === 'walk'); if (!w) return null;
+          const before = { i: w.i, x: w.x, dir: w.dir, cust: __ht.S.customers.filter(Boolean).length, arriveN: (__ht.S.custArriveLog || []).length, ok: __ht.debug.walkerGlance(w.i) };
+          window.__gs = []; clearInterval(window.__gIv);
+          window.__gIv = setInterval(() => { const dd = __ht.debug.walkers(); const ww = dd.walkers.find(x => x.i === before.i);
+            window.__gs.push({ t: Math.round(performance.now()), state: ww ? ww.state : 'off', x: ww ? ww.x : null, z: ww ? ww.z : null, dir: ww ? ww.dir : null, yaw: ww ? ww.yaw : null, headYaw: ww ? ww.headYaw : null,
+              hintKind: ww ? ww.hintKind : '', hint: ww ? ww.hint : '', hints: dd.hints.filter(h => h.i === before.i).map(h => ({ kind: h.kind, text: h.text, x: h.x, y: h.y, w: h.w, h: h.h })),
+              cust: __ht.S.customers.filter(Boolean).length, arriveN: (__ht.S.custArriveLog || []).length }); }, 35);
+          return before; }""")
+        P.wait_for_timeout(1400)
+        gl = P.evaluate("() => { clearInterval(window.__gIv); const G = __ht.render.G; return { gs: window.__gs, cust: __ht.S.customers.filter(Boolean).length, arriveN: (__ht.S.custArriveLog || []).length, W: G.W, H: G.H }; }")
+        gs = gl["gs"]
+        gidx = [k for k, s in enumerate(gs) if s["state"] == "glance"]
+        ok_g = False; dwell = 0; drift = 9; yaw_max = 9; head_max = 0; hint_txt = set(); resumed = False; resumed_dx = 0; hint_rect = None
+        if pick and gidx:
+            g0, g1 = gidx[0], gidx[-1]
+            after = next((k for k in range(g1 + 1, len(gs)) if gs[k]["state"] == "walk"), None)
+            dwell = (gs[after]["t"] - gs[g0]["t"]) if after is not None else 0
+            xs = [gs[k]["x"] for k in gidx if gs[k]["x"] is not None]
+            drift = (max(xs) - min(xs)) if xs else 9
+            yaw_max = max(abs(gs[k]["yaw"]) for k in gidx if gs[k]["yaw"] is not None)
+            head_max = max(abs(gs[k]["headYaw"]) for k in gidx if gs[k]["headYaw"] is not None)
+            hint_txt = set(s["hint"] for s in gs if s["hintKind"] == "glance" and s["hint"])
+            for k in gidx:
+                for h in gs[k]["hints"]:
+                    if h["kind"] == "glance": hint_rect = h; hint_txt.add(h["text"])
+            if after is not None and after + 4 < len(gs):
+                k2 = min(len(gs) - 1, after + 8)
+                resumed = gs[k2]["state"] == "walk" and gs[k2]["dir"] == pick["dir"]
+                resumed_dx = (gs[k2]["x"] - gs[g1]["x"]) * pick["dir"] if gs[k2]["x"] is not None else 0
+        self.check("36b. [v36 스쳐 힐끗] 지나가던 행인이 가게 앞에서 잠깐 멈춰 힐끗(👀 %s · 표시 %s · %dms) — 몸을 가게 쪽으로 돌리고(yaw %.2f) 고개를 좌우로(%.2f) · 제자리(이동 %.2f) · 이어서 같은 방향으로 계속 걷고(%.2f) 손님은 그대로 %d명" % (
+            ",".join(sorted(t for t in hint_txt if "호떡?" in t)) or "-", bool(hint_rect), int(dwell), yaw_max, head_max, drift, resumed_dx, gl["cust"]),
+            bool(pick) and pick["ok"] and len(gidx) >= 2 and 380 <= dwell <= 900 and yaw_max <= 0.9 and head_max >= 0.15 and drift <= 0.12
+            and any("👀 호떡?" in t for t in hint_txt) and hint_rect is not None and hint_rect["x"] >= 0 and hint_rect["x"] + hint_rect["w"] <= gl["W"] and hint_rect["y"] >= 0 and hint_rect["y"] + hint_rect["h"] <= gl["H"]
+            and resumed and resumed_dx > 0.08 and gl["cust"] == 0 and gl["arriveN"] == pick["arriveN"],
+            {"pick": pick, "dwell": dwell, "drift": drift, "yaw_max": yaw_max, "head_max": head_max, "hint_txt": list(hint_txt), "hint_rect": hint_rect, "resumed": resumed, "resumed_dx": resumed_dx, "cust": gl["cust"]})
+
+        # 36b-shot. 힐끗 장면 스크린샷 — 힐끗을 잠시 길게 잡아 멈춰 보는 장면을 확실히 담는다
+        stg_i = P.evaluate("() => { const d = __ht.debug.walkers(); const w = d.walkers.find(x => x.role === 'stroll' && x.state === 'walk' && x.onScreen && Math.abs(x.x) < d.half * 0.5); return w ? w.i : -1; }")
+        g_ok = P.evaluate("(i) => i >= 0 ? __ht.debug.walkerGlance(i, 2600) : false", stg_i)
+        try:
+            P.wait_for_function("() => (__ht.debug.walkers().hints || []).some(h => h.kind === 'glance')", timeout=2500)
+        except Exception:
+            pass
+        g_snap = P.evaluate("() => { const d = __ht.debug.walkers(); const h = (d.hints || []).find(x => x.kind === 'glance') || null; const w = d.walkers.find(x => x.state === 'glance') || null; return { hint: h, w: w ? { i: w.i, state: w.state, hint: w.hint, hintKind: w.hintKind, yaw: w.yaw, headYaw: w.headYaw } : null }; }")
+        self.shot(P, "36_walker_glance_390x844.png")
+        self.check("36b-shot. [v36 힐끗 장면] 지나가던 행인이 멈춰 고개를 돌리며 👀 호떡? 말풍선을 띄운 장면(힌트 %s · 행인 %s) — 스크린샷 36_walker_glance_390x844.png" % ((g_snap["hint"] or {}).get("text"), (g_snap["w"] or {}).get("state")),
+                   bool(g_ok) and g_snap["hint"] is not None and g_snap["hint"].get("text") == "👀 호떡?" and g_snap["w"] is not None and g_snap["w"].get("state") == "glance" and g_snap["w"].get("hintKind") == "glance", g_snap)
+
+        # ===== 36c. 관심 → 자연스러운 방문: 빈 슬롯 예약 시각 → 화면 안 행인 1명이 가게 앞에 멈춰 ❗ 호떡! → 빈 슬롯까지 걸어와 주문 =====
+        P.evaluate("""() => { const S = __ht.S; const now = performance.now();
+          S.custNextAt = [1e9, 1e9, 1e9]; S.custPending = [0, 0, 0];
+          for (let i = 0; i < 3; i++) { try { __ht.debug.cancelWalkIn(i, 'test'); } catch (e) {} }
+          S.customers = [null, null, null]; S.custLeave = [null, null, null]; S.custArriveLog.length = 0; S.custReentryLog.length = 0;
+          const at = now + 1700; S.custNextAt[0] = at; window.__v36At = at; window.__v36s = []; clearInterval(window.__v36Iv);
+          window.__v36Iv = setInterval(() => { const d = __ht.debug.walkers(); const SS = __ht.S;
+            window.__v36s.push({ t: Math.round(performance.now()), cust0: SS.customers[0] ? { id: SS.customers[0].id, type: SS.customers[0].type, ing: SS.customers[0].ing } : null,
+              hints: d.hints.map(h => ({ i: h.i, kind: h.kind, text: h.text, x: h.x, y: h.y, w: h.w, h: h.h })),
+              visitors: d.walkers.filter(w => w.role === 'visitor').map(w => ({ i: w.i, state: w.state, x: w.x, z: w.z, slot: w.slot, hint: w.hint, yaw: w.yaw, headYaw: w.headYaw })),
+              arrivals: (SS.custArriveLog || []).map(r => ({ type: r.type, slot: r.slot, t: r.t, at: r.at, lead: r.lead, via: r.via })) }); }, 30); }""")
+        try:
+            P.wait_for_function("() => (__ht.debug.walkers().hints || []).some(h => h.kind === 'visit')", timeout=2200)
+        except Exception:
+            pass
+        intr = P.evaluate("""() => { const d = __ht.debug.walkers(); const vm = __ht.debug.viewMetrics(); const G = __ht.render.G;
+          const st = document.getElementById('stove').getBoundingClientRect();
+          const ext = document.getElementById('extBtn'); let extBox = null;
+          if (ext) { const r = ext.getBoundingClientRect(); if (r.width && r.height) { const sx = G.W / (st.width || G.W), sy = G.H / (st.height || G.H); extBox = [Math.round((r.left - st.left) * sx), Math.round((r.top - st.top) * sy), Math.round((r.right - st.left) * sx), Math.round((r.bottom - st.top) * sy)]; } }
+          const h = (d.hints || []).find(x => x.kind === 'visit') || null;
+          const w = d.walkers.find(x => x.role === 'visitor' && x.state === 'interest') || null;
+          return { hint: h, w: w ? { i: w.i, state: w.state, x: w.x, z: w.z, slot: w.slot, hint: w.hint, hintKind: w.hintKind, yaw: w.yaw, headYaw: w.headYaw, headPitch: w.headPitch } : null,
+            W: G.W, H: G.H, slabTop: vm.slab.y0, custX: vm.custs.map(c => c.x), extBox: extBox }; }""")
+        ok_arr, _ = self.wait_until(lambda: P.evaluate("() => !!__ht.S.customers[0]"), timeout=3.0, interval=0.03)
+        flow = P.evaluate("() => { clearInterval(window.__v36Iv); const S = __ht.S; const d = __ht.debug.walkers(); return { s: window.__v36s, at: window.__v36At, arriveLog: S.custArriveLog.slice(), c: S.customers[0] ? { id: S.customers[0].id, type: S.customers[0].type, ing: S.customers[0].ing } : null, visitors: d.walkers.filter(w => w.role === 'visitor').length }; }")
+        fs = flow["s"]
+        reqs = [r for r in flow["arriveLog"] if r.get("type") == "request" and r.get("slot") == 0]
+        arrs = [r for r in flow["arriveLog"] if r.get("type") == "arrive" and r.get("slot") == 0]
+        dl = [r for r in flow["arriveLog"] if r.get("type") == "deadline"]
+        vip = [w for s in fs for w in s["visitors"] if w["slot"] == 0]
+        seq = []
+        for w in vip:
+            if not seq or seq[-1] != w["state"]: seq.append(w["state"])
+        vhint_i = intr["hint"]["i"] if intr.get("hint") else -1
+        vhint_txt = intr["hint"]["text"] if intr.get("hint") else ""
+        int_w = [w for s in fs for w in s["visitors"] if w["slot"] == 0 and w["state"] == "interest"]
+        int_t = [s["t"] for s in fs if any(w["slot"] == 0 and w["state"] == "interest" for w in s["visitors"])]
+        slot_t = [s["t"] for s in fs if int_t and s["t"] > int_t[0] and (s["cust0"] or any(w["slot"] == 0 and w["state"] == "to_slot" for w in s["visitors"]))]
+        int_dur = (min(slot_t) - int_t[0]) if (int_t and slot_t) else 0
+        int_yaw = min(abs(w["yaw"]) for w in int_w) if int_w else 9
+        int_head = max(abs(w["headYaw"]) for w in int_w) if int_w else 0
+        int_z = [w["z"] for w in int_w if w["z"] is not None]
+        last_before = None
+        for s in fs:
+            if s["cust0"]: break
+            for w in s["visitors"]:
+                if w["slot"] == 0 and w["state"] == "to_slot": last_before = w
+        slot_x = intr["custX"][0]
+        arrive_dt = (arrs[0]["t"] - flow["at"]) if arrs else 99999
+        hint_ok = False
+        if intr.get("hint"):
+            h = intr["hint"]
+            hint_ok = h["kind"] == "visit" and "❗ 호떡!" == h["text"] and h["x"] >= 0 and h["x"] + h["w"] <= intr["W"] and h["y"] >= 24 and h["y"] + h["h"] <= intr["slabTop"] - 6
+            if intr.get("extBox"):
+                eb = intr["extBox"]
+                overlap = not (h["x"] + h["w"] <= eb[0] or eb[2] <= h["x"] or h["y"] + h["h"] <= eb[1] or eb[3] <= h["y"])
+                hint_ok = hint_ok and not overlap
+        self.check("36c. [v36 관심→자연 방문] 빈 슬롯 0 예약 → 화면 안 행인 1명이 가게 앞에 멈춰 ❗ 호떡!(%s · 힌트 %s · 가게 쪽 몸 돌림 yaw %.2f · 고개 %.2f · 정지 %dms) → 이어서 빈 슬롯까지 걸어와 주문(type %s · ing %s · 상태 %s) — 요청→도착 via %s · 예약 대비 %+dms · 도착 직전 슬롯 거리 %.2fm · 남은 방문객 %d명" % (
+            vhint_txt, bool(intr.get("hint")), int_yaw, int_head, int_dur,
+            (flow["c"] or {}).get("type"), (flow["c"] or {}).get("ing"), "→".join(seq), (arrs[0].get("via") if arrs else "-"), arrive_dt,
+            (abs(last_before["x"] - slot_x) + abs(last_before["z"] + 2.15)) if last_before else 9.0, flow["visitors"]),
+            bool(pick is not None) and intr.get("hint") is not None and intr.get("w") is not None and hint_ok and "to_interest" in seq and "interest" in seq and "to_slot" in seq
+            and int_dur >= 150 and int_yaw <= 0.5 and int_head >= 0.2 and int_z and all(-2.65 <= z <= -2.52 for z in int_z)
+            and len(reqs) >= 1 and 1200 <= (reqs[0].get("lead") or 0) <= 1560 and len(arrs) == 1 and arrs[0].get("via") == "walker" and len(dl) == 0
+            and -600 <= arrive_dt <= 120 and flow["c"] is not None and flow["c"].get("type") in ("normal", "busy", "gourmet", "group", "vip") and flow["c"].get("ing") in ("honey", "seed", "cheese")
+            and last_before is not None and abs(last_before["x"] - slot_x) <= 0.3 and abs(last_before["z"] + 2.15) <= 0.35 and flow["visitors"] == 0 and vhint_i >= 0,
+            {"hint": intr.get("hint"), "w": intr.get("w"), "seq": seq, "int_dur": int_dur, "int_yaw": int_yaw, "int_head": int_head, "int_z": int_z[:3],
+             "reqs": reqs, "arrs": arrs, "dl": dl, "arrive_dt": arrive_dt, "last_before": last_before, "custX": intr["custX"], "c": flow["c"], "visitors": flow["visitors"]})
+        # 36c-shot. 관심 표시 장면 스크린샷 — 방문 연출을 잠시 길게 잡아 멈춰 선 장면을 확실히 담는다
+        P.evaluate("""() => { const S = __ht.S; S.custNextAt = [1e9, 1e9, 1e9]; S.custPending = [0, 0, 0]; S.customers = [null, null, null]; S.custLeave = [null, null, null];
+          for (let i = 0; i < 3; i++) { try { __ht.debug.cancelWalkIn(i, 'shot'); } catch (e) {} } }""")
+        P.wait_for_timeout(1300)
+        stg_ok = P.evaluate("() => __ht.debug.walkerVisit(2, 3600)")
+        try:
+            P.wait_for_function("() => (__ht.debug.walkers().hints || []).some(h => h.kind === 'visit')", timeout=3500)
+        except Exception:
+            pass
+        stg = P.evaluate("""() => { const d = __ht.debug.walkers(); const h = (d.hints || []).find(x => x.kind === 'visit') || null;
+          const w = d.walkers.find(x => x.role === 'visitor' && x.state === 'interest') || null;
+          return { hint: h, w: w ? { i: w.i, state: w.state, x: w.x, z: w.z, slot: w.slot, hint: w.hint, hintKind: w.hintKind } : null }; }""")
+        self.shot(P, "36_walker_interested_390x844.png")
+        self.check("36c-shot. [v36 관심 표시 장면] 화면 안 행인이 가게 앞에 멈춰 고개를 돌리며 ❗ 호떡! 말풍선을 띄운 장면(힌트 %s · 말풍선 %s · 행인 정지 %s z %.2f · 슬롯 %s) — 스크린샷 36_walker_interested_390x844.png" % (
+            (stg["hint"] or {}).get("text"), bool(stg["hint"]), (stg["w"] or {}).get("state"), (stg["w"] or {}).get("z", 0), (stg["w"] or {}).get("slot")),
+            bool(stg_ok) and stg["hint"] is not None and stg["hint"].get("text") == "❗ 호떡!" and stg["w"] is not None and stg["w"].get("state") == "interest" and stg["w"].get("hintKind") == "visit" and abs(stg["w"].get("z", 0) + 2.58) <= 0.05, stg)
+        ctx.close()
+
+        # ===== 36d. 현실적인 재입장 템포 — 모드·일차·이벤트·장사 자리·피버 배율 + 실제 인내심 만료 → 재입장 실측 =====
+        ctx, P = self.open_page(browser, "V36-TEMPO", UID_A, MOBILE, has_touch=True)
+        self.set_name(P, "사장")
+        P.click("#btnSolo"); P.wait_for_selector("#pGame:not([hidden])", timeout=5000)
+        self.wait_play(P, 8, real_spawn=True)
+        clear_customers(P)
+        P.wait_for_timeout(250)
+        plan = P.evaluate("""() => { const S = __ht.S; const old = { mode: S.mode, sim: S.sim, simEvent: S.simEvent, spot: S.spot, fever: S.feverUntil }; const out = {};
+          const set = (o) => { S.mode = o.mode || 'solo'; S.sim = o.sim || null; S.simEvent = o.ev || null; S.spot = o.spot || null; S.feverUntil = o.fever || 0; };
+          set({ mode: 'solo' }); out.solo = __ht.engine.reentryPlan(); out.soloSamples = Array.from({ length: 30 }, () => __ht.engine.debugSpawnDelay());
+          set({ mode: 'sim', sim: { day: 1 } }); out.sim1 = __ht.engine.reentryPlan();
+          set({ mode: 'sim', sim: { day: 6 } }); out.sim6 = __ht.engine.reentryPlan();
+          set({ mode: 'ai' }); out.ai = __ht.engine.reentryPlan(); out.aiSamples = Array.from({ length: 30 }, () => __ht.engine.debugSpawnDelay());
+          set({ mode: 'multi' }); out.multi = __ht.engine.reentryPlan(); out.multiSamples = Array.from({ length: 30 }, () => __ht.engine.debugSpawnDelay());
+          set({ mode: 'solo', spot: { id: 'school', spawnMul: 0.7, patienceMul: 0.8 } }); out.school = __ht.engine.reentryPlan();
+          set({ mode: 'solo', spot: { id: 'park', spawnMul: 1.3, patienceMul: 1.1 } }); out.park = __ht.engine.reentryPlan();
+          set({ mode: 'solo', ev: { id: 'snowRush', spawnMul: 0.68 } }); out.snowRush = __ht.engine.reentryPlan();
+          set({ mode: 'solo', fever: S.now + 60000 }); out.fever = __ht.engine.reentryPlan();
+          set({ mode: 'sim', sim: { day: 6 }, ev: { spawnMul: 0.68 }, spot: { spawnMul: 0.7 } }); out.sim6Busy = __ht.engine.reentryPlan();
+          set({ mode: 'multi', spot: { spawnMul: 0.7 } }); out.multiSchool = __ht.engine.reentryPlan();
+          S.mode = old.mode; S.sim = old.sim; S.simEvent = old.simEvent; S.spot = old.spot; S.feverUntil = old.fever;
+          return out; }""")
+        ss = plan["soloSamples"]; ais = plan["aiSamples"]; ms = plan["multiSamples"]
+        self.check("36d-1. [v36 재입장 템포 표] 자유 연습 %d~%dms(실측 %d~%d) · 시뮬 1일차 %d~%d · 6일차 %d~%d(x%.2f · 점점 바빠짐) · AI %d~%d(실측 %d~%d) · 멀티 %d~%d(실측 %d~%d) · 학교 앞 x%.2f(%d~%d) · 공원 x%.2f(%d~%d) · 눈러시 x%.2f(%d~%d) · 피버 x%.2f(%d~%d) · 최소 보장 %dms" % (
+            plan["solo"]["min"], plan["solo"]["max"], min(ss), max(ss), plan["sim1"]["min"], plan["sim1"]["max"], plan["sim6"]["min"], plan["sim6"]["max"], plan["sim6"]["mul"],
+            plan["ai"]["min"], plan["ai"]["max"], min(ais), max(ais), plan["multi"]["min"], plan["multi"]["max"], min(ms), max(ms),
+            plan["school"]["mul"], plan["school"]["min"], plan["school"]["max"], plan["park"]["mul"], plan["park"]["min"], plan["park"]["max"],
+            plan["snowRush"]["mul"], plan["snowRush"]["min"], plan["snowRush"]["max"], plan["fever"]["mul"], plan["fever"]["min"], plan["fever"]["max"], plan["sim6Busy"]["min"]),
+            plan["solo"]["min"] == 4500 and plan["solo"]["max"] == 9000 and all(4500 <= x <= 9000 for x in ss) and (max(ss) - min(ss)) >= 800
+            and plan["sim1"]["min"] == 4500 and plan["sim1"]["max"] == 9000 and plan["sim6"]["min"] < 4500 and plan["sim6"]["max"] < 9000 and 0.6 <= plan["sim6"]["mul"] <= 0.8
+            and plan["ai"]["min"] == 2500 and plan["ai"]["max"] == 5000 and all(2500 <= x <= 5000 for x in ais) and (max(ais) - min(ais)) >= 500
+            and plan["multi"]["min"] == 2500 and plan["multi"]["max"] == 5000 and all(2500 <= x <= 5000 for x in ms) and plan["multi"]["min"] < plan["solo"]["min"]
+            and 2900 <= plan["school"]["min"] <= 3200 and 6100 <= plan["school"]["max"] <= 6400 and plan["park"]["min"] >= 5700 and plan["park"]["max"] >= 11500
+            and 2900 <= plan["snowRush"]["min"] <= 3200 and 3600 <= plan["fever"]["min"] <= 4000 and plan["sim6Busy"]["min"] == 1600 and plan["multiSchool"]["min"] >= 1600,
+            plan)
+        # 실제 재입장 실측: 인내심 만료 → 한참 비어 있음(여유) → 예약 시각 즈음 행인이 걸어와 입장
+        P.evaluate("""() => { const S = __ht.S; const now = performance.now();
+          S.mode = 'solo'; S.sim = null; S.simEvent = null; S.spot = null; S.feverUntil = 0;
+          S.custNextAt = [1e9, 1e9, 1e9]; S.custPending = [0, 0, 0]; S.custArriveLog.length = 0; S.custReentryLog.length = 0; S.custLeave = [null, null, null];
+          S.customers = [null, null, null]; for (let i = 0; i < 3; i++) { try { __ht.debug.cancelWalkIn(i, 'test'); } catch (e) {} }
+          __ht.debug.setCustomer(0, 'normal', 'honey', 1); S.customers[0].until = performance.now() + 120; window.__expT0 = performance.now(); }""")
+        ok_exp, _ = self.wait_until(lambda: P.evaluate("() => !__ht.S.customers[0] && (__ht.S.custReentryLog || []).length > 0"), timeout=2.0, interval=0.03)
+        exp = P.evaluate("() => { const S = __ht.S; const l = S.custReentryLog.slice(-1)[0] || null; return { log: l, pending: S.custPending[0], nextAt: S.custNextAt[0], t: performance.now(), expireT: window.__expT0, leave: S.custLeave[0] }; }")
+        P.wait_for_timeout(2100)
+        mid = P.evaluate("() => { const S = __ht.S; return { cust0: !!S.customers[0], pending0: S.custPending[0], remain: S.custNextAt[0] - S.now, arriveN: S.custArriveLog.length, requestDone: S.custArriveLog.some(r => r.type === 'request') }; }")
+        self.shot(P, "36_reentry_breathing_room_390x844.png")
+        ok_arr, _ = self.wait_until(lambda: P.evaluate("() => !!__ht.S.customers[0]"), timeout=9.0, interval=0.05)
+        arr = P.evaluate("() => { const S = __ht.S; return { arriveLog: S.custArriveLog.slice(), reentry: S.custReentryLog.slice(-1)[0], t: S.now, cust: S.customers[0] ? { type: S.customers[0].type, ing: S.customers[0].ing } : null }; }")
+        d = (exp.get("log") or {}).get("delay", 0)
+        areq = [r for r in arr["arriveLog"] if r.get("type") == "request"]
+        aarr = [r for r in arr["arriveLog"] if r.get("type") == "arrive"]
+        a_dl = [r for r in arr["arriveLog"] if r.get("type") == "deadline"]
+        actual = (aarr[0]["t"] - exp["t"]) if aarr else 99999
+        self.check("36d-2. [v36 재입장 여유 실측] 손님이 인내심 만료로 떠난 뒤(사유 %s) 슬롯이 %dms 동안 비어 있고 — 2.1초 시점에도 아직 빈 슬롯(손님 %s · 예약 %s · 남은 %.1f초 · 요청 %s) — 예약 시각 %.1f초 뒤 행인이 관심→걸어와 입장(type %s · via %s · 예약 대비 %+dms · 실제 간격 %.1f초 ∈ 4.5~9초)" % (
+            (exp.get("leave") or {}).get("reason"), d, mid["cust0"], bool(mid["pending0"]), mid["remain"] / 1000.0, mid["requestDone"], d / 1000.0,
+            (arr["cust"] or {}).get("type"), (aarr[0].get("via") if aarr else "-"), ((aarr[0]["t"] - areq[0]["at"]) if (aarr and areq) else 0), actual / 1000.0),
+            bool(ok_exp) and bool(ok_arr) and (exp.get("log") or {}).get("reason") == "expired" and 4500 <= d <= 9000
+            and mid["cust0"] is False and not mid["pending0"] and mid["remain"] > 1500 and not mid["requestDone"]
+            and len(areq) == 1 and 1350 <= (areq[0].get("lead") or 0) <= 1560 and len(aarr) == 1 and aarr[0].get("via") in ("walker", "deadline")
+            and abs((areq[0]["at"] if areq else 0) - (exp["nextAt"])) <= 60 and (d - 600) <= actual <= (d + 150) and arr["cust"] is not None,
+            {"exp": exp, "mid": mid, "areq": areq, "aarr": aarr, "dl": a_dl, "actual": actual, "d": d, "cust": arr["cust"]})
+        ctx.close()
+
+        # ===== 36e. 퇴장 연출 — 서빙/인내심 만료로 떠난 손님은 몸을 돌려 골목 쪽으로 걸어 나간다(약 1.05초) =====
+        ctx, P = self.open_page(browser, "V36-DEPART", UID_A, MOBILE, has_touch=True)
+        self.set_name(P, "사장")
+        P.click("#btnSolo"); P.wait_for_selector("#pGame:not([hidden])", timeout=5000)
+        self.wait_play(P, 8, real_spawn=True)
+        clear_customers(P)
+        P.wait_for_function("() => __ht.debug.walkers && __ht.debug.walkers().ready", timeout=5000)
+        P.wait_for_timeout(300)
+
+        def depart_sample_start(page):
+            page.evaluate("""() => { window.__ds = []; clearInterval(window.__dIv);
+              window.__dIv = setInterval(() => { const S = __ht.S; const d = __ht.debug.departure();
+                window.__ds.push({ t: Math.round(performance.now()), has0: !!S.customers[0], has1: !!S.customers[1], leave0: S.custLeave[0] ? S.custLeave[0].reason : null, leave1: S.custLeave[1] ? S.custLeave[1].reason : null,
+                  leaving: d.leaving, anim0: d.custAnim[0], anim1: d.custAnim[1], reentry: (S.custReentryLog || []).slice(-1)[0] || null, log: d.log.slice(-1) }); }, 28); }""")
+
+        def depart_summary(page):
+            return page.evaluate("() => { clearInterval(window.__dIv); return { s: window.__ds, now: __ht.S.now, vis: [__ht.render.G.three.world.custGroups[0].visible, __ht.render.G.three.world.custGroups[1].visible], leave: __ht.S.custLeave, next: __ht.S.custNextAt.map(x => Math.round(x)), nowS: Math.round(__ht.S.now) }; }")
+
+        # 36e-1. 서빙 완료 퇴장
+        P.evaluate("""() => { const S = __ht.S; S.custNextAt = [1e9, 1e9, 1e9]; S.custPending = [0, 0, 0]; S.custReentryLog = []; S.custLeave = [null, null, null];
+          __ht.render.G.departLog.length = 0; __ht.debug.setCustomer(0, 'normal', 'honey', 1); S.customers[0].until = performance.now() + 600000; }""")
+        P.wait_for_function("() => __ht.debug.departure().custAnim[0] && __ht.debug.departure().custAnim[0].mode !== 'enter'", timeout=3000)
+        P.wait_for_timeout(200)
+        depart_sample_start(P)
+        P.evaluate("""() => { const S = __ht.S; S.tray = []; S.tray.push({ ing: 'honey', perfect: false, crisp: false, dry: false, burst: false, over: false, stuck: false, cold: false, cookPct: 80, crispy: false, flips: 3, at: performance.now(), fid: ++S.traySeq, fresh: performance.now() }); __ht.debug.serve(0); }""")
+        P.wait_for_function("() => __ht.debug.departure().leaving.some(l => l.slot === 0 && l.t >= 0.35)", timeout=1500)
+        self.shot(P, "36_depart_served_390x844.png")
+        P.wait_for_timeout(1100)
+        sv = depart_summary(P)
+        ss = [s for s in sv["s"] if s["leaving"] and any(l["slot"] == 0 for l in s["leaving"])]
+        srv_l = [next(l for l in s["leaving"] if l["slot"] == 0) for s in ss]
+        clips = set(s["anim0"]["clip"] for s in sv["s"] if s["anim0"] and s["anim0"]["mode"] == "served")
+        blows = max([(s["anim0"]["blows"] if s["anim0"] else 0) for s in sv["s"] if s["anim0"] and s["anim0"]["mode"] == "served"] or [0])
+        sv_dur = (ss[-1]["t"] - ss[0]["t"]) if ss else 0
+        sv_tmax = max(l["t"] for l in srv_l) if srv_l else 0
+        sv_rot = max(abs(l["rotY"]) for l in srv_l) if srv_l else 0
+        sv_x = max((l["x"] * (1 if l["rotY"] >= 0 else -1)) for l in srv_l) if srv_l else 0
+        sv_z = min(l["z"] for l in srv_l) if srv_l else 0
+        sv_re = sv["s"][-1]["reentry"] if sv["s"] else None
+        self.check("36e-1. [v36 서빙 퇴장] 서빙 완료 손님이 제자리에서 사라지지 않고 몸을 돌려(|rotY| %.2f) 골목 뒤쪽으로 걸어 나감(진행 t %.2f · 옆 %.2f · 뒤 %.2f · %.0fms 관찰) · Victory→Walk_Carry %s · 김 호호 %d회 · 사유 %s · 다음 재입장 예약 %dms" % (
+            sv_rot, sv_tmax, sv_x, sv_z, sv_dur, sorted(clips), blows, (sv["leave"][0] or {}).get("reason"), (sv_re or {}).get("delay", 0)),
+            len(ss) >= 8 and sv_dur >= 800 and sv_dur <= 1350 and sv_tmax >= 0.8 and sv_rot >= 1.6 and sv_x >= 0.5 and sv_z <= -0.45
+            and "Victory" in clips and "Walk_Carry" in clips and blows >= 1 and (sv["leave"][0] or {}).get("reason") == "served"
+            and not sv["vis"][0] and (sv_re or {}).get("reason") == "served" and 4500 <= (sv_re or {}).get("delay", 0) <= 9000,
+            {"n": len(ss), "dur": sv_dur, "tmax": sv_tmax, "rot": sv_rot, "x": sv_x, "z": sv_z, "clips": sorted(clips), "blows": blows, "leave": sv["leave"], "reentry": sv_re, "vis": sv["vis"]})
+
+        # 36e-2. 인내심 만료 퇴장 — 컵 없이 고개 숙인 채 골목으로
+        P.evaluate("""() => { const S = __ht.S; S.custNextAt = [1e9, 1e9, 1e9]; S.custPending = [0, 0, 0]; S.custReentryLog = []; S.custLeave = [null, null, null];
+          __ht.render.G.departLog.length = 0; __ht.debug.setCustomer(1, 'normal', 'cheese', 1); S.customers[1].until = performance.now() + 600000; }""")
+        P.wait_for_function("() => __ht.debug.departure().custAnim[1] && __ht.debug.departure().custAnim[1].mode !== 'enter'", timeout=3000)
+        P.wait_for_timeout(200)
+        depart_sample_start(P)
+        P.evaluate("() => { __ht.S.customers[1].until = performance.now() - 1; }")
+        P.wait_for_function("() => __ht.debug.departure().leaving.some(l => l.slot === 1 && l.t >= 0.35)", timeout=1500)
+        P.wait_for_timeout(1100)
+        ex = depart_summary(P)
+        es = [s for s in ex["s"] if s["leaving"] and any(l["slot"] == 1 for l in s["leaving"])]
+        ex_l = [next(l for l in s["leaving"] if l["slot"] == 1) for s in es]
+        ex_dur = (es[-1]["t"] - es[0]["t"]) if es else 0
+        ex_tmax = max(l["t"] for l in ex_l) if ex_l else 0
+        ex_rot = max(abs(l["rotY"]) for l in ex_l) if ex_l else 0
+        ex_z = min(l["z"] for l in ex_l) if ex_l else 0
+        ex_anim = [s["anim1"] for s in ex["s"] if s["anim1"] and s["anim1"]["mode"] == "left"]
+        ex_re = ex["s"][-1]["reentry"] if ex["s"] else None
+        self.check("36e-2. [v36 인내심 만료 퇴장] 기다리다 화난 손님도 몸을 돌려(|rotY| %.2f) 골목 뒤쪽으로 걸어 나감(t %.2f · 뒤 %.2f · %.0fms) · 컵 없이 'left' 모션 %d · 사유 %s · 다음 재입장 예약 %dms" % (
+            ex_rot, ex_tmax, ex_z, ex_dur, len(ex_anim), (ex["leave"][1] or {}).get("reason"), (ex_re or {}).get("delay", 0)),
+            len(es) >= 8 and ex_dur >= 800 and ex_dur <= 1350 and ex_tmax >= 0.8 and ex_rot >= 1.6 and ex_z <= -0.45
+            and len(ex_anim) >= 3 and all(a["reason"] == "expired" for a in ex_anim) and (ex["leave"][1] or {}).get("reason") == "expired"
+            and not ex["vis"][1] and (ex_re or {}).get("reason") == "expired" and 4500 <= (ex_re or {}).get("delay", 0) <= 9000,
+            {"n": len(es), "dur": ex_dur, "tmax": ex_tmax, "rot": ex_rot, "z": ex_z, "anim": ex_anim[:3], "leave": ex["leave"], "reentry": ex_re, "vis": ex["vis"]})
+        ctx.close()
+
+        # ===== 36f. 장사 자리·이벤트·피버에 따른 행인 밀도(수·관심 확률) — 학교 앞·피버는 북적, 공원은 한산 =====
+        ctx, P = self.open_page(browser, "V36-DENS", UID_A, MOBILE, has_touch=True)
+        self.set_name(P, "사장")
+        P.click("#btnSolo"); P.wait_for_selector("#pGame:not([hidden])", timeout=5000)
+        self.wait_play(P, 8, real_spawn=True)
+        clear_customers(P)
+        P.wait_for_function("() => __ht.debug.walkers && __ht.debug.walkers().ready && __ht.debug.walkers().active >= 3", timeout=5000)
+        base = P.evaluate("() => { const d = __ht.debug.walkers(); return { dens: d.density, active: d.active, target: d.density.target, glanceRate: d.density.glanceRate }; }")
+        P.evaluate("() => { __ht.S.feverUntil = __ht.S.now + 60000; }")
+        P.wait_for_timeout(900)
+        fever = P.evaluate("() => { const d = __ht.debug.walkers(); return { dens: d.density, active: d.active, target: d.density.target, glanceRate: d.density.glanceRate }; }")
+        P.evaluate("() => { __ht.S.feverUntil = 0; __ht.S.spot = { id: 'school', spawnMul: 0.7, patienceMul: 0.8, tipMul: 1, tipFlat: 0, weights: { busy: 1.6 } }; }")
+        P.wait_for_timeout(1500)
+        school = P.evaluate("() => { const d = __ht.debug.walkers(); return { dens: d.density, active: d.active, target: d.density.target, glanceRate: d.density.glanceRate }; }")
+        P.evaluate("() => { __ht.S.spot = { id: 'park', spawnMul: 1.3, patienceMul: 1.1, tipMul: 1.5, tipFlat: 200, weights: {} }; }")
+        P.wait_for_timeout(1500)
+        park = P.evaluate("() => { const d = __ht.debug.walkers(); return { dens: d.density, active: d.active, target: d.density.target, glanceRate: d.density.glanceRate }; }")
+        P.evaluate("() => { __ht.S.spot = null; __ht.S.feverUntil = 0; }")
+        self.check("36f. [v36 행인 밀도 연동] 기본(골목 어귀) 목표 %d명 · 관심확률 %.2f → 피버 목표 %d명 · 관심확률 %.2f(북적) → 학교 앞 목표 %d명 · %.2f → 공원 목표 %d명 · %.2f(한산, 기본보다 낮음)" % (
+            base["target"], base["glanceRate"], fever["target"], fever["glanceRate"], school["target"], school["glanceRate"], park["target"], park["glanceRate"]),
+            base["target"] == 3 and fever["target"] >= base["target"] + 1 and fever["glanceRate"] > base["glanceRate"]
+            and school["target"] >= 4 and school["glanceRate"] > base["glanceRate"] and park["target"] == 3 and park["glanceRate"] < base["glanceRate"]
+            and base["active"] >= 3 and fever["active"] >= fever["target"] and school["active"] >= 4,
+            {"base": base, "fever": fever, "school": school, "park": park})
+        ctx.close()
+
+        # ===== 36z. 콘솔 오류 0 =====
+        newerrs = [c for c in self.console[err0:] if c[1] in ("error", "pageerror")]
+        ctxloss = [c for c in newerrs if ("reading 'trim'" in c[2] and "render3d frame" in c[2]) or "WebGL context" in c[2] or "Context Lost" in c[2]]
+        realerrs = [c for c in newerrs if c not in ctxloss]
+        self.check("36z. [v36 콘솔 오류 0] 골목 행인·스쳐 힐끗·관심→자연 방문·재입장 템포·서빙/만료 퇴장·밀도 연동·3뷰포트 검증 전반에서 콘솔 error·pageerror 0건(헤드리스 GPU 일시 손실 예외 %d건 제외)" % len(ctxloss), len(realerrs) == 0, {"real": realerrs[:6], "ctxloss": ctxloss[:2]})
 
 if __name__ == "__main__":
     ap = argparse.ArgumentParser()

@@ -1,6 +1,6 @@
 {
- "v": "20270101-0951",
- "built": "2027-01-01T00:51:08Z",
+ "v": "20270101-1137",
+ "built": "2027-01-01T02:37:02Z",
  "files": [
   "index.html",
   "sw.js",
@@ -49,6 +49,7 @@
   "src/ui/render.js",
   "src/ui/tutorial.js",
   "src/ui/ui.js",
+  "src/ui/walkers.js",
   "src/ui/world3d.js"
  ]
 }

@@ -11,7 +11,7 @@ import {
   TRAY_CAP, COMBO_STEP, COMBO_MAX_STEPS, FEVER_COMBO_EVERY,
   FEVER_MS, FEVER_SPEED, FEVER_REV, FEVER_CAP, TENSION_MAX, TENSION_PERFECT, TENSION_GOLDEN,
   TENSION_FAST, ATTACKS, FIRE_SPEED, SMOKE_HOLES, FREEZE_HOLES, FREEZE_HP,
-  CUST, CUST_SLOTS, CUST_SPAWN_MIN_MS, CUST_SPAWN_MAX_MS, FAST_TIP_REMAIN, AI,
+  CUST, CUST_SLOTS, CUST_REENTRY, CUST_REENTRY_SIM_DAY_TIGHTEN, CUST_REENTRY_MIN_CLAMP, CUST_REENTRY_FEVER_MUL, CUST_WALKER_LEAD_MS, FAST_TIP_REMAIN, AI,
   CRAFT_MS, DOUGH_REFILL_MS, PRESS_FULL_MS, PRESS_PERFECT_MS, PRESS_AUTO_MS, PRESS_IDLE_MS,
   PRESS_PERFECT_MAX_MS, PRESS_OVER_MS, PRESS_BURST_PRICE_MUL, PRESS_OVER_PRICE_MUL, PRESS_STICK_PRICE_MUL,
   PRESS_ZONE_GOOD, PRESS_ZONE_OVER, FLIP_ANIM_MS,
@@ -157,9 +157,41 @@ function randPref(type) {
   return (rate > 0 && Math.random() < rate) ? PREF_WELL : null;
 }
 // v10: 시뮬레이터 일차별 이벤트 — 손님 등장 간격 배율
+// v36: 현실적인 재입장 템포 — 모드별 기본 간격(자유 연습·시뮬 1일차 4.5~9초 · 대결 2.5~5초)에
+//      시뮬 일차 곡선(조금씩 바빠짐) · 이벤트(spawnMul) · 장사 자리(spawnMul) · 피버 배율을 곱한다.
+//      이 값은 "손님이 떠난 뒤 다음 손님이 슬롯에 도착하기까지"의 간격(ms)이다.
+function reentryMul() {
+  let mul = 1;
+  if (S.mode === 'sim' && S.sim) mul *= Math.max(0.58, 1 - CUST_REENTRY_SIM_DAY_TIGHTEN * ((S.sim.day || 1) - 1));
+  const ev = S.simEvent; if (ev && ev.spawnMul) mul *= clamp(ev.spawnMul, 0.62, 1.15);
+  if (S.spot && S.spot.spawnMul) mul *= clamp(S.spot.spawnMul, 0.62, 1.3);
+  if (S.now < S.feverUntil) mul *= CUST_REENTRY_FEVER_MUL;
+  return mul;
+}
+export function reentryPlan() {
+  const k = (S.mode === 'ai' || S.mode === 'multi') ? S.mode : (S.mode === 'sim' ? 'sim' : 'solo');
+  const r = CUST_REENTRY[k] || CUST_REENTRY.solo;
+  const mul = reentryMul();
+  const lo = Math.max(CUST_REENTRY_MIN_CLAMP, Math.round(r.min * mul));
+  const hi = Math.max(lo, Math.round(r.max * mul));
+  return { key: k, min: lo, max: hi, baseMin: r.min, baseMax: r.max, mul: +mul.toFixed(3), fever: S.now < S.feverUntil };
+}
 function spawnDelay() {
-  const ev = S.simEvent;
-  return rnd(CUST_SPAWN_MIN_MS, CUST_SPAWN_MAX_MS) * (ev && ev.spawnMul ? ev.spawnMul : 1) * (S.spot ? S.spot.spawnMul : 1);
+  const p = reentryPlan();
+  const d = Math.round(rnd(p.min, p.max));
+  S.custReentryLast = d;
+  return d;
+}
+// v36: 재입장 예약 기록 — E2E·디버그에서 실제 간격을 실측한다
+function noteReentry(reason, slot, delay, at) {
+  S.custReentryLog = S.custReentryLog || [];
+  S.custReentryLog.push({ reason, slot, delay: Math.round(delay), at: Math.round(at), t: Math.round(S.now), mode: S.mode, plan: reentryPlan() });
+  if (S.custReentryLog.length > 80) S.custReentryLog.shift();
+}
+function noteArrive(rec) {
+  S.custArriveLog = S.custArriveLog || [];
+  S.custArriveLog.push(rec);
+  if (S.custArriveLog.length > 80) S.custArriveLog.shift();
 }
 // 이름 있는 손님(단골 · 달리아) — 단골은 좋아하는 맛을 주문하고, 친해지면 2개짜리 특별 주문을 한다
 export function makeNamedCustomer(who, now) {
@@ -222,6 +254,7 @@ function spawnCustomer(slot, now, type, ing) {
     if (ui.onVip) ui.onVip(slot);
   }
   S.customers[slot] = c;
+  S.custPending[slot] = 0;   // v36: 빈 슬롯 방문 예약이 있었다면 입장과 함께 소거
   return c;
 }
 
@@ -331,6 +364,9 @@ export function resetGame(mode, opts) {
   S.customers = [null, null, null];
   S.custNextAt = [Infinity, Infinity, Infinity];   // v34: beginPlay 에서 첫·둘째·셋째 손님을 차례로 입장시킨다
   S.custInitial = null;
+  // v36: 행인 관심→방문 파이프라인 · 재입장 기록 초기화
+  S.custPending = [0, 0, 0]; S.custArriveLog = []; S.custReentryLog = []; S.custReentryLast = 0;
+  S.custLeave = [null, null, null];
   S.scoopLog = []; S.lockLog = [];
   S.opp = mode === 'ai' ? createBot(AI[S.diff]) : null;
   FX.clear();
@@ -884,11 +920,41 @@ export function loseHeart(reason) {
   return true;
 }
 
+// v36: 빈 슬롯에 행인이 관심을 보이고 걸어오는 자연 방문 파이프라인
+//  · custNextAt[i] = 다음 손님이 슬롯에 도착할 예정 시각(하드 데드라인)
+//  · CUST_WALKER_LEAD_MS 전에 ui.requestWalkIn(slot, remainMs) 로 화면 안 행인 1명을 방문객으로 지명
+//    → 행인이 가게 앞에서 멈춰 고개를 돌려 관심(!)을 보이고 → 빈 슬롯까지 걸어와 arriveCustomer(slot) 를 부른다
+//  · 행인이 늦거나 없으면(헤드리스 저프레임 등) 예정 시각에 그대로 spawnCustomer — 타이밍·기존 로직 보장
+export function arriveCustomer(slot, via) {
+  if (S.phase !== 'play') return false;
+  if (slot < 0 || slot >= CUST_SLOTS) return false;
+  if (S.customers[slot]) return false;
+  S.custPending[slot] = 0;
+  const c = spawnCustomer(slot, S.now);
+  noteArrive({ type: 'arrive', slot, t: Math.round(S.now), via: via || 'walker', id: c && c.id, ctype: c && c.type });
+  return true;
+}
+
 function updateCustomers(now) {
   for (let i = 0; i < CUST_SLOTS; i++) {
     const c = S.customers[i];
     if (!c) {
-      if (now >= S.custNextAt[i]) spawnCustomer(i, now);
+      const at = S.custNextAt[i];
+      if (now >= at) {
+        // 하드 데드라인 — 방문 예약이 남아 있었다면 취소하고 예정 시각에 바로 입장
+        if (S.custPending && S.custPending[i]) {
+          S.custPending[i] = 0;
+          if (ui.cancelWalkIn) { try { ui.cancelWalkIn(i, 'deadline'); } catch (e) {} }
+          noteArrive({ type: 'deadline', slot: i, t: Math.round(now), at: Math.round(at) });
+        }
+        spawnCustomer(i, now);
+      } else if (S.custPending && !S.custPending[i] && now >= at - CUST_WALKER_LEAD_MS) {
+        // 도착 예정 시각이 가까워졌다 → 화면 안 행인 1명에게 관심 표시→걸어오기 시작을 부탁한다
+        S.custPending[i] = at;
+        const remain = Math.max(260, Math.round(at - now));
+        noteArrive({ type: 'request', slot: i, t: Math.round(now), at: Math.round(at), lead: remain });
+        if (ui.requestWalkIn) { try { ui.requestWalkIn(i, remain); } catch (e) {} }
+      }
       continue;
     }
     if (now >= c.until) {
@@ -902,7 +968,11 @@ function updateCustomers(now) {
       }
       SFX.sfxCustLeave(bomb);
       S.customers[i] = null;
-      S.custNextAt[i] = now + spawnDelay();
+      S.custPending[i] = 0;
+      S.custLeave[i] = { reason: 'expired', id: c.id, at: Math.round(now) };   // v36: 퇴장 연출(골목으로 걸어 나감)
+      const d = spawnDelay();
+      S.custNextAt[i] = now + d;
+      noteReentry('expired', i, d, now + d);
       loseHeart('leave');   // v28: ❤️ 서바이벌 — 손님이 기다리다 나가면 하트 −1
       if (S.phase !== 'play') return;
     }
@@ -2294,7 +2364,11 @@ function serveCup(ci, cup, opts) {
   if (c.need <= 0) {
     say(staffSrv ? `🧑‍🍳 "${staffQuote}" ${who.emoji} ${who.label} 완료! +${fmtWon(amount)}원${tag} (알바 서빙)` : `${who.emoji} ${who.label} 완료! +${fmtWon(amount)}원${tag}`, 'money');
     S.customers[ci] = null;
-    S.custNextAt[ci] = now + spawnDelay();
+    S.custPending[ci] = 0;
+    S.custLeave[ci] = { reason: 'served', id: c.id, at: Math.round(now) };   // v36: 서빙 후 골목으로 걸어 나가는 퇴장 연출
+    const d = spawnDelay();
+    S.custNextAt[ci] = now + d;
+    noteReentry('served', ci, d, now + d);
   } else {
     say(staffSrv ? `🧑‍🍳 "${staffQuote}" 서빙! ${ING[c.ing].emoji} ${c.need}개 남음 +${fmtWon(amount)}원${tag} (알바 서빙)` : `서빙! ${ING[c.ing].emoji} ${c.need}개 남음 +${fmtWon(amount)}원${tag}`, 'money');
   }
@@ -2580,6 +2654,8 @@ export function receiveAttack(kind, fromName) {
     let ci = S.customers.findIndex((c) => c && c.type !== 'bomb');
     if (ci < 0) ci = 0;
     S.customers[ci] = makeCustomer('bomb', randIng(), now);
+    S.custPending[ci] = 0;
+    if (ui.cancelWalkIn) { try { ui.cancelWalkIn(ci, 'rush'); } catch (e) {} }
     SFX.sfxAttackHit('rush');
     say(`📢 ${from}의 단체 손님 폭탄! ${ING[S.customers[ci].ing].emoji} 3개를 빨리 서빙하세요!`, 'bad');
   }
@@ -2848,7 +2924,11 @@ export function giveSample() {
   };
   // 1) 빈 자리가 있으면 그 자리로 골목 손님을 끌어온다
   for (let i = 0; i < CUST_SLOTS && lured < SAMPLE_LURE; i++) {
-    if (!S.customers[i]) { S.customers[i] = mkLured(); lured++; }
+    if (!S.customers[i]) {
+      S.customers[i] = mkLured(); lured++;
+      S.custPending[i] = 0;
+      if (ui.cancelWalkIn) { try { ui.cancelWalkIn(i, 'lured'); } catch (e) {} }
+    }
   }
   // 2) 자리가 다 찾으면 — 가장 급하게 떠날 것 같은(남은 시간이 짧은) 손님이 새 '골목 손님'으로 바뀌어 몰려온다
   while (lured < SAMPLE_LURE) {
@@ -2861,6 +2941,8 @@ export function giveSample() {
     }
     if (worst < 0) break;
     S.customers[worst] = mkLured(); lured++;
+    S.custPending[worst] = 0;
+    if (ui.cancelWalkIn) { try { ui.cancelWalkIn(worst, 'lured'); } catch (e) {} }
   }
   let oppHit = false;
   if (S.mode === 'ai' && S.opp && S.opp.receiveSample) oppHit = S.opp.receiveSample(now, cup);
@@ -2878,7 +2960,13 @@ export function receiveSample(ingId, fromName) {
   let ci = -1;
   for (let i = 0; i < S.customers.length; i++) if (S.customers[i] && !S.customers[i].bomb) { ci = i; break; }
   S.sampleHit = (S.sampleHit || 0) + 1;
-  if (ci >= 0) { S.customers[ci] = null; S.custNextAt[ci] = S.now + 2200; }
+  if (ci >= 0) {
+    S.custLeave[ci] = { reason: 'stolen', id: S.customers[ci] && S.customers[ci].id, at: Math.round(S.now) };
+    S.customers[ci] = null;
+    S.custPending[ci] = 0;
+    S.custNextAt[ci] = S.now + 2200;
+    noteReentry('stolen', ci, 2200, S.now + 2200);
+  }
   S.sampleLog.push({ t: Math.round(S.now), hit: true, from: fromName || '맞은편 트럭', ing: ingId || null });
   if (S.sampleLog.length > 40) S.sampleLog.shift();
   SFX.sfxPestSteal();
@@ -3098,6 +3186,8 @@ export function debugSetCustomer(slot, type, ing, need, pref, special) {
   const c = makeCustomer(type || 'normal', ing || 'honey', S.now, pref === undefined ? null : pref, special === undefined ? null : special);
   if (need) { c.need = need; c.qty = need; }
   S.customers[slot] = c;
+  S.custPending[slot] = 0;
+  if (ui.cancelWalkIn) { try { ui.cancelWalkIn(slot, 'debug'); } catch (e) {} }
   return c;
 }
 export function debugTapTraySlot(slot) { return tapTraySlot(slot); }
@@ -3192,10 +3282,21 @@ export function debugFillInitialCustomers() {
   let n = 0;
   if (!S.customers[0]) { S.customers[0] = makeCustomer('normal', 'honey', S.now); n++; }
   for (let i = 1; i < CUST_SLOTS; i++) if (!S.customers[i]) { S.customers[i] = makeCustomer(randCustType(), randIng(), S.now); n++; }
-  for (let i = 0; i < CUST_SLOTS; i++) S.custNextAt[i] = S.now + spawnDelay();
+  for (let i = 0; i < CUST_SLOTS; i++) {
+    S.custPending[i] = 0;
+    if (ui.cancelWalkIn) { try { ui.cancelWalkIn(i, 'fill'); } catch (e) {} }
+    S.custNextAt[i] = S.now + spawnDelay();
+  }
   return n;
 }
-export function debugSpawnTempo() { return { initial: S.custInitial ? Object.assign({}, S.custInitial) : null, custNextAt: (S.custNextAt || []).map((t) => Math.round(t)), now: Math.round(S.now), customers: (S.customers || []).map((c) => c ? { type: c.type, ing: c.ing } : null) }; }
+export function debugSpawnTempo() {
+  return { initial: S.custInitial ? Object.assign({}, S.custInitial) : null, custNextAt: (S.custNextAt || []).map((t) => Math.round(t)), now: Math.round(S.now),
+    customers: (S.customers || []).map((c) => c ? { type: c.type, ing: c.ing } : null),
+    pending: (S.custPending || []).map((t) => Math.round(t)), reentry: reentryPlan(), reentryLast: S.custReentryLast || 0,
+    reentryLog: (S.custReentryLog || []).slice(-8), arriveLog: (S.custArriveLog || []).slice(-14) };
+}
+// v36: 재입장 간격 샘플(디버그) — dev rng 로 실제 spawnDelay() 를 뽑는다
+export function debugSpawnDelay() { return spawnDelay(); }
 export function debugBoardState() { const s = S.bench.shape || {}; return { step: s.step || 0, ing: s.ing || null, extra: !!s.extra, dough: !!S.bench.dough, task: !!S.bench.task }; }
 export function debugPlaceShaped(ing, nx, ny, extra) {
   if (S.phase !== 'play' && S.phase !== 'count') return -1;
